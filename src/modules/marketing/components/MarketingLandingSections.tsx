@@ -360,8 +360,11 @@ function LandingStoreCard({ store }: { store: LandingStore }) {
               {artwork.text}
             </span>
           )}
+          <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[0.7rem] font-bold text-emerald-800">
+            Local owner
+          </span>
           {store.offer ? (
-            <span className="absolute left-3 top-3 rounded-full bg-slate-950/85 px-2.5 py-1 text-[0.7rem] font-semibold text-white">
+            <span className="absolute right-3 top-3 rounded-full bg-slate-950/85 px-2.5 py-1 text-[0.7rem] font-semibold text-white">
               {store.offer}
             </span>
           ) : null}
@@ -388,7 +391,7 @@ function LandingStoreCard({ store }: { store: LandingStore }) {
             </p>
           ) : null}
           <span className="mt-auto inline-flex items-center gap-2 pt-5 text-sm font-bold text-emerald-700 group-hover:text-emerald-800">
-            Visit store <ArrowRight className="size-4" aria-hidden />
+            Open shop <ArrowRight className="size-4" aria-hidden />
           </span>
         </div>
       </article>
@@ -561,7 +564,7 @@ export function ExploreStoresSection() {
       setAreaInput(next.label)
       setSuggestions([])
       setActiveSuggestion(-1)
-      setSuggestionStatus('Location selected. Choose Search Stores to confirm it.')
+      setSuggestionStatus('Location selected. Choose Find shops near me to confirm it.')
     } catch (error) {
       if (
         requestId !== locationRequest.current ||
@@ -631,7 +634,7 @@ export function ExploreStoresSection() {
   }
 
   return (
-    <section className="relative isolate overflow-hidden scroll-mt-24 marketing-gutter py-16 sm:py-24">
+    <section id="explore" className="relative isolate overflow-hidden scroll-mt-24 marketing-gutter py-16 sm:py-24">
       <div
         className="pointer-events-none absolute inset-0 -z-10"
         aria-hidden
@@ -643,13 +646,13 @@ export function ExploreStoresSection() {
       <div className="marketing-measure">
         <header className="mx-auto max-w-3xl text-center">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-600 sm:text-sm">
-            Stores near you
+            Neighbourhood Market
           </p>
           <h2 className="mt-3 text-balance font-display text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl lg:text-[2.65rem]">
-            Your neighbourhood, now delivering
+            Shop your street. Keep money local.
           </h2>
           <p className="mt-3 text-balance text-base leading-7 text-slate-600 sm:text-lg">
-            Set your area and meet the local makers who deliver to your door.
+            A digital bazaar for independent kitchens, farms, and makers near you — order on WhatsApp, and they keep every rupee.
           </p>
         </header>
 
@@ -802,7 +805,7 @@ export function ExploreStoresSection() {
                   disabled={!selectedLocation}
                   className="min-h-12 shrink-0 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 sm:min-w-32"
                 >
-                  Find stores
+                  Find shops near me
                 </Button>
               </form>
 
@@ -816,7 +819,7 @@ export function ExploreStoresSection() {
                   className="h-8 justify-start px-1 text-xs font-semibold text-emerald-700 hover:bg-transparent hover:text-emerald-800 disabled:opacity-60"
                 >
                   <LocateFixed className={`size-4 ${locating ? 'animate-pulse' : ''}`} aria-hidden />
-                  {locating ? 'Finding location…' : 'Use current location'}
+                  {locating ? 'Finding location…' : 'Near me'}
                 </Button>
                 <p
                   id="explore-area-status"
@@ -835,23 +838,28 @@ export function ExploreStoresSection() {
               ) : null}
             </div>
           ) : (
-            <p className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
-              <span className="inline-block size-1.5 shrink-0 rounded-full bg-amber-400" aria-hidden />
-              Demo mode — showing a sample delivery area. Live search finds real neighbourhoods.
-            </p>
+            <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="flex items-center gap-2 text-xs text-slate-500">
+                <span className="inline-block size-1.5 shrink-0 rounded-full bg-amber-400" aria-hidden />
+                Demo mode — showing a sample delivery area. Live search finds real neighbourhoods.
+              </p>
+              <Link to="/stores" className="text-sm font-bold text-emerald-700 hover:text-emerald-800">
+                Find shops near me
+              </Link>
+            </div>
           )}
         </div>
 
         <div className="mt-8 flex items-end justify-between gap-4">
           <h3 className="min-w-0 font-display text-lg font-bold text-slate-950 sm:text-xl">
-            {location ? `Stores serving ${location.label}` : 'Stores for your delivery location'}
+            {location ? `Shops near ${location.label}` : 'Shops near you'}
           </h3>
           {location ? (
             <Link
               to="/stores"
               className="inline-flex shrink-0 items-center gap-1.5 text-sm font-bold text-emerald-700 transition hover:text-emerald-800"
             >
-              See all stores <ArrowRight className="size-4" aria-hidden />
+              Neighbourhood Market <ArrowRight className="size-4" aria-hidden />
             </Link>
           ) : null}
         </div>
@@ -869,8 +877,11 @@ export function ExploreStoresSection() {
         ) : null}
         {!storesLoading && !storesError && location && stores.length === 0 ? (
           <div className="mt-4 rounded-2xl border border-slate-200 bg-white px-5 py-10 text-center">
-            <h4 className="font-display text-lg font-bold text-slate-950">No stores serve this area yet</h4>
-            <p className="mt-2 text-sm text-slate-600">Choose a different delivery location to keep exploring.</p>
+            <h4 className="font-display text-lg font-bold text-slate-950">No shops match that yet</h4>
+            <p className="mt-2 text-sm text-slate-600">Invite a neighbourhood shop to open here.</p>
+            <Link to="/onboarding" className="mt-4 inline-flex text-sm font-bold text-emerald-700 hover:text-emerald-800">
+              Invite a neighbourhood shop
+            </Link>
           </div>
         ) : null}
         {!storesLoading && !storesError && stores.length ? (

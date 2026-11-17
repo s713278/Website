@@ -9,8 +9,7 @@ import { HeaderActionButton } from './HeaderActionButton'
 
 const NAV: ({ label: string; href: string } | { label: string; to: string })[] = [
   { label: 'About Us', href: '#about' },
-  // Hidden for the first production phase; restore with the 'to' branch handling below if re-enabled.
-  // { label: 'Search Stores', to: '/stores' },
+  { label: 'Neighbourhood Market', to: '/stores' },
   { label: 'Features', href: '#features' },
   { label: 'Pricing', href: '#pricing' },
 ]

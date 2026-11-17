@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { MapPin } from 'lucide-react'
+import { ArrowRight, Home, MapPin, MessageCircle, Search, Store as ShopIcon } from 'lucide-react'
 import { catalogService, getErrorMessage, isLiveApi } from '@/shared/api'
 import type { Store } from '@/modules/storefront/types'
 import {
@@ -11,26 +11,24 @@ import {
   saveLocation,
   type CustomerLocation,
 } from '@/shared/lib/customer-location'
-import { Badge, Button, Card, EmptyState, Input, PageHeader, SearchField } from '@/shared/components'
-import {
-  isSearchActive,
-  isSearchApiReady,
-  matchesSearchQuery,
-  searchUiMinChars,
-} from '@/shared/lib/search-query'
+import { LoadError } from '@/shared/components'
+import { isSearchActive, isSearchApiReady, matchesSearchQuery, searchUiMinChars } from '@/shared/lib/search-query'
 import { Skeleton } from '@/components/ui/skeleton'
-import { LoadingStatus } from '@/shared/components/LoadingStatus'
+import {
+  filterMarketShops,
+  MARKET_CATEGORIES,
+  shopDelivers,
+  shopTakesOrders,
+  sortMarketShops,
+  type MarketCategoryId,
+  type MarketSort,
+} from '@/modules/storefront/lib/market-discovery'
+import '@/styles/market.css'
 
-function StoreCardSkeleton() {
-  return (
-    <div className="overflow-hidden rounded-xl border border-slate-100 bg-white" aria-hidden>
-      <Skeleton className="h-36 w-full rounded-none" />
-      <div className="space-y-2 p-4">
-        <Skeleton className="h-4 w-2/3" />
-        <Skeleton className="h-3 w-1/2" />
-      </div>
-    </div>
-  )
+function shopPhoto(store: Store): string | undefined {
+  if (store.heroImage && /^https?:\/\//.test(store.heroImage)) return store.heroImage
+  if (/^https?:\/\//.test(store.image)) return store.image
+  return undefined
 }
 
 export function StoreListPage() {
@@ -44,12 +42,24 @@ export function StoreListPage() {
   const [locating, setLocating] = useState(false)
   const [error, setError] = useState('')
   const [areaError, setAreaError] = useState('')
+  const [categoryId, setCategoryId] = useState<MarketCategoryId>('all')
+  const [takingOrders, setTakingOrders] = useState(true)
+  const [deliversHere, setDeliversHere] = useState(true)
+  const [sort, setSort] = useState<MarketSort>('near')
+  const [reloadKey, setReloadKey] = useState(0)
 
   const keyword = query.trim()
   const minChars = searchUiMinChars(isLiveApi())
   const searchActive = isSearchActive(keyword, minChars)
   const useApiSearch = isSearchApiReady(keyword)
-  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    const previous = document.title
+    document.title = 'Find shops near you — MithraDirect Neighbourhood Market'
+    return () => {
+      document.title = previous
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -77,7 +87,7 @@ export function StoreListPage() {
           setStores(data)
         })
         .catch((err) => {
-          if (!cancelled) setError(getErrorMessage(err, 'Could not load stores'))
+          if (!cancelled) setError(getErrorMessage(err, 'Could not load shops'))
         })
         .finally(() => {
           if (!cancelled) setLoading(false)
@@ -90,6 +100,21 @@ export function StoreListPage() {
     }
   }, [keyword, searchActive, useApiSearch, location, reloadKey])
 
+  const visible = sortMarketShops(
+    filterMarketShops(stores, { categoryId, takingOrders, deliversHere }),
+    sort,
+  )
+  const category = MARKET_CATEGORIES.find((item) => item.id === categoryId)
+  const resultsTitle =
+    categoryId === 'all' || !category
+      ? `Shops near ${location.label}`
+      : `${category.label} near ${location.label}`
+  const resultsMeta = loading
+    ? 'Local owners near you · they keep 100%'
+    : visible.length === 0
+      ? 'No matches — try clearing a filter'
+      : `${visible.length} local ${visible.length === 1 ? 'owner' : 'owners'} · they keep 100%`
+
   function applyLocation(next: CustomerLocation) {
     saveLocation(next)
     setLocation(next)
@@ -97,9 +122,7 @@ export function StoreListPage() {
     setAreaError('')
   }
 
-
-
-  async function onUseMyLocation() {
+  async function onNearMe() {
     setLocating(true)
     setAreaError('')
     try {
@@ -111,7 +134,7 @@ export function StoreListPage() {
     }
   }
 
-  async function onApplyArea(event: FormEvent) {
+  async function onShowShops(event: FormEvent) {
     event.preventDefault()
     setLocating(true)
     setAreaError('')
@@ -124,108 +147,249 @@ export function StoreListPage() {
     }
   }
 
+  function clearFilters() {
+    setQuery('')
+    setCategoryId('all')
+    setTakingOrders(true)
+    setDeliversHere(true)
+    setSort('near')
+  }
+
   return (
-    <div className="marketing-measure marketing-gutter box-content py-8">
-      <PageHeader
-        title="Stores near you"
-        subtitle={`Showing stores for ${location.label}`}
-      />
+    <div className="market-page">
+      <section className="market-hero" aria-labelledby="market-heading">
+        <div className="marketing-measure marketing-gutter market-hero-layout">
+          <div className="market-hero-copy">
+            <p className="market-kicker">
+              <MapPin className="size-3.5" aria-hidden />
+              MithraDirect Neighbourhood Market
+            </p>
+            <h1 id="market-heading">
+              Shop your street. <span className="accent">Keep money local.</span>
+            </h1>
+            <p className="market-lead">
+              A digital bazaar for independent kitchens, farms, and makers near you — order on WhatsApp, and they keep every rupee.
+            </p>
+          </div>
 
-      <form className="mb-4 flex max-w-xl flex-col gap-2 sm:flex-row sm:items-end" onSubmit={onApplyArea}>
-        <div className="min-w-0 flex-1">
-          <Input
-            name="area"
-            label="Delivery area"
-            placeholder="Pincode or city"
-            value={areaInput}
-            onChange={(e) => setAreaInput(e.target.value)}
-          />
+          <div className="market-hero-art" aria-hidden="true" />
+
+          <form className="market-search" role="search" onSubmit={(event) => void onShowShops(event)}>
+            <div className="market-search-fields">
+              <label className="market-field">
+                <span>Near</span>
+                <input
+                  name="address"
+                  value={areaInput}
+                  onChange={(event) => setAreaInput(event.target.value)}
+                  placeholder="Area, landmark, or pincode"
+                  autoComplete="street-address"
+                />
+              </label>
+              <label className="market-field">
+                <span>Looking for</span>
+                <input
+                  type="search"
+                  name="q"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Pickles, milk, home food…"
+                  aria-label="Looking for"
+                />
+              </label>
+            </div>
+            <div className="market-search-actions">
+              <button type="button" className="market-btn market-btn-secondary" disabled={locating} onClick={() => void onNearMe()}>
+                <MapPin className="size-4" aria-hidden />
+                Near me
+              </button>
+              <button type="submit" className="market-btn market-btn-primary" disabled={locating}>
+                <Search className="size-4" aria-hidden />
+                Show shops near me
+              </button>
+            </div>
+            {keyword.length > 0 && keyword.length < minChars ? (
+              <p className="market-hint">Type at least {minChars} letters to look for a shop.</p>
+            ) : null}
+            {areaError ? (
+              <p role="alert" className="market-hint">
+                {areaError}
+              </p>
+            ) : null}
+          </form>
+
+          <ul className="market-promises" aria-label="Why this market">
+            <li>
+              <span className="market-promise-icon" aria-hidden><ShopIcon className="size-4" /></span>
+              <span><strong>Owners keep 100%</strong> — no commission</span>
+            </li>
+            <li>
+              <span className="market-promise-icon" aria-hidden><Home className="size-4" /></span>
+              <span><strong>Real neighbourhood shops</strong> — not warehouses</span>
+            </li>
+            <li>
+              <span className="market-promise-icon" aria-hidden><MessageCircle className="size-4" /></span>
+              <span><strong>Order on WhatsApp</strong> — talk to the owner</span>
+            </li>
+          </ul>
         </div>
-        <div className="flex gap-2">
-          <Button type="submit" variant="secondary" disabled={locating}>
-            Apply
-          </Button>
-          <Button type="button" disabled={locating} onClick={() => void onUseMyLocation()}>
-            <MapPin className="size-4" />
-            {locating ? 'Detecting…' : 'Use my location'}
-          </Button>
-        </div>
-      </form>
-      {areaError ? <p className="mb-4 text-sm text-[var(--md-danger)]">{areaError}</p> : null}
+      </section>
 
-      <SearchField
-        className="mb-6 max-w-md"
-        value={query}
-        onChange={setQuery}
-        placeholder="Search stores, products, or categories"
-        aria-label="Search stores"
-        minChars={minChars}
-      />
-
-     {loading ? (
-        <div className="space-y-4" aria-busy="true">
-          <LoadingStatus
-            loading={loading}
-            label={searchActive ? 'Searching stores…' : 'Loading stores…'}
-            onRetry={() => setReloadKey((k) => k + 1)}
-          />
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 6 }, (_, i) => (
-              <StoreCardSkeleton key={i} />
+      <div className="marketing-measure marketing-gutter market-body">
+        <div className="market-toolbar">
+          <div className="market-cats" role="group" aria-label="Shop categories">
+            {MARKET_CATEGORIES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={categoryId === item.id}
+                onClick={() => setCategoryId(item.id)}
+                className={categoryId === item.id ? 'market-cat is-active' : 'market-cat'}
+              >
+                <span className="market-cat-icon" aria-hidden>{item.icon}</span>
+                {item.label}
+              </button>
             ))}
           </div>
+          <div className="market-filters">
+            <label className="market-check">
+              <input type="checkbox" checked={takingOrders} onChange={(event) => setTakingOrders(event.target.checked)} />
+              <span>Taking orders</span>
+            </label>
+            <label className="market-check">
+              <input type="checkbox" checked={deliversHere} onChange={(event) => setDeliversHere(event.target.checked)} />
+              <span>Delivers here</span>
+            </label>
+            <label className="market-sort">
+              <span className="sr-only">Sort shops</span>
+              <select
+                aria-label="Sort shops"
+                value={sort}
+                onChange={(event) => setSort(event.target.value as MarketSort)}
+              >
+                <option value="near">Nearest first</option>
+                <option value="rating">Top rated</option>
+                <option value="name">A–Z</option>
+              </select>
+            </label>
+          </div>
         </div>
-      ) : null}
-     {!loading && error ? (
-        <EmptyState
-          title="Could not load stores"
-          description={error}
-          action={<Button onClick={() => setReloadKey((k) => k + 1)}>Try again</Button>}
-        />
-      ) : null}
-      {!loading && !error && stores.length === 0 ? (
-        <EmptyState
-          title={searchActive ? 'No matches' : 'No stores in this area'}
-          description={
-            searchActive
-              ? `Nothing matched “${keyword}” in ${location.label}.`
-              : 'Try another pincode, city, or Use my location.'
-          }
-        />
-      ) : null}
-      {!loading && !error && stores.length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {stores.map((store) => (
-           <Link key={store.id} to={`/stores/${store.id}`} state={{ storeName: store.name }}>
-              <Card className="h-full overflow-hidden p-0 transition hover:-translate-y-0.5 hover:shadow-lg">
-                <div
-                  className="relative flex h-36 items-end p-4 text-white"
-                  style={{ background: store.image }}
+
+        <div className="market-results-head">
+          <div>
+            <h2>{resultsTitle}</h2>
+            <p className="market-results-meta">{resultsMeta}</p>
+          </div>
+          {!loading && !error ? (
+            <button type="button" className="market-view-all" onClick={() => setCategoryId('all')}>
+              View all shops
+              <ArrowRight className="size-4" aria-hidden />
+            </button>
+          ) : null}
+        </div>
+
+        {loading ? (
+          <div className="market-grid" aria-busy="true">
+            <span role="status" className="sr-only">Loading shops</span>
+            {Array.from({ length: 6 }, (_, index) => (
+              <div key={index} className="market-card" aria-hidden>
+                <Skeleton className="aspect-[16/10] w-full rounded-none" />
+                <div className="market-card-body">
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-3 w-1/2" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {!loading && error ? (
+          <LoadError onRetry={() => setReloadKey((key) => key + 1)} />
+        ) : null}
+
+        {!loading && !error && visible.length === 0 ? (
+          <div className="market-empty">
+            <h3>No shops match that yet</h3>
+            <p>Try another area or category — or invite a neighbourhood owner to open their digital shop.</p>
+            <div className="market-empty-actions">
+              <button type="button" className="market-btn market-btn-secondary" onClick={clearFilters}>
+                Clear filters
+              </button>
+              <Link to="/onboarding" className="market-btn market-btn-primary">
+                Invite a neighbourhood shop
+              </Link>
+            </div>
+          </div>
+        ) : null}
+
+        {!loading && !error && visible.length > 0 ? (
+          <div className="market-grid">
+            {visible.map((store) => {
+              const photo = shopPhoto(store)
+              const open = shopTakesOrders(store)
+              const tags = store.category.split(/[·,]/).map((part) => part.trim()).filter(Boolean).slice(0, 3)
+              return (
+                <Link
+                  key={store.id}
+                  to={`/stores/${store.id}`}
+                  state={{ storeName: store.name }}
+                  className="market-card"
                 >
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 to-black/10" />
-                  <div className="relative">
-                    <h2 className="font-display text-xl font-bold">{store.name}</h2>
-                    <p className="text-sm text-white/90">{store.category}</p>
+                  <div className="market-card-media" style={photo ? undefined : { background: store.image || undefined }}>
+                    {photo ? <img src={photo} alt="" /> : null}
+                    <span className="market-card-badge">Local owner</span>
+                    <span className={open ? 'market-card-status' : 'market-card-status is-closed'}>
+                      {open ? 'Taking orders' : 'Closed now'}
+                    </span>
                   </div>
-                </div>
-                <div className="space-y-2 p-4">
-                  <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
-                    <Badge tone="success">★ {store.rating}</Badge>
-                    <span>{store.etaMins} mins</span>
-                    <span>·</span>
-                    <span>{store.distanceKm} km</span>
-                  </div>
-                  {store.offer ? (
-                    <p className="text-sm font-semibold text-[var(--md-green-700)]">
-                      {store.offer}
+                  <div className="market-card-body">
+                    <h3 className="market-card-name">{store.name}</h3>
+                    <p className="market-card-owner">{store.location || store.category}</p>
+                    <p className="market-card-meta">
+                      {store.distanceKm ? (
+                        <span>
+                          <MapPin className="size-3.5" aria-hidden />
+                          <strong>{store.distanceKm} km</strong>
+                        </span>
+                      ) : null}
+                      <span>★ {store.rating}</span>
+                      <span>
+                        <MapPin className="size-3.5" aria-hidden />
+                        {shopDelivers(store) ? 'Delivers here' : 'Pickup only'}
+                      </span>
                     </p>
-                  ) : null}
-                </div>
-              </Card>
-            </Link>
-          ))}
-        </div>
-      ) : null}
+                    {tags.length > 0 ? (
+                      <div className="market-card-tags">
+                        {tags.map((tag) => (
+                          <span key={tag} className="market-card-tag">{tag}</span>
+                        ))}
+                      </div>
+                    ) : null}
+                    <span className="market-card-cta">
+                      Open shop
+                      <ArrowRight className="size-3.5" aria-hidden />
+                    </span>
+                  </div>
+                </Link>
+              )
+            })}
+          </div>
+        ) : null}
+
+        <aside className="market-owner-banner">
+          <span className="market-owner-mark" aria-hidden>
+            <Home className="size-5" />
+          </span>
+          <div>
+            <h2>Run a neighbourhood shop?</h2>
+            <p>List your kitchen, farm, or shelf here. Customers find you by area — you keep 100% of sales.</p>
+          </div>
+          <Link to="/onboarding" className="market-btn market-btn-primary">
+            List your shop free
+          </Link>
+        </aside>
+      </div>
+      <footer className="market-footer" aria-hidden="true" />
     </div>
   )
 }

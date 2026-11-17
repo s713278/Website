@@ -92,5 +92,6 @@ describe('StorefrontHeader actions', () => {
     renderHeader()
 
     expect(screen.getByRole('link', { name: 'Go back' }).getAttribute('href')).toBe('/stores')
+    expect(screen.queryByRole('link', { name: 'Neighbourhood Market' })).toBeNull()
   })
 })
