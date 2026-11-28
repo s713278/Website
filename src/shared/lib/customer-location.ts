@@ -48,6 +48,14 @@ export function saveLocation(location: CustomerLocation) {
   }
 }
 
+export function clearSavedLocation() {
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
 export function homeQuery(location: CustomerLocation) {
   return {
     service_area: location.serviceArea,
@@ -162,24 +170,21 @@ export async function lookupArea(query: string): Promise<CustomerLocation> {
   const props = feature?.properties || {}
 
   if (!coords || coords.length < 2) {
-    if (/^\d{6}$/.test(q)) {
-      const fallback = getSavedLocation() ?? FALLBACK_LOCATION
-      return { serviceArea: q, latitude: fallback.latitude, longitude: fallback.longitude, label: q }
-    }
     throw new Error('Could not find that pincode or city.')
   }
 
   const longitude = coords[0]
   const latitude = coords[1]
   const postcode = pinFrom(props.postcode)
-  const city = props.city || props.name || q
   const typedPin = /^\d{6}$/.test(q)
+  const placeName = props.city || (props.name && props.name.trim() !== q ? props.name.trim() : '')
+  const city = placeName || props.name || q
 
   return {
     serviceArea: typedPin ? q : postcode.length === 6 ? postcode : city,
     latitude,
     longitude,
-    label: typedPin ? `${city} ${q}` : postcode.length === 6 ? `${city} ${postcode}` : city,
+    label: typedPin ? (placeName ? `${placeName} ${q}` : q) : postcode.length === 6 ? `${city} ${postcode}` : city,
   }
 }
 

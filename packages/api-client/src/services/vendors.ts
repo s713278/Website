@@ -110,6 +110,8 @@ export const vendorsService = {
     apiGet<ApiEnvelope>(`/v1/vendors/search/${encodeURIComponent(serviceArea)}`, { skipAuth: true }),
   searchByKeyword: (params?: Record<string, unknown>) =>
     apiGet<ApiEnvelope>('/v1/vendors/search/keyword', { skipAuth: true, params }),
+  searchShops: (params?: Record<string, unknown>, config?: Pick<RequestConfig, 'signal'>) =>
+    apiGet<ApiEnvelope>('/v1/vendors/shops', { ...config, skipAuth: true, params }),
   categoriesByZip: (params?: Record<string, unknown>) =>
     apiGet<ApiEnvelope>('/v1/vendors/categories', { skipAuth: true, params }),
   home: (params: HomeQuery, config?: Pick<RequestConfig, 'signal'>) =>

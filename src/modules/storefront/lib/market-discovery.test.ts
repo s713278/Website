@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Store } from '@/modules/storefront/types'
-import { filterMarketShops, sortMarketShops } from './market-discovery'
+import { filterMarketShops, shopCategoryChips, sortMarketShops } from './market-discovery'
 
 function shop(overrides: Partial<Store> & Pick<Store, 'id' | 'name'>): Store {
   return {
@@ -45,6 +45,20 @@ describe('filterMarketShops', () => {
     expect(
       filterMarketShops(shops, { categoryId: 'all', takingOrders: false, deliversHere: false }).map((item) => item.id),
     ).toEqual(['a', 'b', 'c'])
+  })
+
+  it('leaves a live category id to the shop request', () => {
+    const picked = filterMarketShops(shops, { categoryId: 102, takingOrders: true, deliversHere: true })
+    expect(picked.map((item) => item.id)).toEqual(['a', 'b'])
+  })
+
+  it('builds chips from the categories on the loaded shops', () => {
+    expect(shopCategoryChips(shops).map((item) => item.label)).toEqual(['Burgers', 'Home food', 'Homemade'])
+  })
+
+  it('keeps only shops in the selected category name', () => {
+    const picked = filterMarketShops(shops, { categoryId: 'Burgers', takingOrders: true, deliversHere: true })
+    expect(picked.map((item) => item.id)).toEqual(['b'])
   })
 })
 

@@ -1,28 +1,28 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Home, MapPin, MessageCircle, Search, Store as ShopIcon } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, MapPin } from 'lucide-react'
 import { catalogService, getErrorMessage, isLiveApi } from '@/shared/api'
 import type { Store } from '@/modules/storefront/types'
+import { clearSavedLocation, getSavedLocation, saveLocation, type CustomerLocation } from '@/shared/lib/customer-location'
 import {
-  detectBrowserLocation,
-  FALLBACK_LOCATION,
-  getSavedLocation,
-  lookupArea,
-  saveLocation,
-  type CustomerLocation,
-} from '@/shared/lib/customer-location'
+  createLandingLocationSearch,
+  type LandingLocationSuggestion,
+} from '@/modules/marketing/lib/landing-location'
 import { LoadError } from '@/shared/components'
-import { isSearchActive, isSearchApiReady, matchesSearchQuery, searchUiMinChars } from '@/shared/lib/search-query'
+import { isSearchApiReady, searchUiMinChars } from '@/shared/lib/search-query'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   filterMarketShops,
-  MARKET_CATEGORIES,
-  shopDelivers,
-  shopTakesOrders,
   sortMarketShops,
-  type MarketCategoryId,
   type MarketSort,
 } from '@/modules/storefront/lib/market-discovery'
+import {
+  clearMarketShopSearch,
+  readMarketListFilters,
+  readMarketShopSearch,
+  saveMarketListFilters,
+  saveMarketShopSearch,
+} from '@/modules/storefront/lib/market-list-filters'
 import '@/styles/market.css'
 
 function shopPhoto(store: Store): string | undefined {
@@ -31,60 +31,127 @@ function shopPhoto(store: Store): string | undefined {
   return undefined
 }
 
+function savedZip(): CustomerLocation | null {
+  const saved = getSavedLocation()
+  return saved && /^\d{6}$/.test(saved.serviceArea) ? saved : null
+}
+
+/** City name for the address field. A bare pincode is not used as the shop heading. */
+function shortPlace(location: CustomerLocation): string {
+  const city = location.label
+    .split(',')
+    .map((part) => part.trim())
+    .find((part) => part && part !== 'India' && !/\d{6}/.test(part) && !/taluka|district/i.test(part))
+  return city || 'This area'
+}
+
+type ShopSearch = { location: CustomerLocation; keyword: string }
+
+function restoredShopSearch(): ShopSearch | null {
+  const place = savedZip()
+  const keyword = readMarketShopSearch()
+  if (!place || keyword == null) return null
+  return { location: place, keyword }
+}
+
 export function StoreListPage() {
-  const [query, setQuery] = useState('')
-  const [areaInput, setAreaInput] = useState(() => getSavedLocation()?.label ?? FALLBACK_LOCATION.label)
-  const [location, setLocation] = useState<CustomerLocation>(
-    () => getSavedLocation() ?? FALLBACK_LOCATION,
-  )
+  const [query, setQuery] = useState(() => restoredShopSearch()?.keyword ?? '')
+  const [areaInput, setAreaInput] = useState(() => {
+    const saved = savedZip()
+    return saved ? shortPlace(saved) : ''
+  })
   const [stores, setStores] = useState<Store[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [locating, setLocating] = useState(false)
   const [error, setError] = useState('')
   const [areaError, setAreaError] = useState('')
-  const [categoryId, setCategoryId] = useState<MarketCategoryId>('all')
-  const [takingOrders, setTakingOrders] = useState(true)
-  const [deliversHere, setDeliversHere] = useState(true)
-  const [sort, setSort] = useState<MarketSort>('near')
+  const [categoryId, setCategoryId] = useState<number | 'all'>('all')
+  const [areaCategories, setAreaCategories] = useState<{ id: number; label: string }[]>([])
+  const [takingOrders, setTakingOrders] = useState(() => readMarketListFilters().takingOrders)
+  const [deliversHere, setDeliversHere] = useState(() => readMarketListFilters().deliversHere)
+  const [sort, setSort] = useState<MarketSort>(() => readMarketListFilters().sort)
   const [reloadKey, setReloadKey] = useState(0)
+  const [picked, setPicked] = useState<CustomerLocation | null>(savedZip)
+  const [pickedText, setPickedText] = useState(() => {
+    const saved = savedZip()
+    return saved ? shortPlace(saved) : ''
+  })
+  const [search, setSearch] = useState<ShopSearch | null>(restoredShopSearch)
+  const [suggestions, setSuggestions] = useState<LandingLocationSuggestion[]>([])
+  const [activeSuggestion, setActiveSuggestion] = useState(-1)
+  const searchRef = useRef<Promise<Awaited<ReturnType<typeof createLandingLocationSearch>>> | null>(null)
+  const suggestionRequest = useRef(0)
+  const suggestionQuery = useRef('')
+  const shopsRequestKey = useRef('')
+  const categoriesRequestKey = useRef('')
+  const categoryRow = useRef<HTMLDivElement>(null)
 
   const keyword = query.trim()
   const minChars = searchUiMinChars(isLiveApi())
-  const searchActive = isSearchActive(keyword, minChars)
-  const useApiSearch = isSearchApiReady(keyword)
+
+  // The market is often the first page in the tab, so the browser Back button leaves the site.
+  // Put the homepage behind this page. These history edits do not notify the router, so the list stays up.
+  useLayoutEffect(() => {
+    if (window.location.pathname !== '/stores') return
+    const current = window.history.state as { idx?: number } | null
+    if (current?.idx !== 0) return
+    const here = `${window.location.pathname}${window.location.search}${window.location.hash}`
+    window.history.replaceState(
+      { usr: null, key: Math.random().toString(36).slice(2, 10), idx: 0 },
+      '',
+      '/',
+    )
+    window.history.pushState({ ...current, idx: 1 }, '', here)
+  }, [])
 
   useEffect(() => {
     const previous = document.title
-    document.title = 'Find shops near you — MithraDirect Neighbourhood Market'
+    document.title = 'Find shops by address — MithraDirect Neighbourhood Market'
     return () => {
       document.title = previous
     }
   }, [])
 
   useEffect(() => {
+    if (!search) {
+      shopsRequestKey.current = ''
+      setStores([])
+      setLoading(false)
+      setError('')
+      return
+    }
+    const requested = search
+    const keyword = isSearchApiReady(requested.keyword) ? requested.keyword : ''
+    const key = [
+      requested.location.serviceArea,
+      requested.location.latitude,
+      requested.location.longitude,
+      keyword,
+      categoryId,
+      takingOrders,
+      deliversHere,
+      sort,
+      reloadKey,
+    ].join('|')
+    if (shopsRequestKey.current === key) return
     let cancelled = false
     const timer = window.setTimeout(() => {
+      if (shopsRequestKey.current === key) return
+      shopsRequestKey.current = key
       setLoading(true)
       setError('')
-      const request = useApiSearch
-        ? catalogService.searchStoresByKeyword(keyword, location)
-        : catalogService.listStores(undefined, location)
-      void request
+      void catalogService
+        .listNeighbourhoodShops({
+          location: requested.location,
+          keyword,
+          categoryId,
+          takingOrders,
+          deliversHere,
+          sort,
+          exploreAll: false,
+        })
         .then((data) => {
-          if (cancelled) return
-          if (!useApiSearch && searchActive) {
-            const needle = keyword.toLowerCase()
-            setStores(
-              data.filter(
-                (store) =>
-                  matchesSearchQuery(store.name, needle) ||
-                  matchesSearchQuery(store.category, needle) ||
-                  store.products.some((product) => matchesSearchQuery(product.name, needle)),
-              ),
-            )
-            return
-          }
-          setStores(data)
+          if (!cancelled) setStores(data)
         })
         .catch((err) => {
           if (!cancelled) setError(getErrorMessage(err, 'Could not load shops'))
@@ -92,174 +159,332 @@ export function StoreListPage() {
         .finally(() => {
           if (!cancelled) setLoading(false)
         })
-    }, searchActive ? 300 : 0)
+    }, 0)
 
     return () => {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [keyword, searchActive, useApiSearch, location, reloadKey])
+  }, [search, categoryId, takingOrders, deliversHere, sort, reloadKey])
 
-  const visible = sortMarketShops(
-    filterMarketShops(stores, { categoryId, takingOrders, deliversHere }),
-    sort,
-  )
-  const category = MARKET_CATEGORIES.find((item) => item.id === categoryId)
-  const resultsTitle =
-    categoryId === 'all' || !category
-      ? `Shops near ${location.label}`
-      : `${category.label} near ${location.label}`
+  useEffect(() => {
+    if (!isLiveApi() || !search) {
+      categoriesRequestKey.current = ''
+      setAreaCategories([])
+      return
+    }
+    const location = search.location
+    const key = [location.serviceArea, location.latitude, location.longitude].join('|')
+    if (categoriesRequestKey.current === key) return
+    let cancelled = false
+    const start = window.setTimeout(() => {
+      if (categoriesRequestKey.current === key) return
+      categoriesRequestKey.current = key
+      void catalogService
+        .listAreaCategories(location)
+        .then((categories) => {
+          if (cancelled) return
+          setAreaCategories(categories)
+          setCategoryId((current) =>
+            current === 'all' || categories.some((item) => item.id === current) ? current : 'all',
+          )
+        })
+        .catch(() => {
+          if (!cancelled) setAreaCategories([])
+        })
+    }, 0)
+    return () => {
+      cancelled = true
+      window.clearTimeout(start)
+    }
+  }, [search])
+
+  useEffect(() => {
+    saveMarketListFilters({ takingOrders, deliversHere, sort })
+  }, [takingOrders, deliversHere, sort])
+
+  const ordered = isLiveApi()
+    ? sort === 'rating'
+      ? sortMarketShops(stores, 'rating')
+      : stores
+    : sortMarketShops(filterMarketShops(stores, { categoryId: 'all', takingOrders, deliversHere }), sort)
+  const visible = ordered
+  const typedAddress = areaInput.trim()
+  const searchedKeyword = search?.keyword.trim() ?? ''
+  const resultsTitle = searchedKeyword ? `Shops for ${searchedKeyword}` : 'Shops'
   const resultsMeta = loading
-    ? 'Local owners near you · they keep 100%'
-    : visible.length === 0
-      ? 'No matches — try clearing a filter'
-      : `${visible.length} local ${visible.length === 1 ? 'owner' : 'owners'} · they keep 100%`
+      ? 'Looking for neighbourhood shops'
+      : `${visible.length} neighbourhood ${visible.length === 1 ? 'shop' : 'shops'}`
+  const emptyTitle = !search ? (typedAddress ? 'Find shops' : 'Enter your address') : 'No shops match that yet'
+  const emptyCopy = !search
+    ? typedAddress
+      ? 'Click Find shops to load shops for this address. A shop name is optional.'
+      : 'Start typing and choose your address from the suggestions. Add a category or shop name only if you want a shorter list.'
+    : 'Try another shop name, or clear the filters.'
 
-  function applyLocation(next: CustomerLocation) {
+  function commitSearch(location: CustomerLocation, keyword: string) {
+    saveMarketShopSearch(keyword)
+    setSearch({ location, keyword })
+  }
+
+  function rememberPlace(next: CustomerLocation) {
+    const shown = shortPlace(next)
     saveLocation(next)
-    setLocation(next)
-    setAreaInput(next.label)
+    setPicked(next)
+    setPickedText(shown)
+    setAreaInput(shown)
+    setSuggestions([])
     setAreaError('')
+    return shown
   }
 
-  async function onNearMe() {
-    setLocating(true)
-    setAreaError('')
-    try {
-      applyLocation(await detectBrowserLocation())
-    } catch (err) {
-      setAreaError(getErrorMessage(err, 'Could not access location.'))
-    } finally {
-      setLocating(false)
-    }
-  }
-
-  async function onShowShops(event: FormEvent) {
+  function onFindShops(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const typed = areaInput.trim()
+    if (!typed) {
+      setAreaError('Enter your address')
+      return
+    }
+    if (!picked || typed !== pickedText) {
+      setAreaError('Choose your address from the suggestions.')
+      return
+    }
+    rememberPlace(picked)
+    commitSearch(picked, query.trim())
+  }
+
+  async function chooseSuggestion(item: LandingLocationSuggestion) {
     setLocating(true)
     setAreaError('')
     try {
-      applyLocation(await lookupArea(areaInput))
+      searchRef.current ??= createLandingLocationSearch()
+      const next = await (await searchRef.current).select(item.id)
+      setActiveSuggestion(-1)
+      rememberPlace(next)
     } catch (err) {
-      setAreaError(getErrorMessage(err, 'Enter a valid pincode or city.'))
+      setAreaError(getErrorMessage(err, 'Choose your address from the suggestions.'))
     } finally {
       setLocating(false)
     }
+  }
+
+  function onAddressKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (!suggestions.length) return
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setActiveSuggestion((index) => (index + 1) % suggestions.length)
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setActiveSuggestion((index) => (index <= 0 ? suggestions.length - 1 : index - 1))
+    } else if (event.key === 'Enter' && activeSuggestion >= 0) {
+      event.preventDefault()
+      void chooseSuggestion(suggestions[activeSuggestion])
+    } else if (event.key === 'Escape') {
+      setSuggestions([])
+      setActiveSuggestion(-1)
+    }
+  }
+
+  useEffect(() => {
+    const typed = areaInput.trim()
+    if (typed.length < 2 || (picked && typed === pickedText)) {
+      suggestionQuery.current = ''
+      setSuggestions([])
+      setActiveSuggestion(-1)
+      return
+    }
+    if (suggestionQuery.current === typed) return
+    const requestId = ++suggestionRequest.current
+    const timer = window.setTimeout(() => {
+      searchRef.current ??= createLandingLocationSearch()
+      void searchRef.current
+        .then((search) => search.suggestions(typed))
+        .then((next) => {
+          if (requestId !== suggestionRequest.current) return
+          suggestionQuery.current = typed
+          const seen = new Set<string>()
+          const withPin = next.filter((item) => {
+            const text = `${item.label} ${item.secondaryLabel ?? ''}`.replace(/\s+/g, ' ').trim().toLowerCase()
+            if (!/\d{6}/.test(text) || seen.has(text)) return false
+            seen.add(text)
+            return true
+          })
+          setSuggestions(withPin)
+          setActiveSuggestion(withPin.length ? 0 : -1)
+        })
+        .catch(() => {
+          if (requestId !== suggestionRequest.current) return
+          setSuggestions([])
+          setActiveSuggestion(-1)
+        })
+    }, 300)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [areaInput, picked, pickedText])
+
+  function scrollCategories(direction: -1 | 1) {
+    categoryRow.current?.scrollBy({ left: direction * 240, behavior: 'smooth' })
+  }
+
+  function selectCategory(next: number | 'all') {
+    setCategoryId(next)
   }
 
   function clearFilters() {
     setQuery('')
+    setAreaInput('')
+    setPicked(null)
+    setPickedText('')
+    setSuggestions([])
+    setAreaError('')
     setCategoryId('all')
     setTakingOrders(true)
     setDeliversHere(true)
     setSort('near')
+    clearMarketShopSearch()
+    clearSavedLocation()
+    setSearch(null)
   }
 
   return (
     <div className="market-page">
       <section className="market-hero" aria-labelledby="market-heading">
         <div className="marketing-measure marketing-gutter market-hero-layout">
-          <div className="market-hero-copy">
-            <p className="market-kicker">
-              <MapPin className="size-3.5" aria-hidden />
-              MithraDirect Neighbourhood Market
-            </p>
+            <div className="market-hero-copy">
+            <p className="market-kicker">MithraDirect Neighbourhood Market</p>
             <h1 id="market-heading">
-              Shop your street. <span className="accent">Keep money local.</span>
+              Shop your street.<span className="accent"> Keep money local.</span>
             </h1>
             <p className="market-lead">
-              A digital bazaar for independent kitchens, farms, and makers near you — order on WhatsApp, and they keep every rupee.
+              A digital bazaar for independent kitchens, farms, and makers — order on WhatsApp, and they keep every rupee.
             </p>
-          </div>
+            </div>
 
-          <div className="market-hero-art" aria-hidden="true" />
+            <div className="market-hero-art" aria-hidden="true" />
 
-          <form className="market-search" role="search" onSubmit={(event) => void onShowShops(event)}>
+          <form className="market-search" role="search" onSubmit={onFindShops}>
             <div className="market-search-fields">
-              <label className="market-field">
-                <span>Near</span>
+              <div className="market-field market-field--place">
+                <label htmlFor="market-address">Address</label>
                 <input
+                  id="market-address"
                   name="address"
                   value={areaInput}
-                  onChange={(event) => setAreaInput(event.target.value)}
-                  placeholder="Area, landmark, or pincode"
-                  autoComplete="street-address"
+                  role="combobox"
+                  aria-expanded={suggestions.length > 0}
+                  aria-controls="market-address-suggestions"
+                  aria-autocomplete="list"
+                  onChange={(event) => {
+                    const value = event.target.value
+                    setAreaInput(value)
+                    setAreaError('')
+                    if (value.trim() !== pickedText) {
+                      setPicked(null)
+                      setPickedText('')
+                      clearMarketShopSearch()
+                      setSearch(null)
+                    }
+                  }}
+                  onKeyDown={onAddressKeyDown}
+                  placeholder="Start typing your address"
+                  autoComplete="off"
                 />
-              </label>
+                {suggestions.length > 0 ? (
+                  <ul id="market-address-suggestions" className="market-suggestions" role="listbox">
+                    {suggestions.map((item, index) => (
+                      <li key={item.id} role="presentation">
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={index === activeSuggestion}
+                          className={index === activeSuggestion ? 'market-suggestion is-active' : 'market-suggestion'}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => void chooseSuggestion(item)}
+                        >
+                          <span className="market-suggestion-label">{item.label}</span>
+                          {item.secondaryLabel ? <span className="market-suggestion-detail">{item.secondaryLabel}</span> : null}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
               <label className="market-field">
-                <span>Looking for</span>
+                <span>
+                  Category or shop <span className="market-optional">optional</span>
+                </span>
                 <input
                   type="search"
                   name="q"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Pickles, milk, home food…"
-                  aria-label="Looking for"
+                  placeholder="Pickles, dairy, a shop name…"
+                  aria-label="Category or shop"
                 />
               </label>
             </div>
-            <div className="market-search-actions">
-              <button type="button" className="market-btn market-btn-secondary" disabled={locating} onClick={() => void onNearMe()}>
-                <MapPin className="size-4" aria-hidden />
-                Near me
-              </button>
-              <button type="submit" className="market-btn market-btn-primary" disabled={locating}>
-                <Search className="size-4" aria-hidden />
-                Show shops near me
-              </button>
-            </div>
-            {keyword.length > 0 && keyword.length < minChars ? (
-              <p className="market-hint">Type at least {minChars} letters to look for a shop.</p>
-            ) : null}
             {areaError ? (
-              <p role="alert" className="market-hint">
+              <p role="alert" className="market-field-error">
                 {areaError}
               </p>
             ) : null}
+            {keyword.length > 0 && keyword.length < minChars ? (
+              <p className="market-hint">Type at least {minChars} letters to look for a shop.</p>
+            ) : null}
+            <div className="market-search-actions">
+              <button type="submit" className="market-btn market-btn-primary" disabled={locating}>
+                Find shops
+              </button>
+            </div>
           </form>
 
           <ul className="market-promises" aria-label="Why this market">
-            <li>
-              <span className="market-promise-icon" aria-hidden><ShopIcon className="size-4" /></span>
-              <span><strong>Owners keep 100%</strong> — no commission</span>
-            </li>
-            <li>
-              <span className="market-promise-icon" aria-hidden><Home className="size-4" /></span>
-              <span><strong>Real neighbourhood shops</strong> — not warehouses</span>
-            </li>
-            <li>
-              <span className="market-promise-icon" aria-hidden><MessageCircle className="size-4" /></span>
-              <span><strong>Order on WhatsApp</strong> — talk to the owner</span>
-            </li>
+            <li><strong>Owners keep 100%</strong> — no marketplace cut</li>
+            <li><strong>Real neighbourhood shops</strong> — not warehouses</li>
+            <li><strong>Order on WhatsApp</strong> — talk to the owner</li>
           </ul>
         </div>
       </section>
 
       <div className="marketing-measure marketing-gutter market-body">
-        <div className="market-toolbar">
-          <div className="market-cats" role="group" aria-label="Shop categories">
-            {MARKET_CATEGORIES.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={categoryId === item.id}
-                onClick={() => setCategoryId(item.id)}
-                className={categoryId === item.id ? 'market-cat is-active' : 'market-cat'}
-              >
-                <span className="market-cat-icon" aria-hidden>{item.icon}</span>
-                {item.label}
-              </button>
-            ))}
+        {areaCategories.length > 0 ? (
+        <section className="market-cat-card" aria-labelledby="market-categories-heading">
+          <div className="market-cat-head">
+            <h2 id="market-categories-heading">Categories</h2>
           </div>
-          <div className="market-filters">
-            <label className="market-check">
-              <input type="checkbox" checked={takingOrders} onChange={(event) => setTakingOrders(event.target.checked)} />
-              <span>Taking orders</span>
-            </label>
-            <label className="market-check">
-              <input type="checkbox" checked={deliversHere} onChange={(event) => setDeliversHere(event.target.checked)} />
-              <span>Delivers here</span>
-            </label>
+          <div className="market-cat-row">
+            <button type="button" className="market-cat-arrow" aria-label="Previous categories" onClick={() => scrollCategories(-1)}>
+              <ChevronLeft className="size-4" aria-hidden />
+            </button>
+            <div className="market-cats" role="group" aria-label="Shop categories" ref={categoryRow}>
+              <button
+                type="button"
+                aria-pressed={categoryId === 'all'}
+                onClick={() => selectCategory('all')}
+                className={categoryId === 'all' ? 'market-cat is-active' : 'market-cat'}
+              >
+                All
+              </button>
+              {areaCategories.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={categoryId === item.id}
+                  onClick={() => selectCategory(item.id)}
+                  className={categoryId === item.id ? 'market-cat is-active' : 'market-cat'}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="market-cat-arrow" aria-label="Next categories" onClick={() => scrollCategories(1)}>
+              <ChevronRight className="size-4" aria-hidden />
+            </button>
+          </div>
+        </section>
+        ) : null}
+        <div className="market-filters">
             <label className="market-sort">
               <span className="sr-only">Sort shops</span>
               <select
@@ -272,21 +497,31 @@ export function StoreListPage() {
                 <option value="name">A–Z</option>
               </select>
             </label>
+            <div className="market-checks">
+              <label className="market-check">
+                <input type="checkbox" checked={takingOrders} onChange={(event) => setTakingOrders(event.target.checked)} />
+                <span>Taking orders</span>
+              </label>
+              <label className="market-check">
+                <input type="checkbox" checked={deliversHere} onChange={(event) => setDeliversHere(event.target.checked)} />
+                <span>Delivers here</span>
+              </label>
+            </div>
           </div>
-        </div>
 
-        <div className="market-results-head">
-          <div>
-            <h2>{resultsTitle}</h2>
-            <p className="market-results-meta">{resultsMeta}</p>
-          </div>
-          {!loading && !error ? (
-            <button type="button" className="market-view-all" onClick={() => setCategoryId('all')}>
-              View all shops
-              <ArrowRight className="size-4" aria-hidden />
+        {search ? (
+          <div className="market-results-head">
+            {loading || visible.length > 0 ? (
+              <div>
+                <h2>{resultsTitle}</h2>
+                <p className="market-results-meta">{resultsMeta}</p>
+              </div>
+            ) : null}
+            <button type="button" className="market-btn market-btn-secondary" onClick={clearFilters}>
+              Clear filters
             </button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
 
         {loading ? (
           <div className="market-grid" aria-busy="true">
@@ -309,16 +544,15 @@ export function StoreListPage() {
 
         {!loading && !error && visible.length === 0 ? (
           <div className="market-empty">
-            <h3>No shops match that yet</h3>
-            <p>Try another area or category — or invite a neighbourhood owner to open their digital shop.</p>
-            <div className="market-empty-actions">
-              <button type="button" className="market-btn market-btn-secondary" onClick={clearFilters}>
-                Clear filters
-              </button>
-              <Link to="/onboarding" className="market-btn market-btn-primary">
-                Invite a neighbourhood shop
-              </Link>
-            </div>
+            <h3>{emptyTitle}</h3>
+            <p>{emptyCopy}</p>
+            {search ? (
+              <div className="market-empty-actions">
+                <Link to="/onboarding" className="market-btn market-btn-primary">
+                  Invite a neighbourhood shop
+                </Link>
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -326,7 +560,7 @@ export function StoreListPage() {
           <div className="market-grid">
             {visible.map((store) => {
               const photo = shopPhoto(store)
-              const open = shopTakesOrders(store)
+              const delivers = store.fulfillment?.homeDeliveryAvailable === true
               const tags = store.category.split(/[·,]/).map((part) => part.trim()).filter(Boolean).slice(0, 3)
               return (
                 <Link
@@ -338,26 +572,28 @@ export function StoreListPage() {
                   <div className="market-card-media" style={photo ? undefined : { background: store.image || undefined }}>
                     {photo ? <img src={photo} alt="" /> : null}
                     <span className="market-card-badge">Local owner</span>
-                    <span className={open ? 'market-card-status' : 'market-card-status is-closed'}>
-                      {open ? 'Taking orders' : 'Closed now'}
-                    </span>
+                    {store.takingOrders === true ? <span className="market-card-status">Taking orders</span> : null}
                   </div>
                   <div className="market-card-body">
                     <h3 className="market-card-name">{store.name}</h3>
-                    <p className="market-card-owner">{store.location || store.category}</p>
-                    <p className="market-card-meta">
-                      {store.distanceKm ? (
-                        <span>
-                          <MapPin className="size-3.5" aria-hidden />
-                          <strong>{store.distanceKm} km</strong>
-                        </span>
-                      ) : null}
-                      <span>★ {store.rating}</span>
-                      <span>
-                        <MapPin className="size-3.5" aria-hidden />
-                        {shopDelivers(store) ? 'Delivers here' : 'Pickup only'}
-                      </span>
-                    </p>
+                    {store.location ? <p className="market-card-owner">{store.location}</p> : null}
+                    {store.distanceKm || store.rating || delivers ? (
+                      <p className="market-card-meta">
+                        {store.distanceKm ? (
+                          <span>
+                            <MapPin className="size-3.5" aria-hidden />
+                            <strong>{store.distanceKm} km</strong>
+                          </span>
+                        ) : null}
+                        {store.rating ? <span>★ {store.rating}</span> : null}
+                        {delivers ? (
+                          <span>
+                            <MapPin className="size-3.5" aria-hidden />
+                            Delivers here
+                          </span>
+                        ) : null}
+                      </p>
+                    ) : null}
                     {tags.length > 0 ? (
                       <div className="market-card-tags">
                         {tags.map((tag) => (
@@ -377,19 +613,15 @@ export function StoreListPage() {
         ) : null}
 
         <aside className="market-owner-banner">
-          <span className="market-owner-mark" aria-hidden>
-            <Home className="size-5" />
-          </span>
           <div>
             <h2>Run a neighbourhood shop?</h2>
-            <p>List your kitchen, farm, or shelf here. Customers find you by area — you keep 100% of sales.</p>
+            <p>List your kitchen, farm, or shelf here. Customers find you by address — you keep 100% of sales.</p>
           </div>
           <Link to="/onboarding" className="market-btn market-btn-primary">
             List your shop free
           </Link>
         </aside>
       </div>
-      <footer className="market-footer" aria-hidden="true" />
     </div>
   )
 }

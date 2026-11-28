@@ -131,6 +131,17 @@ afterEach(() => {
 })
 
 describe('MarketingHeader for a signed-in vendor', () => {
+  it('keeps Neighbourhood Market highlighted on the market page', () => {
+    renderHeader('/stores')
+
+    const links = screen.getAllByRole('link', { name: 'Neighbourhood Market' })
+    expect(links.length).toBeGreaterThan(0)
+    for (const link of links) {
+      expect(link.getAttribute('aria-current')).toBe('page')
+      expect(link.className).toContain('text-emerald-700')
+    }
+  })
+
   // The account menu offers Dashboard meanwhile, so the vendor still has a way in.
   it('offers no action before the account has loaded', () => {
     vi.spyOn(vendorOnboardingService, 'getVendorContext').mockReturnValue(neverSettles())

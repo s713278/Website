@@ -36,7 +36,8 @@ export function MarketingHeader() {
   // On the landing page the hero runs underneath the header, so at the top of the page the
   // header lets its background through. Once the page scrolls (or the menu opens over it) it
   // goes back to the solid bar every other page uses.
-  const onHome = useLocation().pathname === '/'
+  const { pathname } = useLocation()
+  const onHome = pathname === '/'
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
     if (!onHome) return
@@ -67,7 +68,12 @@ export function MarketingHeader() {
             <nav className="hidden items-center gap-6 text-sm font-medium text-slate-700 xl:flex">
               {NAV.map((item) =>
                 'to' in item ? (
-                  <Link key={item.label} to={item.to} className="hover:text-emerald-700">
+                  <Link
+                    key={item.label}
+                    to={item.to}
+                    aria-current={pathname === item.to ? 'page' : undefined}
+                    className={cn('hover:text-emerald-700', pathname === item.to && 'text-emerald-700')}
+                  >
                     {item.label}
                   </Link>
                 ) : (
@@ -136,7 +142,13 @@ export function MarketingHeader() {
         <div className="marketing-measure flex flex-col gap-3 text-sm font-medium text-slate-700">
           {NAV.map((item) =>
             'to' in item ? (
-              <Link key={item.label} to={item.to} onClick={() => setOpen(false)}>
+              <Link
+                key={item.label}
+                to={item.to}
+                aria-current={pathname === item.to ? 'page' : undefined}
+                className={cn('hover:text-emerald-700', pathname === item.to && 'text-emerald-700')}
+                onClick={() => setOpen(false)}
+              >
                 {item.label}
               </Link>
             ) : (

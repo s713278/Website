@@ -219,7 +219,7 @@ which is the default — so the bug shows up as an empty screen, not an error.
 | File | Exposes | Demo source | Live endpoint(s) |
 |---|---|---|---|
 | `auth.service.ts` | `requestOtp`, `verifyOtp`, `login`, `register`, `getProfile`, `signOut` | `shared/auth/api/demo-auth.ts` (in-memory `DEMO_USERS`); demo OTP is **`1234`** | `/v1/auth/*`. `login`/`register` are email+password and **throw in live mode** — see §5. |
-| `catalog.service.ts` | `listStores`, `listLandingStores`, `getStore` | `modules/storefront/data/catalog.ts` (`STORES`, `getStoreById`) | Public `GET /v1/home` plus `/v1/vendors/{id}` and `/v1/vendors/{id}/products`; landing rows use `mapLandingStore`, established storefront views use `mapVendorToStore` |
+| `catalog.service.ts` | `listStores`, `listNeighbourhoodShops`, `listLandingStores`, `getStore` | `modules/storefront/data/catalog.ts` (`STORES`, `getStoreById`) | Landing uses public `GET /v1/home`. Neighbourhood Market uses public `GET /v1/vendors/shops`. Shop pages use `/v1/vendors/{id}` and `/v1/vendors/{id}/products`. Landing rows use `mapLandingStore`; shop rows use `mapVendorToStore` |
 | `orders.service.ts` | `placeOrder`, `listMyOrders`, `listMyOrdersPage`, `getMyOrder` | localStorage `md-customer-orders` | `POST /v1/orders/from-cart` (live checkout; `POST /v1/orders` is unimplemented), `GET /v1/users/{userId}/orders/history/paged` (`page` + `size`, default 20), `GET /v1/users/{userId}/orders/{orderId}` |
 | `vendor.service.ts` | `getVendorInsights`, `getVendorStoreProfile` | wire-shaped fixtures in `shared/api/fixtures/vendor-dashboard.ts` | `GET /v1/users/{userId}/dashboard` (vendor figures, keyed on the **user** id) and `GET /v1/vendors/{id}` (Settings, read-only — `PUT` fails with a JPA transaction error) |
 | `vendor-orders.service.ts` | `listVendorOrders`, `getVendorOrder`, `updateVendorOrderStatus` | same fixtures | `GET /v1/vendors/{vendorId}/orders/` (paginated `result` container), `GET`/`PATCH` on one order. The write sends `{delivery_status, payment_status}` — the contract has no single `status` field |
@@ -459,6 +459,15 @@ documented vendor identifier spellings, drops unusable rows, and preserves absen
 absent. It intentionally ignores the ambiguous `image_path`: landing artwork uses explicit
 `banner_image`, then `thumbnail_image`, then the store name. Demo mode returns the same presentation
 shape from `STORES` without calling Photon or the backend.
+
+**Neighbourhood Market** — `listNeighbourhoodShops` calls public `GET /v1/vendors/shops`
+(`searchShops`) with `skipAuth` and no `X-API-Key`. One call carries the selected area
+(`service_area`, `latitude`, `longitude`), a keyword of at least two characters, `category_id`
+or `category_name`, `taking_orders`, `delivers_here`, and `sort` (`distance` or `name`).
+Top rated stays on the client because that sort value is not in the contract. Category chips
+still come from `GET /v1/vendors/categories` when that call succeeds. `mapShopDiscoveryStore`
+joins the category list and converts `distance_meters` to kilometres. `GET /v1/home` is unchanged
+and remains the landing `new_vendors` feed. Demo mode still filters the local `STORES` list.
 
 The landing-only adapter at `modules/marketing/lib/landing-location.ts` uses Photon's public `/api/`
 and `/reverse` operations. It keeps the coordinates returned by the selected prediction. When that

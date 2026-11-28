@@ -12,6 +12,7 @@ export const MARKET_CATEGORIES = [
 ] as const
 
 export type MarketCategoryId = (typeof MARKET_CATEGORIES)[number]['id']
+export type MarketCategoryFilter = string | number
 export type MarketSort = 'near' | 'rating' | 'name'
 
 const CLOSED = new Set(['HALTED', 'CANCELLED', 'EXPIRED'])
@@ -39,15 +40,44 @@ function haystack(store: Store): string {
     .join(' ')
 }
 
+function categoryLabels(store: Store): string[] {
+  return store.category.split(/[·,]/).map((part) => part.trim()).filter(Boolean)
+}
+
+/** Category chips that match the shops already loaded for this area. */
+export function shopCategoryChips(stores: Store[]): { id: string; label: string }[] {
+  const seen = new Set<string>()
+  const chips: { id: string; label: string }[] = []
+  for (const store of stores) {
+    const place = store.location?.trim().toLowerCase()
+    for (const label of categoryLabels(store)) {
+      const key = label.toLowerCase()
+      if (seen.has(key) || key === place) continue
+      seen.add(key)
+      chips.push({ id: label, label })
+    }
+  }
+  chips.sort((a, b) => a.label.localeCompare(b.label))
+  return chips
+}
+
 export function filterMarketShops(
   stores: Store[],
-  filters: { categoryId: MarketCategoryId; takingOrders: boolean; deliversHere: boolean },
+  filters: { categoryId: MarketCategoryFilter; takingOrders: boolean; deliversHere: boolean },
 ): Store[] {
-  const category = MARKET_CATEGORIES.find((item) => item.id === filters.categoryId)
+  const preset =
+    typeof filters.categoryId === 'string'
+      ? MARKET_CATEGORIES.find((item) => item.id === filters.categoryId)
+      : undefined
+  const labelFilter =
+    typeof filters.categoryId === 'string' && filters.categoryId !== 'all' && !preset
+      ? filters.categoryId.trim().toLowerCase()
+      : undefined
   return stores.filter((store) => {
     if (filters.takingOrders && !shopTakesOrders(store)) return false
     if (filters.deliversHere && !shopDelivers(store)) return false
-    if (category?.match && !category.match.test(haystack(store))) return false
+    if (preset?.match && !preset.match.test(haystack(store))) return false
+    if (labelFilter && !categoryLabels(store).some((label) => label.toLowerCase() === labelFilter)) return false
     return true
   })
 }
