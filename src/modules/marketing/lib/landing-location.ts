@@ -282,7 +282,10 @@ function suggestionText(properties: PhotonProperties) {
     nonEmpty(properties.locality),
     nonEmpty(properties.name),
     nonEmpty(properties.street),
-  ].find((value): value is string => Boolean(value) && !isAdministrativeArea(value))
+  ].find((value): value is string => {
+    if (!value) return false
+    return !isAdministrativeArea(value)
+  })
   const state = nonEmpty(properties.state)
   const postcode = nonEmpty(properties.postcode)
   const pin = postcode && POSTAL_CODE.test(postcode) ? postcode : undefined
