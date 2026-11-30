@@ -89,6 +89,23 @@ describe('administrator landing', () => {
     expect(resumePathAfterLogin({ ...admin, roles: ['admin'], vendors: [], vendorId: undefined })).toBe('/admin')
     expect(getContext).not.toHaveBeenCalled()
   })
+
+  it('lands an administrator switched to the vendor side exactly as a vendor', async () => {
+    const onVendorSide: User = { ...admin, role: 'vendor' }
+    holdSetupReads()
+    const getContext = vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValueOnce(SUBMITTED)
+    await expect(resolveLandingPath(onVendorSide)).resolves.toBe('/vendor')
+
+    invalidateAll()
+    getContext.mockResolvedValueOnce(SETTING_UP)
+    await expect(resolveLandingPath(onVendorSide)).resolves.toBe('/onboarding')
+
+    // Several stores and none chosen: setup asks which one, and no account is read first.
+    getContext.mockClear()
+    const severalStores: User = { ...onVendorSide, vendors: [{ vendorId: 'a' }, { vendorId: 'b' }], vendorId: undefined }
+    expect(landingPathIfKnown(severalStores)).toBe('/onboarding')
+    expect(getContext).not.toHaveBeenCalled()
+  })
 })
 
 describe('resolveLandingPath', () => {

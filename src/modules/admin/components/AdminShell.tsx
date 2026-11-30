@@ -1,5 +1,6 @@
 import { Package } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
+import { SideSwitch } from '@/shared/auth/components/SideSwitch'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import { Button, DashboardShell, type DashboardNavItem } from '@/shared/components'
 
@@ -39,6 +40,7 @@ export function AdminShell() {
       mobileNav={NAV}
       title={pageTitle(pathname)}
       subtitle="Platform catalog"
+      railHead={<SideSwitch current="admin" />}
       railFoot={<RailFoot />}
     />
   )

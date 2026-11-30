@@ -8,6 +8,7 @@ import type { PrototypeTone } from '@/modules/vendor/lib/billing-prototype-card'
 import { liveBillingWording } from '@/modules/vendor/lib/live-billing-wording'
 import { useStartedLiveBilling } from '@/modules/vendor/store/live-billing'
 import { usesLiveBilling } from '@/shared/api'
+import { SideSwitch } from '@/shared/auth/components/SideSwitch'
 import { Button, DashboardShell, HeaderButton, type DashboardNavItem } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
 
@@ -194,6 +195,7 @@ function VendorChrome() {
       mobileNav={MOBILE_NAV}
       title={pageTitle(pathname)}
       subtitle={context.businessName ?? 'Your store'}
+      railHead={<SideSwitch current="vendor" />}
       railFoot={<RailFoot />}
       headerActions={
         <>
