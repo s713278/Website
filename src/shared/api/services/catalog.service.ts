@@ -8,7 +8,7 @@ import {
   type CustomerLocation,
 } from '@/shared/lib/customer-location'
 import { mapLandingStore, type LandingStore } from '../mappers/landing-store'
-import { liveVendorId, mapVendorToStore } from '../mappers/vendor'
+import { liveVendorId, mapAreaCategories, mapShopDiscoveryStore, mapVendorToStore, vendorCollectionRows } from '../mappers/vendor'
 import {
   mapStorefrontCheckoutOptions,
   type StorefrontCheckoutOptions,
@@ -21,6 +21,7 @@ import {
 import { mapStorefrontContact, type StoreContact } from '../mappers/storefront-contact'
 import { isLiveApi } from '../mode'
 import { ALL_CATEGORY, parseCategoryFilter, productMatchesCategory, type CategoryFilter } from '@/modules/storefront/lib/catalog-filters'
+import { neighbourhoodShopParams, type ShopDiscoveryInput } from '@/shared/lib/shop-discovery'
 import { isSearchApiReady, matchesSearchQuery } from '@/shared/lib/search-query'
 
 function delay(ms = 250) {
@@ -88,10 +89,36 @@ function mapKeywordVendor(raw: Record<string, unknown>): Store | null {
 }
 
 /**
- * MithraUserApp vendor search: GET /v1/vendors/search/keyword
- * Same query as the app — service area, keyword, lat/lng, page.
- * Call only when keyword length is at least 4 (SEARCH_API_MIN_CHARS).
+ * Neighbourhood Market listing. calls public `GET /v1/vendors/shops`.
+ * Demo returns the local shops; the page applies chips, toggles, and sort.
+ * `GET /v1/home` stays the landing feed and is not used here.
  */
+export async function listNeighbourhoodShops(input: ShopDiscoveryInput): Promise<Store[]> {
+  if (!isLiveApi()) {
+    await delay()
+    const q = input.keyword.trim()
+    if (!isSearchApiReady(q)) return STORES
+    return STORES.filter(
+      (store) =>
+        matchesSearchQuery(store.name, q) ||
+        matchesSearchQuery(store.category, q) ||
+        store.products.some((product) => matchesSearchQuery(product.name, q)),
+    )
+  }
+  const res = await vendorsService.searchShops(neighbourhoodShopParams(input))
+  return vendorCollectionRows(unwrapData(res))
+    .filter(isActiveVendor)
+    .map(mapShopDiscoveryStore)
+    .filter((store) => store.id)
+}
+
+/** GET /v1/vendors/categories — categories shops in this area actually serve. */
+export async function listAreaCategories(location: CustomerLocation) {
+  if (!isLiveApi()) return []
+  const res = await vendorsService.categoriesByZip(homeQuery(location))
+  return mapAreaCategories(unwrapData(res))
+}
+
 export async function searchStoresByKeyword(
   keyword: string,
   location: CustomerLocation,
@@ -503,6 +530,8 @@ export async function getProductSkuDetail(
 
 export const catalogService = {
   listStores,
+  listNeighbourhoodShops,
+  listAreaCategories,
   listLandingStores,
   searchStoresByKeyword,
   searchStoreSkus,

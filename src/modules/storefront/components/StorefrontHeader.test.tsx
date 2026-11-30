@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
 import { configureApiClient } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import type { User } from '@/shared/types'
@@ -89,8 +89,28 @@ describe('StorefrontHeader actions', () => {
 
   it('leads from the shop home back to the store directory', () => {
     setMode(false)
-    renderHeader()
+    const router = createMemoryRouter(
+      [{ path: '*', element: <StorefrontHeader storeId="test-store" storeName="Green Bowl Grocers" /> }],
+      { initialEntries: ['/stores/test-store'] },
+    )
+    render(<RouterProvider router={router} />)
 
-    expect(screen.getByRole('link', { name: 'Go back' }).getAttribute('href')).toBe('/stores')
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+    expect(router.state.location.pathname).toBe('/stores')
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(screen.queryByRole('link', { name: 'Neighbourhood Market' })).toBeNull()
+  })
+
+  it('returns to the list already behind the shop, so the next back does not reopen it', () => {
+    setMode(false)
+    const router = createMemoryRouter(
+      [{ path: '*', element: <StorefrontHeader storeId="273" storeName="DXN" /> }],
+      { initialEntries: ['/stores', '/stores/273'], initialIndex: 1 },
+    )
+    render(<RouterProvider router={router} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+    expect(router.state.location.pathname).toBe('/stores')
+    expect(router.state.historyAction).toBe('POP')
   })
 })

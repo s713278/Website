@@ -117,6 +117,7 @@ export function AppRouter() {
           {/* Marketing homepage — own chrome matching brand landing */}
           <Route element={<MarketingLayout />}>
             <Route index element={<MarketingHomePage />} />
+            <Route path="stores" element={<StoreListPage />} />
           </Route>
 
           <Route path="login" element={<LoginPage />} />
@@ -136,7 +137,6 @@ export function AppRouter() {
           </Route>
 
           <Route element={<RootLayout />}>
-            <Route path="stores" element={<StoreListPage />} />
             <Route path="cart" element={<CartPage />} />
             <Route element={<ProtectedRoute roles={['customer']} />}>
               <Route path="checkout" element={<CheckoutPage />} />

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { requestBrowserCoords } from './customer-location'
+import { lookupArea, requestBrowserCoords } from './customer-location'
 
 type GeoSuccess = (pos: { coords: { latitude: number; longitude: number } }) => void
 type GeoFailure = (error: { code: number }) => void
@@ -22,6 +22,54 @@ function stubGps(outcome: { latitude: number; longitude: number } | { code: numb
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+describe('lookupArea', () => {
+  it('uses the typed pin and that pin’s point', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          features: [
+            {
+              geometry: { coordinates: [78.84408883, 18.10392452] },
+              properties: { name: '502103' },
+            },
+          ],
+        }),
+      }),
+    )
+
+    await expect(lookupArea('502103')).resolves.toEqual({
+      serviceArea: '502103',
+      latitude: 18.10392452,
+      longitude: 78.84408883,
+      label: '502103',
+    })
+  })
+
+  it('does not keep the saved Vadodara point when the new pin cannot be found', async () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () =>
+        JSON.stringify({
+          serviceArea: '390001',
+          latitude: 22.290199,
+          longitude: 73.206449,
+          label: 'Vadodara 390001',
+        }),
+      setItem: () => {},
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ features: [] }),
+      }),
+    )
+
+    await expect(lookupArea('502103')).rejects.toThrow('Could not find that pincode or city.')
+  })
 })
 
 describe('requestBrowserCoords', () => {

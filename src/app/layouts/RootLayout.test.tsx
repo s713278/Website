@@ -125,11 +125,10 @@ function hrefsOf(name: string | RegExp) {
 }
 
 describe('RootLayout destinations', () => {
-  // The Stores link is hidden for the first production phase; restore with the nav link in the layout.
-  it('does not link to Stores while it is hidden', () => {
+  it('leaves Neighbourhood Market to the marketing header', () => {
     renderLayout('/stores')
 
-    expect(screen.queryByRole('link', { name: 'Stores' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Neighbourhood Market' })).toBeNull()
   })
 
   it('offers a signed-out shopper customer Sign in and Open store, in place', () => {
