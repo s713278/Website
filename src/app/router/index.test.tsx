@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { invalidateVendorContext, loadVendorContext } from '@/modules/vendor/lib/vendor-context-cache'
 import {
   authService,
   configureApiClient,
+  isApiEnabled,
+  liveBillingService,
   mapVendorContext,
   platformCategoriesService,
   platformProductsService,
@@ -22,7 +24,29 @@ vi.mock('@/modules/vendor/pages/VendorPlanPage', () => new Promise(() => {}))
 // Setup is where a vendor lands in demo mode; its wizard is not under test here.
 vi.mock('@/modules/vendor/pages/VendorOnboardingPage', () => ({ VendorOnboardingPage: () => <h1>Setup stub</h1> }))
 
+// Transform the lazy route chunks once, up front: a cold chunk loading inside a test competes with
+// the other workers and can push its first query past the timeout under a full run.
+beforeAll(async () => {
+  await Promise.all([
+    import('@/modules/admin/components/AdminShell'),
+    import('@/modules/admin/pages/AdminOverviewPage'),
+    import('@/modules/admin/pages/AdminVendorsPage'),
+    import('@/modules/admin/pages/AdminCategoriesPage'),
+    import('@/modules/admin/pages/AdminProductsPage'),
+    import('@/modules/vendor/components/VendorShell'),
+    import('@/modules/vendor/pages/VendorOverviewPage'),
+    import('@/modules/vendor/pages/VendorOrdersPage'),
+    import('@/modules/vendor/pages/VendorSubscriptionsPage'),
+  ])
+})
+
 beforeEach(async () => {
+  // Demo mode throughout: a local .env must not turn these routes live. Billing reads go to the
+  // local billing helper even in demo mode, so they are stubbed too; no test reaches the network.
+  vi.stubEnv('VITE_USE_API', 'false'); configureApiClient({ useApi: false })
+  vi.spyOn(liveBillingService, 'readSubscription').mockResolvedValue({ kind: 'not-live' })
+  vi.spyOn(liveBillingService, 'listPaidPlans').mockResolvedValue([])
+  vi.spyOn(liveBillingService, 'readHistory').mockResolvedValue([])
   window.history.pushState({}, '', '/vendor/orders/subscriptions')
   invalidateVendorContext()
   useAuthStore.getState().applySession({
@@ -59,6 +83,7 @@ afterEach(() => {
   useAuthStore.getState().clearSession()
   useAuthStore.getState().setHydrated(false)
   vi.restoreAllMocks()
+  vi.unstubAllEnvs(); configureApiClient({ useApi: isApiEnabled() })
 })
 
 describe('vendor order routes', () => {
@@ -259,16 +284,12 @@ describe('Vendor | Admin switch', () => {
   const sideSwitch = () => screen.findByRole('group', { name: 'Dashboard side' })
 
   beforeEach(() => {
-    // The vendor landings below are demo mode's; a local .env must not switch them to live.
-    vi.stubEnv('VITE_USE_API', 'false'); configureApiClient({ useApi: false })
     vi.spyOn(platformCategoriesService, 'listAll').mockResolvedValue([])
     vi.spyOn(platformProductsService, 'list').mockResolvedValue({ items: [], page: 0, pageSize: 10, totalElements: 0, totalPages: 1 })
     vi.spyOn(platformProductsService, 'getStats').mockResolvedValue({ total: 0, needsPhoto: 0, needsFeatures: 0 })
     vi.spyOn(platformVendorsService, 'getTotal').mockResolvedValue(0)
     vi.spyOn(platformCategoriesService, 'getTotal').mockResolvedValue(0)
   })
-
-  afterEach(() => vi.unstubAllEnvs())
 
   it('moves a vendor and administrator from the admin side to the vendor landing without signing in', async () => {
     signIn({ role: 'admin', roles: ['vendor', 'admin'] })
