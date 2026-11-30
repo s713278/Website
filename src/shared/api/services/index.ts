@@ -113,6 +113,7 @@ export { platformCategoriesService } from './platform-categories.service'
 export type {
   PlatformCategory,
   PlatformPage,
+  PlatformProductDetails,
   PlatformProductRow,
   PlatformProductStats,
 } from '../mappers/platform-catalog'

@@ -108,7 +108,7 @@ src/shared/api/
     vendor.service.ts  vendor-orders.service.ts  vendor-products.service.ts
     vendor-onboarding.service.ts # public references + live setup account reads/writes
     live-billing.service.ts # Live API billing reads and writes
-    platform-products.service.ts   # admin: one category's platform products + stats
+    platform-products.service.ts   # admin: platform products: list, stats, details, save, photo
     platform-categories.service.ts # admin: every platform category (picker)
     index.ts
   client.ts   errors.ts   tokens.ts   types.ts    # ← thin re-export shims only
@@ -189,7 +189,7 @@ One object per backend domain, all thin wrappers over the primitives above.
 |---|---|---|
 | `auth.ts` | `authService` | `requestOtp`, `verifyOtp`, `refreshToken`, `getProfile`, `signOut`. OTP-first — no email/password. |
 | `vendors.ts` | `vendorsService` | Vendor CRUD, status/approval, checkout options, products/SKUs, categories, service area, customers, search, business-type update, context, storefront save, and go-live. Its protected setup methods back the live vendor-onboarding workflow. |
-| `catalog.ts` | `catalogService`, `platformCatalogService` | Platform-wide categories and business types; category-scoped product CRUD. Public onboarding reads accept generated query types plus `AbortSignal`. `platformCatalogService` holds the admin dashboard's authenticated reads (category list, one category's products with the admin filters, product stats); see [Admin platform catalog](#admin-platform-catalog). |
+| `catalog.ts` | `catalogService`, `platformCatalogService` | Platform-wide categories and business types; category-scoped product CRUD. Public onboarding reads accept generated query types plus `AbortSignal`. `platformCatalogService` holds the admin dashboard's authenticated calls (category list, one category's products with the admin filters, product stats, product details, product update and platform product photo upload); see [Admin platform catalog](#admin-platform-catalog). |
 | `cart.ts` | `cartService` | `get`, `clear`, `addItem`, `upsertItem`, `updateItemQty`, `removeItem` — all under `/v1/vendors/{vendorId}/cart`. |
 | `orders.ts` | `ordersService` | `create`, `createFromCart`, vendor-scoped list/update/cancel/tracking, user order history. |
 | `users.ts` | `usersService` | Profile, mobile/address updates, dashboard, history, preferences, subscriptions. |
@@ -860,12 +860,25 @@ reads use `skipAuth`). `src/shared/api/mappers/platform-catalog.ts` owns the map
   `category_id`. The response is untyped; `total_products`, `needs_photo` and `needs_features` are
   read tolerantly, and a missing or unusable count is `null`, which the page leaves out rather
   than showing a made-up number.
+- **`platformProductsService.getDetails`** — `GET /v1/categories/{category_id}/products/{product_id}`
+  (ADMIN only). Maps to `{ description, features, imageUrl }` with the vendor product read's
+  feature mapping (`mapProductDetailsData`): a map in key order, a list as unlabelled rows.
+- **`platformProductsService.saveDetails`** — `PATCH /v1/categories/{category_id}/products/{product_id}`
+  with only the changed `description` and `features` (a Label → Detail object; `{}` clears). Never
+  `image_path`, which the backend refuses.
+- **`platformProductsService.uploadPhoto`** — `POST /v1/catalog/products/{product_id}/image`, multipart
+  `file`; returns the response's `image_url`, which changes on every upload. No removal exists.
 - **`platformCategoriesService.listAll`** — every platform category for the Products picker:
   `GET /v1/categories/` page by page (100 per page) until the last page.
+- **Editor.** `/admin/products` opens the vendor module's shared `ProductDetailsEditor` with
+  `platformProductDetailsSource(categoryId)` and admin copy (`src/modules/admin/lib/admin-product-editor.ts`),
+  and `uploadOnPick`, so a chosen photo uploads at once. The details read carries the photo, so the
+  source's photo read is the same call.
 - **Demo.** The same filters, paging and counts are computed over the in-memory sample catalog and
-  passed through the same mappers. Nothing persists.
-- **Live verification pending.** The list and stats shapes are taken from the contract's examples;
-  confirm them with a test administrator before calling this production-ready.
+  passed through the same mappers. Saves and uploads change the sample rows for the tab (photos as
+  object URLs); `resetDemoPlatformCatalog()` restores them. Nothing persists.
+- **Live verification pending.** The list, stats, details and upload shapes are taken from the
+  contract's examples; confirm them with a test administrator before calling this production-ready.
 
 #### Vendor dashboard reads
 

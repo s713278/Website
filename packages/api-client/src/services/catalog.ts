@@ -17,6 +17,16 @@ export type CatalogProductStatsQuery = NonNullable<
     operations["getCatalogProductStats"]["parameters"]["query"]
 >;
 
+/**
+ * The platform product PATCH body the admin editor sends. The generated `ProductDTO` types
+ * features as `JsonNode` (`Record<string, never>`) and omits the `features` alias the contract
+ * accepts; `image_path` is refused (400), so it is not offered.
+ */
+export type PlatformProductUpdate = {
+    description?: string;
+    features?: Record<string, unknown> | unknown[] | null;
+};
+
 /** Platform catalog (tag 11) */
 export const catalogService = {
     getBusinessTypes: (
@@ -125,4 +135,35 @@ export const platformCatalogService = {
             ...config,
             params,
         }),
+    /** `fetchProductInfo`: ADMIN only, unlike the list, stats and upload. */
+    getProduct: (
+        categoryId: number | string,
+        productId: number | string,
+        config: PublicCatalogRequestConfig = {},
+    ) =>
+        apiGet<ApiEnvelope>(
+            `/v1/categories/${categoryId}/products/${productId}`,
+            config,
+        ),
+    /** `updateProduct`: partial; features replace the stored set, and `{}` clears it. */
+    updateProduct: (
+        categoryId: number | string,
+        productId: number | string,
+        body: PlatformProductUpdate,
+    ) =>
+        apiPatch<ApiEnvelope>(
+            `/v1/categories/${categoryId}/products/${productId}`,
+            body,
+        ),
+    /** `uploadProductImage`: multipart `file`, keyed by the platform product id. */
+    uploadProductImage: (
+        productId: number | string,
+        body: FormData,
+        config: PublicCatalogRequestConfig = {},
+    ) =>
+        apiPost<ApiEnvelope>(
+            `/v1/catalog/products/${productId}/image`,
+            body,
+            config,
+        ),
 };

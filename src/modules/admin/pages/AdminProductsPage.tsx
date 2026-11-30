@@ -1,7 +1,10 @@
 import { ImagePlusIcon } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { createToastManager, Toaster } from '@/components/ui/toast'
+import { ADMIN_PRODUCT_EDITOR_COPY, platformProductDetailsSource } from '@/modules/admin/lib/admin-product-editor'
 import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
+import { ProductDetailsEditor, type EditedProduct } from '@/modules/vendor/components/ProductDetailsEditor'
 import { RowSkeleton } from '@/modules/vendor/components/RowSkeleton'
 import {
   getErrorMessage,
@@ -64,42 +67,56 @@ function Counts({ category, stats, failed }: { category: PlatformCategory; stats
   )
 }
 
-function ProductRow({ product }: { product: PlatformProductRow }) {
+function ProductRow({ product, onOpen }: { product: PlatformProductRow; onOpen: () => void }) {
   const frame = 'block size-14 shrink-0 overflow-hidden rounded-xl'
+  const marksId = useId()
   return (
-    <li aria-label={product.name} className="flex items-center gap-3 py-3 sm:gap-4">
-      {product.imageUrl ? (
-        <img
-          src={product.imageUrl}
-          alt=""
-          width={56}
-          height={56}
-          loading="lazy"
-          className={cn(frame, 'bg-white object-cover ring-1 ring-[var(--vc-edge)]')}
-        />
-      ) : (
-        <span
-          aria-hidden
-          className={cn(frame, 'grid place-items-center border border-dashed border-[var(--vc-tint-line)] bg-white text-[var(--md-muted)]')}
-        >
-          <ImagePlusIcon className="size-5" />
+    <li aria-label={product.name}>
+      {/* The whole row opens the editor; its marks describe the button. */}
+      <button
+        type="button"
+        aria-label={`Edit ${product.name}`}
+        aria-describedby={marksId}
+        className="flex w-full cursor-pointer items-center gap-3 rounded-xl py-3 text-left outline-none transition-colors hover:bg-[var(--vc-tint)] focus-visible:ring-3 focus-visible:ring-ring/60 motion-reduce:transition-none sm:gap-4"
+        onClick={onOpen}
+      >
+        {product.imageUrl ? (
+          <img
+            src={product.imageUrl}
+            alt=""
+            width={56}
+            height={56}
+            loading="lazy"
+            className={cn(frame, 'bg-white object-cover ring-1 ring-[var(--vc-edge)]')}
+          />
+        ) : (
+          <span
+            aria-hidden
+            className={cn(frame, 'grid place-items-center border border-dashed border-[var(--vc-tint-line)] bg-white text-[var(--md-muted)]')}
+          >
+            <ImagePlusIcon className="size-5" />
+          </span>
+        )}
+        <span className="block min-w-0">
+          <span className="font-display block leading-snug font-semibold [overflow-wrap:anywhere]">{product.name}</span>
+          <span
+            id={marksId}
+            className="mt-1 flex min-h-5 flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-[var(--md-muted)]"
+          >
+            {product.categoryName ? <span>{product.categoryName}</span> : null}
+            {product.needsPhoto ? <Badge tone="warning">Needs photo</Badge> : null}
+            {product.needsFeatures ? <Badge tone="warning">Needs features</Badge> : null}
+          </span>
         </span>
-      )}
-      <div className="min-w-0">
-        <span className="font-display block leading-snug font-semibold [overflow-wrap:anywhere]">{product.name}</span>
-        <div className="mt-1 flex min-h-5 flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-[var(--md-muted)]">
-          {product.categoryName ? <span>{product.categoryName}</span> : null}
-          {product.needsPhoto ? <Badge tone="warning">Needs photo</Badge> : null}
-          {product.needsFeatures ? <Badge tone="warning">Needs features</Badge> : null}
-        </div>
-      </div>
+      </button>
     </li>
   )
 }
 
 /**
  * The platform catalog, one platform category at a time: name search, the needs-photo and
- * needs-features filters, the category's counts, and paging. Rows do not open yet.
+ * needs-features filters, the category's counts, and paging. A row opens the shared product
+ * editor on the product's catalog default; a chosen photo uploads at once.
  *
  * The category and both filters live in the address (`category`, `needsPhoto`,
  * `needsFeatures`), so a link can open the screen already filtered.
@@ -129,6 +146,14 @@ export function AdminProductsPage() {
   const requestedId = Number(params.get('category'))
   const category = categories?.find((entry) => entry.id === requestedId) ?? categories?.[0] ?? null
   const categoryId = category?.id ?? null
+
+  const [editing, setEditing] = useState<EditedProduct | null>(null)
+  // One source per category: the details read and the save are addressed by category.
+  const editorSource = useMemo(() => platformProductDetailsSource(categoryId ?? 0), [categoryId])
+  const [toasts] = useState(() => createToastManager())
+  const confirmSaved = (title: string) => {
+    toasts.add({ title, type: 'success', timeout: 3000, priority: 'low' })
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -204,6 +229,26 @@ export function AdminProductsPage() {
 
   const reload = useCallback(() => setReloadToken((token) => token + 1), [])
 
+  function openProduct(product: PlatformProductRow) {
+    const { id, name } = product
+    setEditing({
+      productId: String(id),
+      name,
+      photoUrl: product.imageUrl,
+      onPhotoSaved: (url) => {
+        // Shown on the row at once; the reload brings the marks and counts up to date.
+        setProducts((current) =>
+          current && {
+            ...current,
+            items: current.items.map((item) => (item.id === id ? { ...item, imageUrl: url, needsPhoto: false } : item)),
+          },
+        )
+        reload()
+        confirmSaved(`${name} photo saved.`)
+      },
+    })
+  }
+
   /** Changes the address's filters; any filter change returns to the first page. */
   function updateParams(change: Record<string, string | null>) {
     const next = new URLSearchParams(params)
@@ -232,126 +277,141 @@ export function AdminProductsPage() {
   const totalPages = Math.max(1, products?.totalPages ?? 1)
 
   return (
-    <DashboardPanel
-      title="Platform products"
-      action={loading && products !== null ? <Spinner label="Updating products" /> : null}
-    >
-      <div className="grid gap-3">
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
-          <label className="grid gap-1 text-xs font-semibold text-[var(--md-muted)]">
-            Category
-            <select
-              className={selectClass}
-              value={category.id}
-              onChange={(event) => updateParams({ category: event.target.value })}
-            >
-              {categories.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <SearchField
-            className="self-end"
-            value={search}
-            onChange={setSearch}
-            placeholder="Search product names…"
-            aria-label="Search products"
-            minChars={1}
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-2">
-            <FilterToggle
-              label="Needs photo"
-              on={needsPhoto}
-              onToggle={() => updateParams({ needsPhoto: needsPhoto ? null : '1' })}
-            />
-            <FilterToggle
-              label="Needs features"
-              on={needsFeatures}
-              onToggle={() => updateParams({ needsFeatures: needsFeatures ? null : '1' })}
+    <>
+      <DashboardPanel
+        title="Platform products"
+        action={loading && products !== null ? <Spinner label="Updating products" /> : null}
+      >
+        <div className="grid gap-3">
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+            <label className="grid gap-1 text-xs font-semibold text-[var(--md-muted)]">
+              Category
+              <select
+                className={selectClass}
+                value={category.id}
+                onChange={(event) => updateParams({ category: event.target.value })}
+              >
+                {categories.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <SearchField
+              className="self-end"
+              value={search}
+              onChange={setSearch}
+              placeholder="Search product names…"
+              aria-label="Search products"
+              minChars={1}
             />
           </div>
-          <Counts category={category} stats={stats} failed={statsFailed} />
-        </div>
-      </div>
 
-      <div className="mt-3.5">
-        {products === null ? (
-          error ? (
-            <LoadError message={error} onRetry={reload} />
-          ) : (
-            <RowSkeleton label="Loading products" rowClassName="h-[5.25rem] rounded-xl" className="gap-2.5" />
-          )
-        ) : (
-          <>
-            {error ? <LoadError message={error} onRetry={reload} className="mb-4" /> : null}
-            <div
-              aria-busy={loading || undefined}
-              className={cn('transition-opacity motion-reduce:transition-none', loading && 'opacity-60')}
-            >
-              {products.items.length ? (
-                <ul className="vc-rows border-t border-[var(--vc-edge)]">
-                  {products.items.map((product) => (
-                    <ProductRow key={product.id} product={product} />
-                  ))}
-                </ul>
-              ) : (
-                <p className="px-4 py-8 text-center text-sm text-[var(--md-muted)]">
-                  <span className="mb-1 block font-semibold text-[var(--md-ink)]">No products match</span>
-                  Try another category, search or filter.
-                </p>
-              )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-2">
+              <FilterToggle
+                label="Needs photo"
+                on={needsPhoto}
+                onToggle={() => updateParams({ needsPhoto: needsPhoto ? null : '1' })}
+              />
+              <FilterToggle
+                label="Needs features"
+                on={needsFeatures}
+                onToggle={() => updateParams({ needsFeatures: needsFeatures ? null : '1' })}
+              />
             </div>
-          </>
-        )}
-
-        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--vc-edge)] pt-3.5">
-          <label className="flex items-center gap-2 text-sm text-[var(--md-muted)]">
-            Rows per page
-            <select
-              className={cn(selectClass, 'h-9 max-sm:h-11')}
-              value={pageSize}
-              onChange={(event) => {
-                setPageSize(Number(event.target.value))
-                setPage(0)
-              }}
-            >
-              {PAGE_SIZES.map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="flex items-center gap-3">
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-full bg-white max-sm:h-11"
-              disabled={page === 0}
-              onClick={() => setPage(page - 1)}
-            >
-              Previous
-            </Button>
-            <span className="vc-num text-sm text-[var(--md-muted)]">
-              Page {page + 1} of {totalPages}
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-full bg-white max-sm:h-11"
-              disabled={page >= totalPages - 1}
-              onClick={() => setPage(page + 1)}
-            >
-              Next
-            </Button>
+            <Counts category={category} stats={stats} failed={statsFailed} />
           </div>
         </div>
-      </div>
-    </DashboardPanel>
+
+        <div className="mt-3.5">
+          {products === null ? (
+            error ? (
+              <LoadError message={error} onRetry={reload} />
+            ) : (
+              <RowSkeleton label="Loading products" rowClassName="h-[5.25rem] rounded-xl" className="gap-2.5" />
+            )
+          ) : (
+            <>
+              {error ? <LoadError message={error} onRetry={reload} className="mb-4" /> : null}
+              <div
+                aria-busy={loading || undefined}
+                className={cn('transition-opacity motion-reduce:transition-none', loading && 'opacity-60')}
+              >
+                {products.items.length ? (
+                  <ul className="vc-rows border-t border-[var(--vc-edge)]">
+                    {products.items.map((product) => (
+                      <ProductRow key={product.id} product={product} onOpen={() => openProduct(product)} />
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="px-4 py-8 text-center text-sm text-[var(--md-muted)]">
+                    <span className="mb-1 block font-semibold text-[var(--md-ink)]">No products match</span>
+                    Try another category, search or filter.
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--vc-edge)] pt-3.5">
+            <label className="flex items-center gap-2 text-sm text-[var(--md-muted)]">
+              Rows per page
+              <select
+                className={cn(selectClass, 'h-9 max-sm:h-11')}
+                value={pageSize}
+                onChange={(event) => {
+                  setPageSize(Number(event.target.value))
+                  setPage(0)
+                }}
+              >
+                {PAGE_SIZES.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex items-center gap-3">
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-full bg-white max-sm:h-11"
+                disabled={page === 0}
+                onClick={() => setPage(page - 1)}
+              >
+                Previous
+              </Button>
+              <span className="vc-num text-sm text-[var(--md-muted)]">
+                Page {page + 1} of {totalPages}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-full bg-white max-sm:h-11"
+                disabled={page >= totalPages - 1}
+                onClick={() => setPage(page + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        </div>
+      </DashboardPanel>
+      <ProductDetailsEditor
+        source={editorSource}
+        copy={ADMIN_PRODUCT_EDITOR_COPY}
+        product={editing}
+        uploadOnPick
+        onClose={() => setEditing(null)}
+        onSaved={(name) => {
+          setEditing(null)
+          reload()
+          confirmSaved(`${name} details saved.`)
+        }}
+      />
+      <Toaster toastManager={toasts} limit={1} />
+    </>
   )
 }

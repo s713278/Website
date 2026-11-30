@@ -297,7 +297,7 @@ demo-only tooling and are not the login UI. Their demo credentials are:
 | `/vendor/plan` | Vendor platform billing; the Live API reads the backend billing API, and demo mode is simulated |
 | `/vendor/orders`, `/vendor/orders/subscriptions`, `/vendor/orders/:orderId`, `/vendor/products`, `/vendor/storefront`, `/vendor/settings` | Protected vendor dashboard, in its own shell outside the customer chrome |
 | `/admin` | Admin dashboard (ADMIN role only); redirects to `/admin/products` |
-| `/admin/products` | Platform products of one platform category: search, needs-photo and needs-features filters, counts, paging |
+| `/admin/products` | Platform products of one platform category: search, needs-photo and needs-features filters, counts, paging; a row opens the product editor (photo uploads on choose; description and features) |
 
 ## Documentation
 
