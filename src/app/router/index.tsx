@@ -65,6 +65,9 @@ const AdminShell = lazy(() =>
 const AdminProductsPage = lazy(() =>
   import('@/modules/admin/pages/AdminProductsPage').then((module) => ({ default: module.AdminProductsPage })),
 )
+const AdminCategoriesPage = lazy(() =>
+  import('@/modules/admin/pages/AdminCategoriesPage').then((module) => ({ default: module.AdminCategoriesPage })),
+)
 const AdminVendorsPage = lazy(() =>
   import('@/modules/admin/pages/AdminVendorsPage').then((module) => ({ default: module.AdminVendorsPage })),
 )
@@ -134,8 +137,9 @@ export function AppRouter() {
                 </Suspense>
               }
             >
-              {/* Products is the only screen so far; Overview takes the index once it exists. */}
+              {/* Overview takes the index once it exists. */}
               <Route index element={<Navigate to="products" replace />} />
+              <Route path="categories" element={<AdminCategoriesPage />} />
               <Route path="products" element={<AdminProductsPage />} />
               <Route path="vendors" element={<AdminVendorsPage />} />
             </Route>

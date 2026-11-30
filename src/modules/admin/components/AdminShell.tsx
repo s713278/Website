@@ -1,4 +1,4 @@
-import { Package, Store } from 'lucide-react'
+import { Package, Store, Tags } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 import { SideSwitch } from '@/shared/auth/components/SideSwitch'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
@@ -10,6 +10,7 @@ import { Button, DashboardShell, type DashboardNavItem } from '@/shared/componen
  */
 const NAV: DashboardNavItem[] = [
   { to: '/admin/vendors', label: 'Vendors', short: 'Vendors', icon: Store, end: false },
+  { to: '/admin/categories', label: 'Categories', short: 'Categories', icon: Tags, end: false },
   { to: '/admin/products', label: 'Products', short: 'Products', icon: Package, end: false },
 ]
 
@@ -17,6 +18,7 @@ const NAV: DashboardNavItem[] = [
 function pageTitle(pathname: string): string {
   if (pathname.startsWith('/admin/vendors')) return 'Vendors'
   if (pathname.startsWith('/admin/products')) return 'Products'
+  if (pathname.startsWith('/admin/categories')) return 'Categories'
   return 'Admin'
 }
 
