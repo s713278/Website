@@ -5,6 +5,7 @@ import {
   mapPlatformCategory,
   mapPlatformCategoryDetails,
   mapPlatformPage,
+  mapPlatformTotal,
   type PlatformBusinessType,
   type PlatformCategory,
   type PlatformCategoryDetails,
@@ -86,6 +87,15 @@ async function list(query: PlatformCategoryQuery, config: PlatformRequestConfig 
   return mapPlatformPage(response, mapPlatformCategory, requested)
 }
 
+/** How many platform categories there are (the list's total), or `null` when the response omits it. */
+async function getTotal(config: PlatformRequestConfig = {}): Promise<number | null> {
+  if (!isLiveApi()) {
+    await demoDelay()
+    return DEMO_PLATFORM_CATEGORIES.length
+  }
+  return mapPlatformTotal(await platformCatalogService.listCategories({ pageNumber: 0, pageSize: 1 }, config))
+}
+
 /** Every business type, for the Categories filter: GET /v1/business-types/ to its last page. */
 async function listBusinessTypes(config: PlatformRequestConfig = {}): Promise<PlatformBusinessType[]> {
   if (!isLiveApi()) {
@@ -156,4 +166,4 @@ async function saveDescription(category: PlatformCategoryDetails, description: s
   await platformCatalogService.updateCategory(category.id, body)
 }
 
-export const platformCategoriesService = { listAll, list, listBusinessTypes, get, uploadImage, saveDescription }
+export const platformCategoriesService = { listAll, list, getTotal, listBusinessTypes, get, uploadImage, saveDescription }

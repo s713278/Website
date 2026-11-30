@@ -59,6 +59,20 @@ describe('platform categories (live)', () => {
     expect(get).toHaveBeenCalledWith('/v1/categories/', expect.objectContaining({ params: { pageNumber: 0, pageSize: 10 } }))
   })
 
+  it('counts every category from the list total, reading one row', async () => {
+    const get = vi.spyOn(getHttp(), 'get').mockResolvedValueOnce({
+      data: { success: true, data: { result: [{ id: 12, name: 'Dairy' }], page_number: 0, page_size: 1, total_elements: 37, total_pages: 37 } },
+    })
+
+    expect(await platformCategoriesService.getTotal()).toBe(37)
+    expect(get).toHaveBeenCalledWith('/v1/categories/', expect.objectContaining({ params: { pageNumber: 0, pageSize: 1 } }))
+  })
+
+  it('answers no category total when the list does not give one, never the rows it holds', async () => {
+    vi.spyOn(getHttp(), 'get').mockResolvedValueOnce({ data: { success: true, data: { result: [{ id: 12, name: 'Dairy' }] } } })
+    expect(await platformCategoriesService.getTotal()).toBeNull()
+  })
+
   it('lists every business type, page by page', async () => {
     const get = vi.spyOn(getHttp(), 'get')
       .mockResolvedValueOnce({ data: { success: true, data: { result: [{ id: 1, type: 'Home Foods' }, { id: 2 }], page_number: 0, total_pages: 2 } } })

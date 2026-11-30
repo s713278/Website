@@ -22,7 +22,7 @@ through an OpenAPI/Axios integration.
 | Customer storefront | `src/modules/storefront` | `/stores`, `/cart`, `/checkout`, `/orders` |
 | Vendor tools | `src/modules/vendor` | `/vendor`, `/vendor/plan`, `/vendor/orders`, `/vendor/products`, `/vendor/storefront`, `/vendor/settings` |
 | Vendor onboarding | `src/modules/vendor` | `/onboarding`, `/onboarding/preview/:draftSlug` |
-| Admin dashboard | `src/modules/admin` | `/admin`, `/admin/products`, `/admin/categories`, `/admin/vendors` |
+| Admin dashboard | `src/modules/admin` | `/admin`, `/admin/overview`, `/admin/products`, `/admin/categories`, `/admin/vendors` |
 | Authentication | `src/shared/auth` | `/login`, `/vendor/login`, `/register` (redirect) |
 | Development billing preview | `src/modules/vendor` | `/dev/vendor-billing` (development only) |
 
@@ -296,7 +296,8 @@ demo-only tooling and are not the login UI. Their demo credentials are:
 | `/vendor` | Protected vendor dashboard |
 | `/vendor/plan` | Vendor platform billing; the Live API reads the backend billing API, and demo mode is simulated |
 | `/vendor/orders`, `/vendor/orders/subscriptions`, `/vendor/orders/:orderId`, `/vendor/products`, `/vendor/storefront`, `/vendor/settings` | Protected vendor dashboard, in its own shell outside the customer chrome |
-| `/admin` | Admin dashboard (ADMIN role only); redirects to `/admin/products` |
+| `/admin` | Admin dashboard (ADMIN role only); redirects to `/admin/overview` |
+| `/admin/overview` | Platform counts with a backing read: vendors, categories, products, products needing a photo or features (each opens Products filtered); a failed count shows as unavailable |
 | `/admin/products` | Platform products of one platform category: search, needs-photo and needs-features filters, counts, paging; a row opens the product editor (photo uploads on choose; description and features) |
 | `/admin/categories` | Platform categories: business type filter, name filter over the loaded page, paging; edit a category's image and description |
 | `/admin/vendors` | Every vendor on the platform, read-only: search by business name, phone number or ID, paging |

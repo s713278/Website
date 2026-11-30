@@ -880,6 +880,9 @@ reads use `skipAuth`). `src/shared/api/mappers/platform-catalog.ts` owns the map
 - **`platformCategoriesService.list`** — one page of `GET /v1/categories/` for `/admin/categories`,
   with `business_type_id` only when filtered. The endpoint has no name search, so the page filters
   only its loaded rows by name ([gap](./API_GAPS.md#still-open)).
+- **`platformCategoriesService.getTotal`** — `GET /v1/categories/` at page size 1 for the Overview
+  category tile; answers `total_elements`, or `null` when the response does not state it (never
+  the page's row count).
 - **`platformCategoriesService.listBusinessTypes`** — every business type for the Categories
   filter: the public `GET /v1/business-types/` page by page, each `{ id, type }` mapped to
   `{ id, name }`.
@@ -921,6 +924,13 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
   Confirm the real item shape, paging fields and search behaviour with a test administrator and
   safe test data before calling this production-ready; see
   [API_GAPS.md](./API_GAPS.md#still-open).
+- **Overview.** `/admin/overview` reads `platformVendorsService.getTotal`,
+  `platformCategoriesService.getTotal` and the whole-catalog `platformProductsService.getStats`,
+  each on its own: a failed read, or a `null` count, marks only its tiles **Unavailable**, never 0.
+  The "need a photo" and "need features" tiles open `/admin/products?needsPhoto=1` and
+  `?needsFeatures=1`; with no `category`, Products opens its first category, since products are
+  listed only per category ([gap](./API_GAPS.md#still-open)). `GET /v1/users/{user_id}/dashboard`
+  is not read: nothing shows it is platform-wide for an admin token.
 - **Demo.** The sample vendors are searched (name or phone contains, exact id) and paged in memory,
   then passed through the same mapper. Every sample phone number starts with 555.
 

@@ -111,7 +111,7 @@ goes to `/vendor` when setup is already submitted, and to `/onboarding` when it 
 phone can hold both roles on the server, but one OTP does not open both sides.
 
 An administrator is the exception: whichever screen was used, the active role is `admin` and the
-session lands on `/admin` (which redirects to `/admin/products`), with no vendor account read. That
+session lands on `/admin` (which redirects to `/admin/overview`), with no vendor account read. That
 overrides the customer "stay on the shop" and the vendor setup/dashboard landings for that person,
 so an administrator who is also a customer cannot shop with that number while the active role is
 `admin`. `/admin/*` requires `admin` in `roles`; a signed-in customer or vendor without it is sent

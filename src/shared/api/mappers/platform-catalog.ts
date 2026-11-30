@@ -44,6 +44,12 @@ function envelopeData(payload: unknown): unknown {
   return isRecord(payload) && 'data' in payload ? payload.data : payload
 }
 
+/** A list's `total_elements`, or `null` when the response does not say (never the rows it holds). */
+export function mapPlatformTotal(payload: unknown): number | null {
+  const data = envelopeData(payload)
+  return isRecord(data) ? count(data.total_elements) : null
+}
+
 /**
  * A `PaginationResponse`, tolerating missing paging fields: the request's own page and size
  * stand in, and the totals fall back to what the page holds.
