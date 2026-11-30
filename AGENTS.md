@@ -191,7 +191,8 @@ WhatsApp OTP is wired at `/login` and `/vendor/login`, including a demo path. Th
 uses Bearer access tokens and keeps both tokens in `localStorage`; the approved cookie-based target
 has not shipped. [docs/SESSION.md](./docs/SESSION.md) owns lifecycle details and limitations.
 
-- Route token/user changes through `applySession()` and `clearSession()` in `auth-store.ts`.
+- Route token/user changes through `applySession()` and `clearSession()` in `auth-store.ts`; the
+  only other user change is `switchSide()`, which moves the active role between sides `roles` hold.
 - Build sessions from verified backend roles and phone verification. `role` is the active audience;
   `roles` governs route access. Multiple vendor memberships require an explicit store choice.
 - Keep `onUnauthorized` wired to local session clearing, not server sign-out.
