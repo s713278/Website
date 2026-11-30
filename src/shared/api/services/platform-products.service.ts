@@ -19,6 +19,7 @@ import { mapVendorImageUrl } from '../mappers/vendor-images'
 import { vendorProductFeaturesToWire } from '../mappers/vendor-product-details'
 import { isLiveApi } from '../mode'
 import { demoDelay } from './demo-delay'
+import { demoPage, type PlatformRequestConfig } from './platform-request'
 
 export type PlatformProductQuery = {
   categoryId: number
@@ -29,8 +30,6 @@ export type PlatformProductQuery = {
   needsPhoto?: boolean
   needsFeatures?: boolean
 }
-
-export type PlatformRequestConfig = { signal?: AbortSignal }
 
 /** The list item shape the live endpoint returns, derived from a sample product. */
 function demoListItem(product: PlatformProductWire) {
@@ -65,14 +64,7 @@ async function list(query: PlatformProductQuery, config: PlatformRequestConfig =
       (!keyword || item.name.toLowerCase().includes(keyword.toLowerCase())) &&
       (!query.needsPhoto || !item.has_photo) &&
       (!query.needsFeatures || item.features_count === 0))
-    const start = query.page * query.pageSize
-    return mapPlatformPage({
-      result: matches.slice(start, start + query.pageSize),
-      page_number: query.page,
-      page_size: query.pageSize,
-      total_elements: matches.length,
-      total_pages: Math.max(1, Math.ceil(matches.length / query.pageSize)),
-    }, mapPlatformProductRow, requested)
+    return mapPlatformPage(demoPage(matches, query), mapPlatformProductRow, requested)
   }
 
   const response = await platformCatalogService.listProducts(query.categoryId, {

@@ -14,7 +14,7 @@ import {
 import { mapVendorImageUrl } from '../mappers/vendor-images'
 import { isLiveApi } from '../mode'
 import { demoDelay } from './demo-delay'
-import type { PlatformRequestConfig } from './platform-products.service'
+import { demoPage, type PlatformRequestConfig } from './platform-request'
 
 /** The largest page the picker asks for; the list endpoint has no "all" option. */
 const PICKER_PAGE_SIZE = 100
@@ -69,14 +69,7 @@ async function list(query: PlatformCategoryQuery, config: PlatformRequestConfig 
     const matches = DEMO_PLATFORM_CATEGORIES.filter(
       (category) => query.businessTypeId == null || category.business_type_id === query.businessTypeId,
     )
-    const start = query.page * query.pageSize
-    return mapPlatformPage({
-      result: matches.slice(start, start + query.pageSize),
-      page_number: query.page,
-      page_size: query.pageSize,
-      total_elements: matches.length,
-      total_pages: Math.max(1, Math.ceil(matches.length / query.pageSize)),
-    }, mapPlatformCategory, requested)
+    return mapPlatformPage(demoPage(matches, query), mapPlatformCategory, requested)
   }
 
   const response = await platformCatalogService.listCategories({

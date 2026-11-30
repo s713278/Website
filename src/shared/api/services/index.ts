@@ -104,11 +104,8 @@ export {
 export { vendorOnboardingService } from './vendor-onboarding.service'
 export type { VendorStorefrontSettings } from '../mappers/vendor-storefront-settings'
 export { vendorImagesService } from './vendor-images.service'
-export {
-  platformProductsService,
-  type PlatformProductQuery,
-  type PlatformRequestConfig,
-} from './platform-products.service'
+export { platformProductsService, type PlatformProductQuery } from './platform-products.service'
+export type { PlatformRequestConfig } from './platform-request'
 export { platformCategoriesService, type PlatformCategoryQuery } from './platform-categories.service'
 export { platformVendorsService, type PlatformVendorQuery } from './platform-vendors.service'
 export type { PlatformVendorRow } from '../mappers/platform-vendors'

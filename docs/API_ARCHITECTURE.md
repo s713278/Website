@@ -113,6 +113,7 @@ src/shared/api/
     platform-products.service.ts   # admin: platform products: list, stats, details, save, photo
     platform-categories.service.ts # admin: platform categories, business types, category edits
     platform-vendors.service.ts    # admin: every vendor (paged, searchable) + vendor total
+    platform-request.ts            # admin: request config type + demo page slice
     index.ts
   client.ts   errors.ts   tokens.ts   types.ts    # ← thin re-export shims only
 ```

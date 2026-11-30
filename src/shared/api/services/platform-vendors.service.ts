@@ -1,10 +1,10 @@
 import { vendorsService } from '@mithra/api-client'
 import { DEMO_PLATFORM_VENDORS } from '../fixtures/platform-vendors'
-import type { PlatformPage } from '../mappers/platform-catalog'
-import { mapPlatformVendorPage, mapPlatformVendorTotal, type PlatformVendorRow } from '../mappers/platform-vendors'
+import { mapPlatformTotal, type PlatformPage } from '../mappers/platform-catalog'
+import { mapPlatformVendorPage, type PlatformVendorRow } from '../mappers/platform-vendors'
 import { isLiveApi } from '../mode'
 import { demoDelay } from './demo-delay'
-import type { PlatformRequestConfig } from './platform-products.service'
+import { demoPage, type PlatformRequestConfig } from './platform-request'
 
 export type PlatformVendorQuery = {
   /** Zero-based. */
@@ -24,23 +24,11 @@ function demoMatches(searchKey: string | undefined) {
     String(vendor.vendor_id) === key)
 }
 
-function demoPayload(query: PlatformVendorQuery, searchKey: string | undefined) {
-  const matches = demoMatches(searchKey)
-  const start = query.page * query.pageSize
-  return {
-    result: matches.slice(start, start + query.pageSize),
-    page_number: query.page,
-    page_size: query.pageSize,
-    total_elements: matches.length,
-    total_pages: Math.max(1, Math.ceil(matches.length / query.pageSize)),
-  }
-}
-
 async function read(query: PlatformVendorQuery, config: PlatformRequestConfig): Promise<unknown> {
   const searchKey = query.searchKey?.trim() || undefined
   if (!isLiveApi()) {
     await demoDelay()
-    return demoPayload(query, searchKey)
+    return demoPage(demoMatches(searchKey), query)
   }
   // `name_only` defaults to true, which answers names and ids only.
   return vendorsService.list({
@@ -58,7 +46,7 @@ async function list(query: PlatformVendorQuery, config: PlatformRequestConfig = 
 
 /** How many vendors the platform has (the list's total), or `null` when the response omits it. */
 async function getTotal(config: PlatformRequestConfig = {}): Promise<number | null> {
-  return mapPlatformVendorTotal(await read({ page: 0, pageSize: 1 }, config))
+  return mapPlatformTotal(await read({ page: 0, pageSize: 1 }, config))
 }
 
 export const platformVendorsService = { list, getTotal }
