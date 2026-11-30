@@ -96,16 +96,20 @@ src/shared/api/
   fixtures/
     vendor-dashboard.ts     # demo payloads in backend WIRE shape, not view models
     live-billing-wire.ts    # Live API billing test responses in wire shape
+    platform-catalog.ts     # demo administrator's sample platform catalog, wire shape
   mappers/
     vendor.ts               # vendor wire payload → app view-model
     vendor-dashboard.ts     # vendor dashboard wire payloads → dashboard view-models
     vendor-onboarding.ts    # strict setup reference/account mapping + request mappers
     live-billing.ts         # Live API subscription read → billing view
+    platform-catalog.ts     # tolerant platform page/product/stats/category mapping (admin)
   services/                 # the demo/live service layer
     auth.service.ts  catalog.service.ts  cart.service.ts  orders.service.ts
     vendor.service.ts  vendor-orders.service.ts  vendor-products.service.ts
     vendor-onboarding.service.ts # public references + live setup account reads/writes
     live-billing.service.ts # Live API billing reads and writes
+    platform-products.service.ts   # admin: one category's platform products + stats
+    platform-categories.service.ts # admin: every platform category (picker)
     index.ts
   client.ts   errors.ts   tokens.ts   types.ts    # ← thin re-export shims only
 ```
@@ -185,7 +189,7 @@ One object per backend domain, all thin wrappers over the primitives above.
 |---|---|---|
 | `auth.ts` | `authService` | `requestOtp`, `verifyOtp`, `refreshToken`, `getProfile`, `signOut`. OTP-first — no email/password. |
 | `vendors.ts` | `vendorsService` | Vendor CRUD, status/approval, checkout options, products/SKUs, categories, service area, customers, search, business-type update, context, storefront save, and go-live. Its protected setup methods back the live vendor-onboarding workflow. |
-| `catalog.ts` | `catalogService` | Platform-wide categories and business types; category-scoped product CRUD. Public onboarding reads accept generated query types plus `AbortSignal`. |
+| `catalog.ts` | `catalogService`, `platformCatalogService` | Platform-wide categories and business types; category-scoped product CRUD. Public onboarding reads accept generated query types plus `AbortSignal`. `platformCatalogService` holds the admin dashboard's authenticated reads (category list, one category's products with the admin filters, product stats); see [Admin platform catalog](#admin-platform-catalog). |
 | `cart.ts` | `cartService` | `get`, `clear`, `addItem`, `upsertItem`, `updateItemQty`, `removeItem` — all under `/v1/vendors/{vendorId}/cart`. |
 | `orders.ts` | `ordersService` | `create`, `createFromCart`, vendor-scoped list/update/cancel/tracking, user order history. |
 | `users.ts` | `usersService` | Profile, mobile/address updates, dashboard, history, preferences, subscriptions. |
@@ -837,6 +841,31 @@ phone and from the right from tablet width, with one Save. `vendorProductsServic
   copy, because a blank description or `{}` falls back to catalog text only the server knows.
 - **Demo.** `demo-state.ts` holds each demo product's catalog default and, separately, the shop's
   own text, both in wire shape. A demo save applies the same omitted/blank/`{}` rules as live.
+
+#### Admin platform catalog
+
+The admin dashboard (`src/modules/admin`, `/admin/*`, ADMIN role only; see
+[SESSION.md](./SESSION.md#where-a-session-lands)) reads the platform catalog through two app
+services, each with a demo path over `fixtures/platform-catalog.ts` and a live path through the
+package's `platformCatalogService`, which sends the session's token (the public `catalogService`
+reads use `skipAuth`). `src/shared/api/mappers/platform-catalog.ts` owns the mapping.
+
+- **`platformProductsService.list`** — `GET /v1/categories/{category_id}/products` with
+  `pageNumber`, `pageSize` and, only when set, a trimmed `keyword`, `needs_photo=true` and
+  `needs_features=true`. Rows map to `{ id, name, categoryName, imageUrl, needsPhoto,
+  needsFeatures }` from `has_photo` (else a blank `image_path`) and `features_count`. The response
+  is the generic `PaginationResponse`, so rows without a usable id or name are dropped and missing
+  paging fields fall back to the request and the page's own rows.
+- **`platformProductsService.getStats`** — `GET /v1/categories/products/stats`, optional
+  `category_id`. The response is untyped; `total_products`, `needs_photo` and `needs_features` are
+  read tolerantly, and a missing or unusable count is `null`, which the page leaves out rather
+  than showing a made-up number.
+- **`platformCategoriesService.listAll`** — every platform category for the Products picker:
+  `GET /v1/categories/` page by page (100 per page) until the last page.
+- **Demo.** The same filters, paging and counts are computed over the in-memory sample catalog and
+  passed through the same mappers. Nothing persists.
+- **Live verification pending.** The list and stats shapes are taken from the contract's examples;
+  confirm them with a test administrator before calling this production-ready.
 
 #### Vendor dashboard reads
 

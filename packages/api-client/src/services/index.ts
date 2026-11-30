@@ -11,9 +11,10 @@ export {
 } from './auth';
 
 export { vendorsService } from './vendors';
-export { catalogService } from './catalog';
+export { catalogService, platformCatalogService } from './catalog';
 export type {
   BusinessTypeQuery,
+  CatalogProductStatsQuery,
   CategoryQuery,
   ProductsByCategoryQuery,
   PublicCatalogRequestConfig,

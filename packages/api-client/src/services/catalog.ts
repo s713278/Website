@@ -13,6 +13,9 @@ export type ProductsByCategoryQuery = NonNullable<
 >;
 
 export type PublicCatalogRequestConfig = Pick<RequestConfig, "signal">;
+export type CatalogProductStatsQuery = NonNullable<
+    operations["getCatalogProductStats"]["parameters"]["query"]
+>;
 
 /** Platform catalog (tag 11) */
 export const catalogService = {
@@ -94,4 +97,32 @@ export const catalogService = {
             `/v1/categories/${categoryId}/products/${productId}/image`,
             body,
         ),
+};
+
+/**
+ * Platform catalog reads for the admin dashboard. Unlike `catalogService`'s public reads, these
+ * send the session's token: the contract scopes them to ADMIN / CUSTOMER_CARE.
+ */
+export const platformCatalogService = {
+    listCategories: (
+        params: CategoryQuery = {},
+        config: PublicCatalogRequestConfig = {},
+    ) => apiGet<ApiEnvelope>("/v1/categories/", { ...config, params }),
+    listProducts: (
+        categoryId: number | string,
+        params: ProductsByCategoryQuery = {},
+        config: PublicCatalogRequestConfig = {},
+    ) =>
+        apiGet<ApiEnvelope>(`/v1/categories/${categoryId}/products`, {
+            ...config,
+            params,
+        }),
+    getProductStats: (
+        params: CatalogProductStatsQuery = {},
+        config: PublicCatalogRequestConfig = {},
+    ) =>
+        apiGet<ApiEnvelope>("/v1/categories/products/stats", {
+            ...config,
+            params,
+        }),
 };
