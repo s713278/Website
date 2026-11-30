@@ -11,11 +11,12 @@ function detailText(value: unknown): string {
 }
 
 /**
- * `GET /v1/vendors/{vendor_id}/products/{product_id}`. A `map` becomes rows in key order; a
- * `list` becomes rows with no label, which the vendor must label before saving. Missing
- * features become no rows.
+ * A product read's description and features, shared by the vendor and platform product reads,
+ * with the unwrapped record for any further fields. A `map` becomes rows in key order; a `list`
+ * becomes rows with no label, which must be labelled before saving. Missing features become
+ * no rows.
  */
-export function mapVendorProductDetails(payload: unknown): VendorProductDetails {
+export function mapProductDetailsData(payload: unknown): VendorProductDetails & { data: Record<string, unknown> } {
   const data: unknown = unwrapData(payload)
   if (!isRecord(data)) throw new Error('Could not read this product. Please try again.')
 
@@ -26,12 +27,19 @@ export function mapVendorProductDetails(payload: unknown): VendorProductDetails 
     features = Object.entries(data.features_map).map(([label, detail]) => ({ label, detail: detailText(detail) }))
   }
 
-  return { description: typeof data.description === 'string' ? data.description : '', features }
+  return { data, description: typeof data.description === 'string' ? data.description : '', features }
+}
+
+/** `GET /v1/vendors/{vendor_id}/products/{product_id}`. */
+export function mapVendorProductDetails(payload: unknown): VendorProductDetails {
+  const { description, features } = mapProductDetailsData(payload)
+  return { description, features }
 }
 
 /**
  * Features are always written as an object, Label → Detail, in row order. No rows gives `{}`,
- * which resets the product to the catalog default features.
+ * which resets a vendor product to the catalog default features and clears a platform
+ * product's features.
  */
 export function vendorProductFeaturesToWire(features: ProductFeature[]): Record<string, string> {
   return Object.fromEntries(features.map(({ label, detail }) => [label, detail]))

@@ -310,6 +310,7 @@ function EditorBody({
   source,
   copy,
   product,
+  uploadOnPick,
   cached,
   onLoaded,
   onSavingChange,
@@ -319,6 +320,7 @@ function EditorBody({
   source: ProductDetailsSource
   copy: ProductEditorCopy
   product: EditedProduct
+  uploadOnPick: boolean
   /** Details read on an earlier open, shown without reading again. */
   cached: ProductDetails | undefined
   onLoaded: (productId: string, details: ProductDetails) => void
@@ -339,6 +341,10 @@ function EditorBody({
   const [description, setDescription] = useState(given.details?.description ?? '')
   const [features, setFeatures] = useState(() => toRows(given.details?.features ?? []))
   const [picked, setPicked] = useState<PickedPhoto | null>(null)
+  // With upload on pick: the photo on its way up, and why the last one did not arrive.
+  const [uploading, setUploading] = useState<PickedPhoto | null>(null)
+  const [uploadError, setUploadError] = useState('')
+  const mounted = useRef(true)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   // Saves blocked by feature problems: none yet hides them; each new one moves focus to them.
@@ -378,8 +384,34 @@ function EditorBody({
 
   // A picked photo's preview URL is released when it is replaced, undone, saved, or the editor closes.
   useEffect(() => (picked ? () => URL.revokeObjectURL(picked.url) : undefined), [picked])
+  useEffect(() => (uploading ? () => URL.revokeObjectURL(uploading.url) : undefined), [uploading])
 
-  useEffect(() => onSavingChange(saving), [saving, onSavingChange])
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  // An upload in flight holds the editor open like a save, so its result is not lost.
+  const busy = saving || uploading !== null
+  useEffect(() => onSavingChange(busy), [busy, onSavingChange])
+
+  /** Upload on pick: the photo saves at once, and a failure leaves the current one in place. */
+  async function uploadPicked(photo: PickedPhoto) {
+    setUploadError('')
+    setUploading(photo)
+    try {
+      const url = await source.uploadPhoto(productId, photo.file)
+      if (!mounted.current) return
+      onPhotoSaved(url)
+      setLoaded((current) => (current.status === 'ready' ? { ...current, photoUrl: url } : current))
+    } catch (err) {
+      if (mounted.current) setUploadError(`Your photo did not upload. ${getErrorMessage(err, 'Could not upload this photo.')}`)
+    } finally {
+      if (mounted.current) setUploading(null)
+    }
+  }
 
   const ready = loaded.status === 'ready'
   // Only a changed part is sent: on the vendor side the read may have fallen back to the catalog
@@ -452,6 +484,7 @@ function EditorBody({
           <DrawerDescription className="mt-0.5 text-sm text-[var(--md-muted)]">
             Photo, description and features of this product.
           </DrawerDescription>
+          {copy.overrideNote ? <p className={cn(EDITOR_HINT, 'mt-1.5')}>{copy.overrideNote}</p> : null}
         </div>
         <DrawerClose asChild>
           <Button
@@ -459,7 +492,7 @@ function EditorBody({
             size="sm"
             className="-mt-1 -mr-2.5 size-11 rounded-full px-0"
             aria-label="Close"
-            disabled={saving}
+            disabled={busy}
           >
             <XIcon className="size-5" aria-hidden />
           </Button>
@@ -482,9 +515,11 @@ function EditorBody({
             <ProductPhotoField
               productName={name}
               currentUrl={loaded.photoUrl}
-              picked={picked}
+              picked={uploadOnPick ? uploading : picked}
+              uploading={uploading !== null}
+              uploadError={uploadError}
               disabled={saving}
-              onPick={setPicked}
+              onPick={uploadOnPick ? (photo) => void uploadPicked(photo) : setPicked}
               onUndo={() => setPicked(null)}
               copy={copy}
             />
@@ -540,13 +575,13 @@ function EditorBody({
         <div className="flex items-center gap-2 sm:justify-end">
           <p className="mr-auto hidden text-xs text-[var(--md-muted)] sm:block">{changed ? 'Unsaved changes' : ''}</p>
           <DrawerClose asChild>
-            <Button variant="outline" className="hidden rounded-full bg-white px-5 sm:inline-flex" disabled={saving}>
+            <Button variant="outline" className="hidden rounded-full bg-white px-5 sm:inline-flex" disabled={busy}>
               Cancel
             </Button>
           </DrawerClose>
           <Button
             className="w-full rounded-full sm:w-auto sm:px-7"
-            disabled={!changed || saving}
+            disabled={!changed || busy}
             pending={saving}
             onClick={() => void save()}
           >
@@ -569,6 +604,7 @@ export function ProductDetailsEditor({
   source,
   copy,
   product,
+  uploadOnPick = false,
   onClose,
   onSaved,
 }: {
@@ -577,6 +613,11 @@ export function ProductDetailsEditor({
   copy: ProductEditorCopy
   /** The product being edited, or null when the editor is closed. */
   product: EditedProduct | null
+  /**
+   * Uploads a chosen photo at once, instead of with the next Save. A failed upload keeps the
+   * current photo and says why.
+   */
+  uploadOnPick?: boolean
   onClose: () => void
   onSaved: (name: string) => void
 }) {
@@ -667,6 +708,7 @@ export function ProductDetailsEditor({
               source={source}
               copy={copy}
               product={shown}
+              uploadOnPick={uploadOnPick}
               cached={cache.get(shown.productId)}
               onLoaded={remember}
               onSavingChange={setSaving}

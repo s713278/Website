@@ -3,7 +3,8 @@
  *
  * Demo services filter and page these rows the way the live endpoints do, then hand the
  * result to the same mappers, so demo and live exercise one read path. Kept in memory for the
- * page's lifetime; nothing is persisted.
+ * page's lifetime; nothing is persisted. Demo edits change the rows in place;
+ * `resetDemoPlatformCatalog` puts them back.
  */
 
 const photo = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=400&h=400&q=80`
@@ -23,7 +24,8 @@ export type PlatformProductWire = {
   description: string | null
   category_id: number
   image_path: string | null
-  features_map: Record<string, string> | null
+  /** A map (Label → Detail) or, as some stored products hold, a list of unlabelled details. */
+  features_map: Record<string, string> | string[] | null
 }
 
 export const DEMO_PLATFORM_CATEGORIES: PlatformCategoryWire[] = [
@@ -37,7 +39,7 @@ function product(
   categoryId: number,
   name: string,
   imageId: string | null,
-  features: Record<string, string> | null,
+  features: PlatformProductWire['features_map'],
 ): PlatformProductWire {
   return {
     id,
@@ -66,7 +68,16 @@ export const DEMO_PLATFORM_PRODUCTS: PlatformProductWire[] = [
   product(112, 1, 'Mango Thokku', 'photo-1546833999-b9f581a1996d', null),
   product(201, 2, 'Sambar Powder', 'photo-1596040033229-a9821ebd058d', { Pack: 'Stone-ground' }),
   product(202, 2, 'Rasam Powder', null, null),
-  product(203, 2, 'Garam Masala', null, null),
+  product(203, 2, 'Garam Masala', null, ['Whole spices, roasted', 'No added colour']),
   product(301, 3, 'Toned Milk 500ml', null, null),
   product(302, 3, 'A2 Ghee 500ml', null, { Source: 'Gir cows' }),
 ]
+
+const INITIAL_CATEGORIES = structuredClone(DEMO_PLATFORM_CATEGORIES)
+const INITIAL_PRODUCTS = structuredClone(DEMO_PLATFORM_PRODUCTS)
+
+/** Puts the sample catalog back as it started, undoing demo edits. */
+export function resetDemoPlatformCatalog(): void {
+  DEMO_PLATFORM_CATEGORIES.splice(0, DEMO_PLATFORM_CATEGORIES.length, ...structuredClone(INITIAL_CATEGORIES))
+  DEMO_PLATFORM_PRODUCTS.splice(0, DEMO_PLATFORM_PRODUCTS.length, ...structuredClone(INITIAL_PRODUCTS))
+}

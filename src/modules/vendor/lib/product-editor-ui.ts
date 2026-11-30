@@ -33,6 +33,8 @@ export type ProductEditorCopy = {
   descriptionFilledNote: string
   descriptionEmptyNote: string
   featuresHint: string
+  /** Under the editor's title, when a side has something to say about what its edits change. */
+  overrideNote?: string
 }
 
 /** The line under the photo. With a photo in the frame, it also says how it is cropped. */

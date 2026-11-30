@@ -83,7 +83,7 @@ export function SavedPhotoStatus({ id }: { id?: string }) {
   )
 }
 
-/** A file picked in the editor, previewed but not uploaded until Save. */
+/** A file picked in the editor and previewed: waiting for Save, or uploading at once. */
 export type PickedPhoto = { file: File; url: string }
 
 /** The controls laid over a photo: white, so they read on any picture. */
@@ -93,7 +93,8 @@ const ON_PHOTO =
 /**
  * The editor's photo: the product's current photo, or a picked file previewed in its place. The
  * whole box chooses a file and takes a dropped one.
- * Picking only previews; the editor uploads on Save. A wrong type or size is refused here.
+ * Picking previews; the editor uploads on Save, or at once while `uploading` says so. A wrong
+ * type or size is refused here.
  *
  * Add and replace only, with no remove: the backend has no endpoint to delete a vendor or
  * platform product photo.
@@ -102,7 +103,9 @@ export function ProductPhotoField({
   productName,
   currentUrl,
   picked,
-  disabled,
+  uploading = false,
+  uploadError = '',
+  disabled: locked,
   onPick,
   onUndo,
   copy,
@@ -111,6 +114,10 @@ export function ProductPhotoField({
   /** The product's saved photo, or null when it has none. */
   currentUrl: string | null
   picked: PickedPhoto | null
+  /** The picked photo is uploading now: it cannot be undone or replaced until it lands. */
+  uploading?: boolean
+  /** Why the last upload failed, shown until the next pick. */
+  uploadError?: string
   disabled: boolean
   onPick: (photo: PickedPhoto) => void
   onUndo: () => void
@@ -118,7 +125,9 @@ export function ProductPhotoField({
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const frameRef = useRef<HTMLButtonElement>(null)
-  const [error, setError] = useState('')
+  const [pickError, setPickError] = useState('')
+  const error = pickError || uploadError
+  const disabled = locked || uploading
   const [dragging, setDragging] = useState(false)
   const titleId = useId()
   const statusId = useId()
@@ -128,7 +137,7 @@ export function ProductPhotoField({
   function choose(file: File | undefined) {
     if (!file || disabled) return
     const invalid = productPhotoSelectionError(file)
-    setError(invalid ?? '')
+    setPickError(invalid ?? '')
     if (!invalid) onPick({ file, url: URL.createObjectURL(file) })
   }
 
@@ -206,7 +215,7 @@ export function ProductPhotoField({
         </button>
 
         {/* Beside the frame's button, not inside it: a button cannot hold another. */}
-        {picked ? (
+        {picked && !uploading ? (
           <button
             type="button"
             disabled={disabled}
@@ -216,7 +225,7 @@ export function ProductPhotoField({
               'left-3 cursor-pointer outline-none after:absolute after:-inset-1 hover:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/60 disabled:cursor-not-allowed disabled:opacity-60',
             )}
             onClick={() => {
-              setError('')
+              setPickError('')
               onUndo()
               frameRef.current?.focus()
             }}
@@ -231,7 +240,7 @@ export function ProductPhotoField({
         {picked ? (
           // A long file name breaks wherever it must; the words after it stay whole.
           <p id={statusId} className="text-[0.8125rem] leading-5 font-semibold text-amber-800 [overflow-wrap:anywhere]">
-            {picked.file.name} · Not&nbsp;saved&nbsp;yet
+            {picked.file.name} · {uploading ? 'Uploading…' : 'Not saved yet'}
           </p>
         ) : currentUrl ? (
           <SavedPhotoStatus id={statusId} />

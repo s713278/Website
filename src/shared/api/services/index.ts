@@ -117,6 +117,7 @@ export type {
   PlatformCategory,
   PlatformCategoryDetails,
   PlatformPage,
+  PlatformProductDetails,
   PlatformProductRow,
   PlatformProductStats,
 } from '../mappers/platform-catalog'

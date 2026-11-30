@@ -18,6 +18,7 @@ export type {
   CatalogProductStatsQuery,
   CategoryUpdateBody,
   CategoryQuery,
+  PlatformProductUpdate,
   ProductsByCategoryQuery,
   PublicCatalogRequestConfig,
 } from './catalog';

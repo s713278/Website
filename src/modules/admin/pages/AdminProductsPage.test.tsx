@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import {
   platformCategoriesService,
   platformProductsService,
   type PlatformCategory,
   type PlatformPage,
+  type PlatformProductDetails,
   type PlatformProductRow,
   type PlatformProductStats,
 } from '@/shared/api'
@@ -158,5 +159,217 @@ describe('AdminProductsPage', () => {
     renderPage()
     expect(await screen.findByRole('listitem', { name: 'Whole Milk 1L' })).toBeTruthy()
     expect(await screen.findByText('Counts unavailable')).toBeTruthy()
+  })
+})
+
+describe('AdminProductsPage editor', () => {
+  const MILK_PHOTO = 'https://cdn.example.test/milk.webp'
+  const NEW_PHOTO = 'https://cdn.example.test/milk-new.webp'
+  const MILK: PlatformProductDetails = {
+    description: 'Fresh whole milk',
+    imageUrl: MILK_PHOTO,
+    features: [{ label: 'Brand', detail: 'MithraDirect' }],
+  }
+
+  let getDetails: MockInstance<typeof platformProductsService.getDetails>
+  let uploadPhoto: MockInstance<typeof platformProductsService.uploadPhoto>
+  let saveDetails: MockInstance<typeof platformProductsService.saveDetails>
+
+  beforeEach(() => {
+    getDetails = vi.spyOn(platformProductsService, 'getDetails').mockResolvedValue(MILK)
+    uploadPhoto = vi.spyOn(platformProductsService, 'uploadPhoto').mockResolvedValue(NEW_PHOTO)
+    saveDetails = vi.spyOn(platformProductsService, 'saveDetails').mockResolvedValue(undefined)
+    // jsdom has no object URLs; the editor previews a chosen file with one.
+    URL.createObjectURL = vi.fn(() => 'blob:preview')
+    URL.revokeObjectURL = vi.fn()
+  })
+
+  async function openEditor(name = 'Whole Milk 1L') {
+    renderPage()
+    const opener = await screen.findByRole('button', { name: `Edit ${name}` })
+    await act(async () => {
+      fireEvent.click(opener)
+      await Promise.resolve()
+    })
+    return screen.getByRole('dialog', { name })
+  }
+
+  async function settle() {
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+  }
+
+  const description = (editor: HTMLElement) => within(editor).getByLabelText('Product description') as HTMLTextAreaElement
+  const save = async (editor: HTMLElement) => {
+    await act(async () => {
+      fireEvent.click(within(editor).getByRole('button', { name: 'Save' }))
+      await Promise.resolve()
+    })
+  }
+
+  it('opens a row in the shared editor, loaded with its photo, description and features', async () => {
+    const editor = await openEditor()
+    await settle()
+
+    expect(getDetails).toHaveBeenCalledWith(12, 1003, expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(description(editor).value).toBe('Fresh whole milk')
+    expect((within(editor).getByLabelText('Feature label 1') as HTMLInputElement).value).toBe('Brand')
+    expect((within(editor).getByLabelText('Feature detail 1') as HTMLInputElement).value).toBe('MithraDirect')
+    expect(within(editor).getByRole('button', { name: 'Change the photo of Whole Milk 1L' }).querySelector('img')?.getAttribute('src')).toBe(MILK_PHOTO)
+    // The catalog default, and what it does not change.
+    expect(editor.textContent).toMatch(/catalog default/i)
+    expect(editor.textContent).toMatch(/keep/i)
+  })
+
+  it('shows a retryable message when the product cannot be loaded', async () => {
+    getDetails.mockRejectedValueOnce(new Error('offline'))
+    const editor = await openEditor()
+    await settle()
+
+    expect(editor.textContent).toContain("Could not load this product's details.")
+    await act(async () => {
+      fireEvent.click(within(editor).getByRole('button', { name: 'Try again' }))
+      await Promise.resolve()
+    })
+    await settle()
+    expect(description(editor).value).toBe('Fresh whole milk')
+  })
+
+  it('uploads a chosen photo at once, confirms it and refreshes the row and counts', async () => {
+    const editor = await openEditor('A2 Ghee 500ml')
+    await settle()
+    const listCalls = listProducts.mock.calls.length
+    const statsCalls = getStats.mock.calls.length
+    const file = new File(['x'], 'ghee.png', { type: 'image/png' })
+
+    await act(async () => {
+      fireEvent.change(editor.querySelector('input[type="file"]')!, { target: { files: [file] } })
+      await Promise.resolve()
+    })
+    await settle()
+
+    expect(uploadPhoto).toHaveBeenCalledWith(1004, file)
+    expect(within(editor).getByText('Saved photo')).toBeTruthy()
+    expect(document.body.textContent).toContain('A2 Ghee 500ml photo saved.')
+    await waitFor(() => expect(listProducts.mock.calls.length).toBeGreaterThan(listCalls))
+    expect(getStats.mock.calls.length).toBeGreaterThan(statsCalls)
+  })
+
+  it('keeps the previous photo and says why when the upload fails', async () => {
+    uploadPhoto.mockRejectedValueOnce(new Error('The file is not a supported image.'))
+    const editor = await openEditor()
+    await settle()
+
+    await act(async () => {
+      fireEvent.change(editor.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } })
+      await Promise.resolve()
+    })
+    await settle()
+
+    expect(within(editor).getByRole('alert').textContent).toContain('The file is not a supported image.')
+    expect(within(editor).getByRole('button', { name: 'Change the photo of Whole Milk 1L' }).querySelector('img')?.getAttribute('src')).toBe(MILK_PHOTO)
+  })
+
+  it('refuses a wrong file type before uploading', async () => {
+    const editor = await openEditor()
+    await settle()
+
+    fireEvent.change(editor.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'a.bmp', { type: 'image/bmp' })] } })
+
+    expect(within(editor).getByRole('alert').textContent).toContain('Choose a JPEG, PNG, WebP or GIF photo.')
+    expect(uploadPhoto).not.toHaveBeenCalled()
+  })
+
+  it('saves only the changed description, confirms it and refreshes the row and counts', async () => {
+    const editor = await openEditor()
+    await settle()
+    const statsCalls = getStats.mock.calls.length
+
+    fireEvent.change(description(editor), { target: { value: 'Fresh whole milk from local farms' } })
+    await save(editor)
+    await settle()
+
+    expect(saveDetails).toHaveBeenCalledWith(12, 1003, { description: 'Fresh whole milk from local farms' })
+    expect(uploadPhoto).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Whole Milk 1L details saved.')
+    await waitFor(() => expect(getStats.mock.calls.length).toBeGreaterThan(statsCalls))
+  })
+
+  it('clears every feature with an empty set', async () => {
+    const editor = await openEditor()
+    await settle()
+
+    fireEvent.click(within(editor).getByRole('button', { name: 'Remove feature 1' }))
+    await save(editor)
+
+    expect(saveDetails).toHaveBeenCalledWith(12, 1003, { features: [] })
+  })
+
+  it('holds the feature rules: a label needs a detail, and labels do not repeat', async () => {
+    const editor = await openEditor()
+    await settle()
+
+    fireEvent.click(within(editor).getByRole('button', { name: 'Add feature' }))
+    fireEvent.change(within(editor).getByLabelText('Feature label 2'), { target: { value: 'brand' } })
+    fireEvent.change(within(editor).getByLabelText('Feature detail 2'), { target: { value: 'Other' } })
+    await save(editor)
+    expect(saveDetails).not.toHaveBeenCalled()
+    expect(within(editor).getByRole('alert').textContent).toContain('Fix the features above')
+
+    fireEvent.change(within(editor).getByLabelText('Feature label 2'), { target: { value: 'Storage' } })
+    fireEvent.change(within(editor).getByLabelText('Feature detail 2'), { target: { value: '' } })
+    await save(editor)
+    expect(saveDetails).not.toHaveBeenCalled()
+
+    fireEvent.change(within(editor).getByLabelText('Feature detail 2'), { target: { value: 'Refrigerate' } })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Add feature' }))
+    await save(editor)
+    // The blank third row is dropped.
+    expect(saveDetails).toHaveBeenCalledWith(12, 1003, {
+      features: [
+        { label: 'Brand', detail: 'MithraDirect' },
+        { label: 'Storage', detail: 'Refrigerate' },
+      ],
+    })
+  })
+
+  it('opens list-shaped features as rows that must be labelled before saving', async () => {
+    getDetails.mockResolvedValue({ description: '', imageUrl: null, features: [{ label: '', detail: 'Stone-ground' }] })
+    const editor = await openEditor()
+    await settle()
+
+    expect((within(editor).getByLabelText('Feature detail 1') as HTMLInputElement).value).toBe('Stone-ground')
+    fireEvent.change(within(editor).getByLabelText('Feature detail 1'), { target: { value: 'Stone-ground spices' } })
+    await save(editor)
+    expect(saveDetails).not.toHaveBeenCalled()
+
+    fireEvent.change(within(editor).getByLabelText('Feature label 1'), { target: { value: 'Process' } })
+    await save(editor)
+    expect(saveDetails).toHaveBeenCalledWith(12, 1003, { features: [{ label: 'Process', detail: 'Stone-ground spices' }] })
+  })
+
+  it('says why a save failed and keeps the edit', async () => {
+    saveDetails.mockRejectedValueOnce(new Error('Features are too large.'))
+    const editor = await openEditor()
+    await settle()
+
+    fireEvent.change(description(editor), { target: { value: 'New text' } })
+    await save(editor)
+    await settle()
+
+    expect(within(editor).getByRole('alert').textContent).toContain('Features are too large.')
+    expect(description(editor).value).toBe('New text')
+  })
+
+  it('asks before closing with unsaved changes', async () => {
+    const editor = await openEditor()
+    await settle()
+
+    fireEvent.change(description(editor), { target: { value: 'New text' } })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Close' }))
+
+    expect(screen.getByRole('alertdialog', { name: 'Discard your changes?' })).toBeTruthy()
   })
 })

@@ -6,6 +6,9 @@
  * usable id is dropped, and a missing count is `null` rather than a made-up number.
  */
 
+import type { ProductFeature } from '@/modules/vendor/types/dashboard'
+import { mapProductDetailsData } from './vendor-product-details'
+
 type UnknownRecord = Record<string, unknown>
 
 function isRecord(value: unknown): value is UnknownRecord {
@@ -92,6 +95,22 @@ export function mapPlatformProductRow(item: UnknownRecord): PlatformProductRow |
     needsPhoto: typeof item.has_photo === 'boolean' ? !item.has_photo : imageUrl === null,
     needsFeatures: !featuresCount,
   }
+}
+
+/** A platform product's catalog default: the photo, description and features every store inherits. */
+export type PlatformProductDetails = {
+  description: string
+  features: ProductFeature[]
+  imageUrl: string | null
+}
+
+/**
+ * `GET /v1/categories/{category_id}/products/{product_id}`, with the vendor product read's
+ * feature mapping: a map in key order, a list as unlabelled rows.
+ */
+export function mapPlatformProductDetails(payload: unknown): PlatformProductDetails {
+  const { data, description, features } = mapProductDetailsData(payload)
+  return { description, features, imageUrl: text(data.image_path) }
 }
 
 /** Counts behind the Products stats; `null` when the response did not carry that count. */
