@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
+import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import {
   platformCategoriesService,
   platformProductsService,

@@ -1,4 +1,4 @@
-import type { ProductDetailsSource, ProductEditorCopy } from '@/modules/vendor/components/ProductDetailsEditor'
+import type { ProductDetailsSource, ProductEditorCopy } from '@/shared/components/ProductDetailsEditor'
 import { vendorImagesService, vendorProductsService } from '@/shared/api'
 
 /** The product editor's words on the vendor side: an edit changes this shop only. */

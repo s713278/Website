@@ -1,6 +1,5 @@
 import { CameraIcon, CheckIcon, ImageOffIcon, ImagePlusIcon, Undo2Icon } from 'lucide-react'
 import { useId, useRef, useState, type DragEvent } from 'react'
-import type { ProductPhoto } from '@/modules/vendor/hooks/use-product-photo'
 import {
   EDITOR_HINT,
   EDITOR_TITLE,
@@ -9,10 +8,18 @@ import {
   PHOTO_FRAME,
   photoHint,
   type ProductEditorCopy,
-} from '@/modules/vendor/lib/product-editor-ui'
-import { PRODUCT_PHOTO_ACCEPT, productPhotoSelectionError } from '@/modules/vendor/lib/product-photo'
+} from '@/shared/lib/product-editor-ui'
+import { PRODUCT_PHOTO_ACCEPT, productPhotoSelectionError } from '@/shared/lib/product-photo'
 import { Skeleton } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
+
+export type ProductPhoto =
+  | { status: 'loading' }
+  /** `url` is null when this shop has not uploaded a photo of its own. */
+  | { status: 'ready'; url: string | null }
+  | { status: 'failed' }
+  /** No vendor product id, so there is nothing to read or upload against. */
+  | { status: 'unavailable' }
 
 /** The small square on a product row: the shop's photo, or a quiet empty frame. */
 export function ProductPhotoThumb({ photo }: { photo: ProductPhoto }) {

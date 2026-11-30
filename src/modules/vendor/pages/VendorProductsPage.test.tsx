@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router-dom'
 import { vendorImagesService, vendorProductsService } from '@/shared/api'
 import { VendorAccountContext, type VendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
-import { MAX_PRODUCT_PHOTO_BYTES } from '@/modules/vendor/lib/product-photo'
+import { MAX_PRODUCT_PHOTO_BYTES } from '@/shared/lib/product-photo'
 import type { VendorProductDetails, VendorSize } from '@/modules/vendor/types/dashboard'
 import { VendorProductsPage } from './VendorProductsPage'
 

@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { vendorImagesService } from '@/shared/api'
-
-export type ProductPhoto =
-  | { status: 'loading' }
-  /** `url` is null when this shop has not uploaded a photo of its own. */
-  | { status: 'ready'; url: string | null }
-  | { status: 'failed' }
-  /** No vendor product id, so there is nothing to read or upload against. */
-  | { status: 'unavailable' }
+import type { ProductPhoto } from '@/shared/components/ProductPhoto'
 
 /**
  * This shop's own photo for one product. Rows mount only for the page on screen, so a page

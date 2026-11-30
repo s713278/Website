@@ -1,4 +1,4 @@
-import { FramedPhoto, SavedPhotoStatus } from '@/modules/vendor/components/ProductPhoto'
+import { FramedPhoto, SavedPhotoStatus } from '@/shared/components/ProductPhoto'
 import {
   EDITOR_BODY,
   EDITOR_HINT,
@@ -10,7 +10,7 @@ import {
   PHOTO_FRAME,
   photoHint,
   type ProductEditorCopy,
-} from '@/modules/vendor/lib/product-editor-ui'
+} from '@/shared/lib/product-editor-ui'
 import { Skeleton } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
 

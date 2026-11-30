@@ -2,10 +2,10 @@ import { PlusIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { Textarea } from '@/components/ui/textarea'
-import { ConfirmDialog } from '@/modules/vendor/components/ConfirmDialog'
-import { ProductEditorSkeleton } from '@/modules/vendor/components/ProductEditorSkeleton'
-import { ProductPhotoField, type PickedPhoto } from '@/modules/vendor/components/ProductPhoto'
-import { useMediaQuery } from '@/modules/vendor/hooks/use-media-query'
+import { ConfirmDialog } from '@/shared/components/ConfirmDialog'
+import { ProductEditorSkeleton } from '@/shared/components/ProductEditorSkeleton'
+import { ProductPhotoField, type PickedPhoto } from '@/shared/components/ProductPhoto'
+import { useMediaQuery } from '@/shared/hooks/useMediaQuery'
 import {
   EDITOR_BODY,
   EDITOR_HINT,
@@ -13,8 +13,8 @@ import {
   FEATURE_COLUMNS,
   FEATURE_TABLE,
   type ProductEditorCopy,
-} from '@/modules/vendor/lib/product-editor-ui'
-import { checkFeatures, featureLabelKey, type FeatureRowError } from '@/modules/vendor/lib/product-features'
+} from '@/shared/lib/product-editor-ui'
+import { checkFeatures, featureLabelKey, type FeatureRowError } from '@/shared/lib/product-features'
 import type { ProductFeature } from '@/modules/vendor/types/dashboard'
 import { getErrorMessage } from '@/shared/api'
 import { Button, Label, LoadError, ShadcnInput } from '@/shared/components'

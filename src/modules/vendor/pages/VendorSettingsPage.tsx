@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
+import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import { useStartedLiveBilling } from '@/modules/vendor/store/live-billing'
 import type { VendorStoreProfile } from '@/modules/vendor/types/dashboard'

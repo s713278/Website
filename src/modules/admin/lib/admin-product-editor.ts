@@ -1,4 +1,4 @@
-import type { ProductDetailsSource, ProductEditorCopy } from '@/modules/vendor/components/ProductDetailsEditor'
+import type { ProductDetailsSource, ProductEditorCopy } from '@/shared/components/ProductDetailsEditor'
 import { platformProductsService } from '@/shared/api'
 
 /**

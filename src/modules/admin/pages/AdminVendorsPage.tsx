@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
-import { RowSkeleton } from '@/modules/vendor/components/RowSkeleton'
+import { DashboardPanel } from '@/shared/components/DashboardPanel'
+import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import { getErrorMessage, platformVendorsService, type PlatformPage, type PlatformVendorRow } from '@/shared/api'
 import { Badge, Button, LoadError, SearchField, Spinner } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'

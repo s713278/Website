@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { Link } from 'react-router-dom'
-import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
+import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { Button, Skeleton } from '@/shared/components'
 import { readableUrl, storefrontUrl } from '@/shared/lib/store-link'
 

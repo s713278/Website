@@ -3,8 +3,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { Textarea } from '@/components/ui/textarea'
 import { CATEGORY_IMAGE_ACCEPT, categoryImageSelectionError } from '@/modules/admin/lib/category-image'
-import { FramedPhoto } from '@/modules/vendor/components/ProductPhoto'
-import { useMediaQuery } from '@/modules/vendor/hooks/use-media-query'
+import { FramedPhoto } from '@/shared/components/ProductPhoto'
+import { useMediaQuery } from '@/shared/hooks/useMediaQuery'
 import {
   EDITOR_BODY,
   EDITOR_HINT,
@@ -12,7 +12,7 @@ import {
   PHOTO_EMPTY,
   PHOTO_FILLED,
   PHOTO_FRAME,
-} from '@/modules/vendor/lib/product-editor-ui'
+} from '@/shared/lib/product-editor-ui'
 import { getErrorMessage, platformCategoriesService, type PlatformCategory, type PlatformCategoryDetails } from '@/shared/api'
 import { Button, Label, LoadError, Skeleton, Spinner } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'

@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { createToastManager, Toaster } from '@/components/ui/toast'
 import { CategoryEditor } from '@/modules/admin/components/CategoryEditor'
-import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
-import { RowSkeleton } from '@/modules/vendor/components/RowSkeleton'
+import { DashboardPanel } from '@/shared/components/DashboardPanel'
+import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import {
   getErrorMessage,
   platformCategoriesService,

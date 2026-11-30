@@ -3,9 +3,9 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { createToastManager, Toaster } from '@/components/ui/toast'
 import { ADMIN_PRODUCT_EDITOR_COPY, platformProductDetailsSource } from '@/modules/admin/lib/admin-product-editor'
-import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
-import { ProductDetailsEditor, type EditedProduct } from '@/modules/vendor/components/ProductDetailsEditor'
-import { RowSkeleton } from '@/modules/vendor/components/RowSkeleton'
+import { DashboardPanel } from '@/shared/components/DashboardPanel'
+import { ProductDetailsEditor, type EditedProduct } from '@/shared/components/ProductDetailsEditor'
+import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import {
   getErrorMessage,
   platformCategoriesService,

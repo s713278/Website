@@ -829,7 +829,7 @@ phone and from the right from tablet width, with one Save. `vendorProductsServic
   label and the item as the detail; missing features become no rows. The editor shows them as
   Label/Detail rows with sample chips, **Add feature** and Remove, and sends `features` only when the
   rows differ from what it loaded, so untouched list-shaped rows are never sent. Before anything
-  is sent, including a picked photo, `src/modules/vendor/lib/product-features.ts` checks the
+  is sent, including a picked photo, `src/shared/lib/product-features.ts` checks the
   rows: completely empty rows are dropped, labels and details are trimmed, and a half-filled row
   (so an edited list row with no label) or a repeated label (ignoring case and spaces) blocks the
   save with a message under that row. Features over 16 KB block it with a message under the rows.
@@ -873,7 +873,7 @@ reads use `skipAuth`). `src/shared/api/mappers/platform-catalog.ts` owns the map
   `file`; returns the response's `image_url`, which changes on every upload. No removal exists.
 - **`platformCategoriesService.listAll`** — every platform category for the Products picker:
   `GET /v1/categories/` page by page (100 per page) until the last page.
-- **Editor.** `/admin/products` opens the vendor module's shared `ProductDetailsEditor` with
+- **Editor.** `/admin/products` opens the shared `ProductDetailsEditor` (`src/shared/components/`) with
   `platformProductDetailsSource(categoryId)` and admin copy (`src/modules/admin/lib/admin-product-editor.ts`),
   and `uploadOnPick`, so a chosen photo uploads at once. The details read carries the photo, so the
   source's photo read is the same call.

@@ -14,8 +14,8 @@ import type {
   VendorSubscriptionPage,
 } from '@/modules/vendor/types/dashboard'
 import { getErrorMessage, vendorSubscriptionsService } from '@/shared/api'
-import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
-import { RowSkeleton } from '@/modules/vendor/components/RowSkeleton'
+import { DashboardPanel } from '@/shared/components/DashboardPanel'
+import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import { Badge, Button, LoadError, Spinner } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
 
