@@ -109,9 +109,11 @@ export {
   type PlatformProductQuery,
   type PlatformRequestConfig,
 } from './platform-products.service'
-export { platformCategoriesService } from './platform-categories.service'
+export { platformCategoriesService, type PlatformCategoryQuery } from './platform-categories.service'
 export type {
+  PlatformBusinessType,
   PlatformCategory,
+  PlatformCategoryDetails,
   PlatformPage,
   PlatformProductRow,
   PlatformProductStats,

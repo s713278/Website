@@ -15,6 +15,7 @@ export { catalogService, platformCatalogService } from './catalog';
 export type {
   BusinessTypeQuery,
   CatalogProductStatsQuery,
+  CategoryUpdateBody,
   CategoryQuery,
   ProductsByCategoryQuery,
   PublicCatalogRequestConfig,

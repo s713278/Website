@@ -160,7 +160,7 @@ describe('admin routes', () => {
     vi.spyOn(platformProductsService, 'getStats').mockResolvedValue({ total: 0, needsPhoto: 0, needsFeatures: 0 })
   })
 
-  it('opens Products for an administrator, with only Products in the sidebar', async () => {
+  it('opens Products for an administrator, with the shipped screens in the sidebar', async () => {
     signIn({ role: 'admin', roles: ['vendor', 'admin'] })
     window.history.pushState({}, '', '/admin')
 
@@ -168,9 +168,21 @@ describe('admin routes', () => {
 
     const rail = await screen.findByRole('complementary', { name: 'Admin navigation' })
     expect(within(rail).getAllByRole('link').filter((link) => link.closest('nav'))
-      .map((link) => link.textContent)).toEqual(['Products'])
+      .map((link) => link.textContent)).toEqual(['Categories', 'Products'])
     expect(await screen.findByRole('heading', { name: 'Products', level: 1 })).toBeTruthy()
     expect(window.location.pathname).toBe('/admin/products')
+  })
+
+  it('opens Categories for an administrator', async () => {
+    vi.spyOn(platformCategoriesService, 'list').mockResolvedValue({ items: [], page: 0, pageSize: 10, totalElements: 0, totalPages: 1 })
+    vi.spyOn(platformCategoriesService, 'listBusinessTypes').mockResolvedValue([])
+    signIn({ role: 'admin', roles: ['admin'] })
+    window.history.pushState({}, '', '/admin/categories')
+
+    render(<AppRouter />)
+
+    expect(await screen.findByRole('heading', { name: 'Categories', level: 1 })).toBeTruthy()
+    expect(await screen.findByText('No categories match')).toBeTruthy()
   })
 
   it.each([

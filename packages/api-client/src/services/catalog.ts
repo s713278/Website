@@ -1,6 +1,6 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "../client/http";
 import type { ApiEnvelope, RequestConfig } from "../client/types";
-import type { operations } from "../schema";
+import type { components, operations } from "../schema";
 
 export type BusinessTypeQuery = NonNullable<
     operations["getBusinessTypes"]["parameters"]["query"]
@@ -13,6 +13,11 @@ export type ProductsByCategoryQuery = NonNullable<
 >;
 
 export type PublicCatalogRequestConfig = Pick<RequestConfig, "signal">;
+/** The fields a category update sends; `image_path` is read-only (400 if sent). */
+export type CategoryUpdateBody = Pick<
+    components["schemas"]["CategoryDTO"],
+    "name" | "business_type_id" | "description" | "icon"
+>;
 export type CatalogProductStatsQuery = NonNullable<
     operations["getCatalogProductStats"]["parameters"]["query"]
 >;
@@ -125,4 +130,13 @@ export const platformCatalogService = {
             ...config,
             params,
         }),
+    getCategory: (
+        categoryId: number | string,
+        config: PublicCatalogRequestConfig = {},
+    ) => apiGet<ApiEnvelope>(`/v1/categories/${categoryId}`, config),
+    /** Multipart `file`; JPEG, PNG, WebP or GIF up to 1 MB. Answers with `data.image_url`. */
+    uploadCategoryImage: (categoryId: number | string, body: FormData) =>
+        apiPost<ApiEnvelope>(`/v1/catalog/categories/${categoryId}/image`, body),
+    updateCategory: (categoryId: number | string, body: CategoryUpdateBody) =>
+        apiPatch<ApiEnvelope>(`/v1/categories/${categoryId}`, body),
 };
