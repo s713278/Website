@@ -65,9 +65,3 @@ export function mapPlatformVendorPage(
   const data = envelopeData(payload)
   return mapPlatformPage(Array.isArray(data) ? { result: data } : data, mapPlatformVendorRow, requested)
 }
-
-/** How many vendors the platform has, or `null` when the response does not say. */
-export function mapPlatformVendorTotal(payload: unknown): number | null {
-  const data = envelopeData(payload)
-  return isRecord(data) ? count(data.total_elements) : null
-}

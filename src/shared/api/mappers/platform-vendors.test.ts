@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { mapPlatformVendorPage, mapPlatformVendorTotal } from './platform-vendors'
+import { mapPlatformTotal } from './platform-catalog'
+import { mapPlatformVendorPage } from './platform-vendors'
 
 const REQUESTED = { page: 0, pageSize: 10 }
 
@@ -63,9 +64,9 @@ describe('platform vendor list mapping', () => {
   })
 
   it('reads the total vendor count only when the response states it', () => {
-    expect(mapPlatformVendorTotal({ data: { result: [], total_elements: 41 } })).toBe(41)
-    expect(mapPlatformVendorTotal({ data: { result: [{ vendor_id: 1, business_name: 'A' }] } })).toBeNull()
-    expect(mapPlatformVendorTotal({ data: [{ vendor_id: 1, business_name: 'A' }] })).toBeNull()
-    expect(mapPlatformVendorTotal({ data: { total_elements: 'many' } })).toBeNull()
+    expect(mapPlatformTotal({ data: { result: [], total_elements: 41 } })).toBe(41)
+    expect(mapPlatformTotal({ data: { result: [{ vendor_id: 1, business_name: 'A' }] } })).toBeNull()
+    expect(mapPlatformTotal({ data: [{ vendor_id: 1, business_name: 'A' }] })).toBeNull()
+    expect(mapPlatformTotal({ data: { total_elements: 'many' } })).toBeNull()
   })
 })
