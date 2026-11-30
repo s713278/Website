@@ -153,3 +153,23 @@ export function mapPlatformCategory(item: UnknownRecord): PlatformCategory | nul
     description: text(item.description),
   }
 }
+
+/** One category as its own read returns it, with the icon a full-record save must send back. */
+export type PlatformCategoryDetails = PlatformCategory & { icon: string | null }
+
+/** GET /v1/categories/{category_id}. A read without the category's id or name is refused. */
+export function mapPlatformCategoryDetails(payload: unknown): PlatformCategoryDetails {
+  const data = envelopeData(payload)
+  const category = isRecord(data) ? mapPlatformCategory(data) : null
+  if (!isRecord(data) || category === null) throw new Error('Could not read this category. Please try again.')
+  return { ...category, icon: text(data.icon) }
+}
+
+/** A business type, for the Categories filter. The wire names it `type`. */
+export type PlatformBusinessType = { id: number; name: string }
+
+export function mapPlatformBusinessType(item: UnknownRecord): PlatformBusinessType | null {
+  const id = positiveId(item.id)
+  const name = text(item.type)
+  return id === null || name === null ? null : { id, name }
+}

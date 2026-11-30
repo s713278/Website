@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { invalidateVendorContext, loadVendorContext } from '@/modules/vendor/lib/vendor-context-cache'
 import {
+  authService,
   mapVendorContext,
   platformCategoriesService,
   platformProductsService,
+  platformVendorsService,
   vendorOrdersService,
   vendorSubscriptionsService,
 } from '@/shared/api'
@@ -16,6 +18,8 @@ import { AppRouter } from './index'
 
 // A page chunk that never arrives, as on a network too slow for the preload to win.
 vi.mock('@/modules/vendor/pages/VendorPlanPage', () => new Promise(() => {}))
+// Setup is where a vendor lands in demo mode; its wizard is not under test here.
+vi.mock('@/modules/vendor/pages/VendorOnboardingPage', () => ({ VendorOnboardingPage: () => <h1>Setup stub</h1> }))
 
 beforeEach(async () => {
   window.history.pushState({}, '', '/vendor/orders/subscriptions')
@@ -158,9 +162,10 @@ describe('admin routes', () => {
     ])
     vi.spyOn(platformProductsService, 'list').mockResolvedValue({ items: [], page: 0, pageSize: 10, totalElements: 0, totalPages: 1 })
     vi.spyOn(platformProductsService, 'getStats').mockResolvedValue({ total: 0, needsPhoto: 0, needsFeatures: 0 })
+    vi.spyOn(platformVendorsService, 'list').mockResolvedValue({ items: [], page: 0, pageSize: 10, totalElements: 0, totalPages: 1 })
   })
 
-  it('opens Products for an administrator, with only Products in the sidebar', async () => {
+  it('opens Products for an administrator, with the shipped screens in the sidebar', async () => {
     signIn({ role: 'admin', roles: ['vendor', 'admin'] })
     window.history.pushState({}, '', '/admin')
 
@@ -168,9 +173,35 @@ describe('admin routes', () => {
 
     const rail = await screen.findByRole('complementary', { name: 'Admin navigation' })
     expect(within(rail).getAllByRole('link').filter((link) => link.closest('nav'))
-      .map((link) => link.textContent)).toEqual(['Products'])
+      .map((link) => link.textContent)).toEqual(['Vendors', 'Categories', 'Products'])
     expect(await screen.findByRole('heading', { name: 'Products', level: 1 })).toBeTruthy()
     expect(window.location.pathname).toBe('/admin/products')
+  })
+
+  it('opens Categories for an administrator', async () => {
+    vi.spyOn(platformCategoriesService, 'list').mockResolvedValue({ items: [], page: 0, pageSize: 10, totalElements: 0, totalPages: 1 })
+    vi.spyOn(platformCategoriesService, 'listBusinessTypes').mockResolvedValue([])
+    signIn({ role: 'admin', roles: ['admin'] })
+    window.history.pushState({}, '', '/admin/categories')
+
+    render(<AppRouter />)
+
+    expect(await screen.findByRole('heading', { name: 'Categories', level: 1 })).toBeTruthy()
+    expect(await screen.findByText('No categories match')).toBeTruthy()
+  })
+
+  it('opens Vendors from the admin sidebar', async () => {
+    signIn({ role: 'admin', roles: ['admin'] })
+    window.history.pushState({}, '', '/admin/products')
+
+    render(<AppRouter />)
+
+    const rail = await screen.findByRole('complementary', { name: 'Admin navigation' })
+    fireEvent.click(within(rail).getByRole('link', { name: 'Vendors' }))
+
+    expect(await screen.findByRole('heading', { name: 'Vendors', level: 1 })).toBeTruthy()
+    expect(await screen.findByText('No vendors match')).toBeTruthy()
+    expect(window.location.pathname).toBe('/admin/vendors')
   })
 
   it.each([
@@ -202,5 +233,132 @@ describe('admin routes', () => {
     render(<AppRouter />)
 
     await waitFor(() => expect(window.location.pathname).toBe('/login'))
+  })
+})
+
+describe('Vendor | Admin switch', () => {
+  function signIn(user: Pick<User, 'role' | 'roles'> & Partial<User>) {
+    useAuthStore.getState().applySession({
+      token: 'test-token',
+      refreshToken: null,
+      user: {
+        id: 'test-user',
+        name: 'Test User',
+        email: 'user@example.test',
+        vendors: [{ vendorId: 'vendor-1' }],
+        vendorId: 'vendor-1',
+        ...user,
+      },
+    })
+  }
+
+  const sideSwitch = () => screen.findByRole('group', { name: 'Dashboard side' })
+
+  beforeEach(() => {
+    vi.spyOn(platformCategoriesService, 'listAll').mockResolvedValue([])
+    vi.spyOn(platformProductsService, 'list').mockResolvedValue({ items: [], page: 0, pageSize: 10, totalElements: 0, totalPages: 1 })
+    vi.spyOn(platformProductsService, 'getStats').mockResolvedValue({ total: 0, needsPhoto: 0, needsFeatures: 0 })
+  })
+
+  it('moves a vendor and administrator from the admin side to the vendor landing without signing in', async () => {
+    signIn({ role: 'admin', roles: ['vendor', 'admin'] })
+    window.history.pushState({}, '', '/admin/products')
+
+    render(<AppRouter />)
+
+    const group = await sideSwitch()
+    expect(within(group).getByRole('button', { name: 'Admin' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(within(group).getByRole('button', { name: 'Vendor' }))
+
+    // Demo mode lands every vendor in setup, exactly as a vendor sign-in does.
+    expect(await screen.findByRole('heading', { name: 'Setup stub' })).toBeTruthy()
+    expect(window.location.pathname).toBe('/onboarding')
+    expect(useAuthStore.getState().user?.role).toBe('vendor')
+  })
+
+  it('opens the vendor dashboard to an administrator who is also a vendor, and switches back to admin', async () => {
+    signIn({ role: 'admin', roles: ['vendor', 'admin'] })
+    window.history.pushState({}, '', '/vendor')
+
+    render(<AppRouter />)
+
+    expect(await screen.findByRole('complementary', { name: 'Vendor navigation' })).toBeTruthy()
+    const group = await sideSwitch()
+    expect(within(group).getByRole('button', { name: 'Vendor' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(within(group).getByRole('button', { name: 'Admin' }))
+
+    expect(await screen.findByRole('complementary', { name: 'Admin navigation' })).toBeTruthy()
+    expect(window.location.pathname).toBe('/admin/products')
+    expect(useAuthStore.getState().user?.role).toBe('admin')
+  })
+
+  it('keeps the side last chosen through a reload', async () => {
+    signIn({ role: 'admin', roles: ['vendor', 'admin'] })
+    window.history.pushState({}, '', '/admin/products')
+    render(<AppRouter />)
+    fireEvent.click(within(await sideSwitch()).getByRole('button', { name: 'Vendor' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/onboarding'))
+
+    // Reload: a fresh render from the persisted session, arriving at the sign-in screen.
+    cleanup()
+    await useAuthStore.persist.rehydrate()
+    window.history.pushState({}, '', '/vendor/login')
+    render(<AppRouter />)
+
+    await waitFor(() => expect(window.location.pathname).toBe('/onboarding'))
+  })
+
+  it.each([
+    ['a vendor', { role: 'vendor', roles: ['vendor'] }, '/vendor', 'Vendor navigation'],
+    ['an administrator who is not a vendor', { role: 'admin', roles: ['admin'] }, '/admin/products', 'Admin navigation'],
+  ] as const)('shows %s no switch', async (_who, user, path, rail) => {
+    signIn({ role: user.role, roles: [...user.roles] })
+    window.history.pushState({}, '', path)
+
+    render(<AppRouter />)
+
+    expect(await screen.findByRole('complementary', { name: rail })).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Dashboard side' })).toBeNull()
+  })
+
+  it('keeps an administrator who is not a vendor off the vendor side', async () => {
+    signIn({ role: 'admin', roles: ['admin'], vendors: [], vendorId: undefined })
+    window.history.pushState({}, '', '/vendor/orders')
+
+    render(<AppRouter />)
+
+    await waitFor(() => expect(window.location.pathname).toBe('/admin/products'))
+    expect(screen.queryByRole('complementary', { name: 'Vendor navigation' })).toBeNull()
+  })
+
+  it('leaves both sides on sign-out', async () => {
+    const signOut = vi.spyOn(authService, 'signOut').mockResolvedValue()
+    signIn({ role: 'admin', roles: ['vendor', 'admin'] })
+    window.history.pushState({}, '', '/admin/products')
+    render(<AppRouter />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+
+    await waitFor(() => expect(window.location.pathname).toBe('/vendor/login'))
+    expect(signOut).toHaveBeenCalledTimes(1)
+    cleanup()
+    window.history.pushState({}, '', '/vendor')
+    render(<AppRouter />)
+    await waitFor(() => expect(window.location.pathname).toBe('/vendor/login'))
+  })
+
+  it('leaves both sides when the session is lost', async () => {
+    signIn({ role: 'admin', roles: ['vendor', 'admin'] })
+    window.history.pushState({}, '', '/vendor')
+    render(<AppRouter />)
+    expect(await screen.findByRole('complementary', { name: 'Vendor navigation' })).toBeTruthy()
+
+    act(() => useAuthStore.getState().clearSession())
+
+    await waitFor(() => expect(window.location.pathname).toBe('/vendor/login'))
+    cleanup()
+    window.history.pushState({}, '', '/admin/products')
+    render(<AppRouter />)
+    await waitFor(() => expect(window.location.pathname).toBe('/vendor/login'))
   })
 })

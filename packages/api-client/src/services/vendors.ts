@@ -3,10 +3,13 @@ import type { ApiEnvelope, RequestConfig } from '../client/types';
 import type { components, operations } from '../schema';
 
 type HomeQuery = operations['getHomePageData']['parameters']['query'];
+export type VendorListQuery = NonNullable<operations['getAllVendors']['parameters']['query']>;
 
 /** Vendor profile + catalog assignment (tag 07) + public listing (tag 02) */
 export const vendorsService = {
-  list: () => apiGet<ApiEnvelope>('/v1/vendors/'),
+  /** Every vendor, or those matching `search_key` (business name, phone number or id); ADMIN. */
+  list: (params: VendorListQuery = {}, config: Pick<RequestConfig, 'signal'> = {}) =>
+    apiGet<ApiEnvelope>('/v1/vendors/', { ...config, params }),
   create: (body: Record<string, unknown>) => apiPost<ApiEnvelope>('/v1/vendors/', body),
   getById: (vendorId: number | string, config?: Pick<RequestConfig, 'signal'>) =>
     apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}`, config),

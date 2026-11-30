@@ -73,9 +73,11 @@ export const DEMO_PLATFORM_PRODUCTS: PlatformProductWire[] = [
   product(302, 3, 'A2 Ghee 500ml', null, { Source: 'Gir cows' }),
 ]
 
+const INITIAL_CATEGORIES = structuredClone(DEMO_PLATFORM_CATEGORIES)
 const INITIAL_PRODUCTS = structuredClone(DEMO_PLATFORM_PRODUCTS)
 
 /** Puts the sample catalog back as it started, undoing demo edits. */
 export function resetDemoPlatformCatalog(): void {
+  DEMO_PLATFORM_CATEGORIES.splice(0, DEMO_PLATFORM_CATEGORIES.length, ...structuredClone(INITIAL_CATEGORIES))
   DEMO_PLATFORM_PRODUCTS.splice(0, DEMO_PLATFORM_PRODUCTS.length, ...structuredClone(INITIAL_PRODUCTS))
 }

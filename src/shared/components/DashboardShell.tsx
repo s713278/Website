@@ -25,6 +25,8 @@ export interface DashboardShellProps {
   title: string
   /** The line under the title, such as the store's name. */
   subtitle: ReactNode
+  /** Under the brand, above the navigation, such as the Vendor | Admin switch. */
+  railHead?: ReactNode
   /** The rail's foot, under the navigation. */
   railFoot?: ReactNode
   /** The top bar's right-hand actions. */
@@ -98,6 +100,7 @@ export function DashboardShell({
   mobileNav,
   title,
   subtitle,
+  railHead,
   railFoot,
   headerActions,
   banners,
@@ -141,6 +144,8 @@ export function DashboardShell({
             <X className="size-5" aria-hidden />
           </button>
         </div>
+
+        {railHead}
 
         <nav className="grid gap-1">
           {nav.map(({ to, label, icon: Icon, end }) => (

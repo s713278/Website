@@ -32,6 +32,14 @@ export function onExplicitSignOut(handler: () => void): () => void {
   }
 }
 
+/** The two sides one sign-in can move between when the verified roles hold both. */
+export type DashboardSide = Extract<UserRole, 'vendor' | 'admin'>
+
+/** Whether these verified roles open both the vendor and the admin side. */
+export function holdsBothSides(roles: readonly UserRole[] | undefined): boolean {
+  return Boolean(roles?.includes('vendor') && roles.includes('admin'))
+}
+
 type AuthState = {
   user: User | null
   token: string | null
@@ -47,6 +55,11 @@ type AuthState = {
   completeOtpLogin: (session: AuthSession) => void
   /** Choose the active vendor for a multi-membership identity. Ignores unknown IDs. */
   selectVendor: (vendorId: string) => void
+  /**
+   * Move a vendor and administrator between the vendor and admin sides without another OTP.
+   * Ignored unless the verified roles hold both, so it never grants a side.
+   */
+  switchSide: (side: DashboardSide) => void
   logout: () => Promise<void>
   /** One-shot startup restoration. Route guards must wait for this to finish. */
   restoreSession: () => Promise<void>
@@ -130,6 +143,15 @@ export const useAuthStore = create<AuthState>()(
         set((state) => {
           if (!state.user?.vendors.some((entry) => entry.vendorId === vendorId)) return {}
           return { user: { ...state.user, vendorId } }
+        })
+      },
+
+      switchSide(side) {
+        set((state) => {
+          const user = state.user
+          // A customer sign-in stays a customer session, whatever else the phone holds.
+          if (!user || user.role === 'customer' || !holdsBothSides(user.roles) || user.role === side) return {}
+          return { user: { ...user, role: side } }
         })
       },
 

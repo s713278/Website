@@ -40,7 +40,7 @@ into a session by `applySession()`.
 
 | Field | Meaning |
 |-------|---------|
-| `role` | Active session. `admin` whenever the verified roles hold `admin`, from either screen; otherwise the login screen that was used: customer or vendor. Shop cart, orders, and checkout follow this. `/vendor` and onboarding follow this. The other role on the same phone is not entered until that screen is used. |
+| `role` | Active session. `admin` whenever the verified roles hold `admin`, from either screen; otherwise the login screen that was used: customer or vendor. Shop cart, orders, and checkout follow this. `/vendor` and onboarding follow this. The other role on the same phone is not entered until that screen is used, except that the Vendor \| Admin switch moves between `vendor` and `admin` when `roles` hold both (see [Vendor \| Admin switch](#vendor--admin-switch)). |
 | `roles` | Every role the backend verified for the phone. This is not a second login. |
 | `vendors` | Vendor memberships from the response `vendors[]`: ID and name only. Each entry's `status` and `onboarding` are a sign-in snapshot used once for landing (see [Where a session lands](#where-a-session-lands)) and are never stored. |
 | `vendorId` | Set **only** when there is exactly one membership, whichever login form was used — memberships come from the backend, not from the requested role. Several memberships require an explicit `selectVendor()` choice; the first entry is never taken silently. |
@@ -117,11 +117,28 @@ so an administrator who is also a customer cannot shop with that number while th
 `admin`. `/admin/*` requires `admin` in `roles`; a signed-in customer or vendor without it is sent
 to their own home, and a signed-out visitor to `/vendor/login`. An administrator already signed in
 who opens `/vendor/login` is sent to `/admin`. Customer routes still require an active customer
-sign-in, and vendor routes an active vendor one, so an administrator who is also a vendor does not
-reach `/vendor` yet. Sign-out from the admin rail ends the whole session, as on the vendor side.
+sign-in. Sign-out from the admin rail ends the whole session, as on the vendor side.
+
+### Vendor | Admin switch
+
+The vendor and admin sides share one sign-in; the customer side does not. When `roles` hold both
+`vendor` and `admin`, both dashboard rails show a **Vendor | Admin** switch (`SideSwitch`) under
+the brand; anyone else sees none. Choosing a side calls the store's `switchSide()`, which sets the
+active `role` to `vendor` or `admin` and is ignored unless `roles` hold both and the active role is
+not `customer`. The role persists with the user, so a reload, `/vendor/login` and every later landing
+follow the side last chosen. Admin opens `/admin`; Vendor lands through `resolveLandingPath`, exactly
+as a vendor sign-in does: a submitted store goes to `/vendor`, an unsubmitted one to `/onboarding`,
+and several memberships with none chosen to `/onboarding`, which asks which store. In Live API mode
+that can mean one context read, during which the switch is disabled.
+
+Vendor routes accept an active `vendor` role, or an active `admin` role when `roles` also hold
+`vendor`; visiting one does not change the active role. An administrator who is not a vendor is
+sent to `/vendor/login`, which forwards them to `/admin`. Explicit sign-out and involuntary session
+loss clear the one session, so both sides close together.
 
 Demo mode: the reserved number `5550000000`, signed in on the vendor screen, yields roles vendor
-and admin and the demo store, and lands on `/admin`. It begins with 5, so it is no real Indian
+and admin and the demo store, and lands on `/admin`, where the switch reaches the demo vendor side
+(demo mode lands every vendor on `/onboarding`). It begins with 5, so it is no real Indian
 mobile number; `isValidMobile` accepts it only in demo mode. Every other demo number behaves as
 before.
 
@@ -385,3 +402,5 @@ registration cannot request `ADMIN` or `CUSTOMER_CARE`.
 - [ ] `/stores` public load works without login (`skipAuth`)
 - [ ] Number with ADMIN signs in on either screen → lands on `/admin`; a customer or vendor
       without ADMIN opening `/admin` is sent to their own home
+- [ ] Vendor and ADMIN on one number → rail switch moves between `/admin` and the vendor landing
+      with no OTP; reload keeps the chosen side; sign-out leaves both; ADMIN alone shows no switch

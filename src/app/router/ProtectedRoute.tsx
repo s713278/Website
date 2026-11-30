@@ -54,6 +54,12 @@ export function ProtectedRoute({ roles }: ProtectedRouteProps) {
     return <Outlet />
   }
 
+  // The vendor and admin sides share one sign-in: an administrator who is also a vendor opens
+  // the vendor side without another OTP. The Vendor | Admin switch sets the active role.
+  if (roles?.includes('vendor') && user.role === 'admin' && user.roles.includes('vendor')) {
+    return <Outlet />
+  }
+
   // The active login decides the session. A customer OTP must not open /vendor, and a
   // vendor OTP must not open customer orders, even when the same phone has both roles.
   if (roles && !roles.includes(user.role)) {
