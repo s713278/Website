@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { invalidateVendorContext, loadVendorContext } from '@/modules/vendor/lib/vendor-context-cache'
 import {
   authService,
+  configureApiClient,
   mapVendorContext,
   platformCategoriesService,
   platformProductsService,
@@ -255,10 +256,14 @@ describe('Vendor | Admin switch', () => {
   const sideSwitch = () => screen.findByRole('group', { name: 'Dashboard side' })
 
   beforeEach(() => {
+    // The vendor landings below are demo mode's; a local .env must not switch them to live.
+    vi.stubEnv('VITE_USE_API', 'false'); configureApiClient({ useApi: false })
     vi.spyOn(platformCategoriesService, 'listAll').mockResolvedValue([])
     vi.spyOn(platformProductsService, 'list').mockResolvedValue({ items: [], page: 0, pageSize: 10, totalElements: 0, totalPages: 1 })
     vi.spyOn(platformProductsService, 'getStats').mockResolvedValue({ total: 0, needsPhoto: 0, needsFeatures: 0 })
   })
+
+  afterEach(() => vi.unstubAllEnvs())
 
   it('moves a vendor and administrator from the admin side to the vendor landing without signing in', async () => {
     signIn({ role: 'admin', roles: ['vendor', 'admin'] })
