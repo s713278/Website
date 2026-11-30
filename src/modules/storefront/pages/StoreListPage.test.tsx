@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { BrowserRouter, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { catalogService, isLiveApi } from '@/shared/api'
 import type { Store } from '@/modules/storefront/types'
+import imagePlaceholder from '@/assets/image-placeholder.svg'
 import { StoreListPage } from './StoreListPage'
 
 const { suggestions, select } = vi.hoisted(() => ({
@@ -19,6 +20,7 @@ vi.mock('@/modules/marketing/lib/landing-location', () => ({
 
 const shop = {
   id: '394',
+  slug: 'mithra-test-store-394',
   name: 'Mithra Test Store',
   category: 'Fresh Milk, Ghee & Butter',
   rating: 0,
@@ -71,6 +73,58 @@ describe('StoreListPage', () => {
     expect(screen.queryByRole('button', { name: 'All' })).toBeNull()
     expect(shops).not.toHaveBeenCalled()
     expect(categories).not.toHaveBeenCalled()
+  })
+
+  it('keeps the typed town in the address box when the suggestion also names an organisation', async () => {
+    vi.spyOn(catalogService, 'listNeighbourhoodShops').mockResolvedValue([])
+    vi.spyOn(catalogService, 'listAreaCategories').mockResolvedValue([])
+    suggestions.mockResolvedValue([
+      { id: 'town', label: 'Siddipet', secondaryLabel: 'Telangana 502103' },
+      { id: 'society', label: 'Siddipet', secondaryLabel: 'Indian Red Cross Society, Telangana 502103' },
+    ])
+    select.mockResolvedValue({
+      serviceArea: '502103',
+      latitude: 18.1018,
+      longitude: 78.852,
+      label: 'Indian Red Cross Society, Siddipet, Telangana 502103, India',
+    })
+
+    render(
+      <MemoryRouter>
+        <StoreListPage />
+      </MemoryRouter>,
+    )
+
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Address' }), { target: { value: 'siddipet' } })
+    fireEvent.click(await screen.findByRole('option', { name: /Indian Red Cross Society/ }))
+    await waitFor(() => expect(select).toHaveBeenCalledWith('society'))
+    expect((screen.getByRole('combobox', { name: 'Address' }) as HTMLInputElement).value).toBe('Siddipet')
+    expect(JSON.parse(localStorage.getItem('md-delivery-location') ?? '{}').label).toMatch(/^Siddipet,/)
+  })
+
+  it('keeps a landmark in the address box when that is what was typed', async () => {
+    vi.spyOn(catalogService, 'listNeighbourhoodShops').mockResolvedValue([])
+    vi.spyOn(catalogService, 'listAreaCategories').mockResolvedValue([])
+    suggestions.mockResolvedValue([
+      { id: 'temple', label: 'Bengaluru', secondaryLabel: 'Siddi Vinayaka Temple, Karnataka 560040' },
+    ])
+    select.mockResolvedValue({
+      serviceArea: '560040',
+      latitude: 12.9691,
+      longitude: 77.5301,
+      label: 'Siddi Vinayaka Temple, Bengaluru, Karnataka 560040, India',
+    })
+
+    render(
+      <MemoryRouter>
+        <StoreListPage />
+      </MemoryRouter>,
+    )
+
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Address' }), { target: { value: 'Siddi Vinayaka Temple' } })
+    fireEvent.click(await screen.findByRole('option', { name: /Siddi Vinayaka Temple/ }))
+    await waitFor(() => expect(select).toHaveBeenCalledWith('temple'))
+    expect((screen.getByRole('combobox', { name: 'Address' }) as HTMLInputElement).value).toBe('Siddi Vinayaka Temple')
   })
 
   it('loads shops only when Find shops is clicked, and keeps the keyword off the request until then', async () => {
@@ -169,7 +223,8 @@ describe('StoreListPage', () => {
   it('loads the chosen category without requesting categories again', async () => {
     const shops = vi.spyOn(catalogService, 'listNeighbourhoodShops').mockResolvedValue([shop])
     const categories = vi.spyOn(catalogService, 'listAreaCategories').mockResolvedValue([
-      { id: 7, label: 'Dairy' },
+      { id: 7, label: 'Dairy', icon: 'https://api.iconify.design/mdi/bottle-tonic.svg' },
+      { id: 8, label: 'Other' },
     ])
 
     render(
@@ -184,7 +239,13 @@ describe('StoreListPage', () => {
     await waitFor(() => expect(categories).toHaveBeenCalledTimes(isLiveApi() ? 1 : 0))
     if (!isLiveApi()) return
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Dairy' }))
+    const dairy = await screen.findByRole('button', { name: 'Dairy' })
+    const dairyIcon = dairy.querySelector('img')
+    expect(dairyIcon?.getAttribute('src')).toBe('https://api.iconify.design/mdi/bottle-tonic.svg')
+    fireEvent.error(dairyIcon!)
+    expect(dairy.querySelector('img')?.getAttribute('src')).toBe(imagePlaceholder)
+    expect(screen.getByRole('button', { name: 'Other' }).querySelector('img')?.getAttribute('src')).toBe(imagePlaceholder)
+    fireEvent.click(dairy)
     await waitFor(() => expect(shops).toHaveBeenCalledTimes(2))
     expect(shops.mock.calls.at(-1)?.[0]).toMatchObject({ categoryId: 7, location: vadodara })
     expect(categories).toHaveBeenCalledTimes(1)
@@ -223,7 +284,24 @@ describe('StoreListPage', () => {
   })
 
   it('shows each shop category once, as a tag', async () => {
-    vi.spyOn(catalogService, 'listNeighbourhoodShops').mockResolvedValue([shop])
+    vi.spyOn(catalogService, 'listNeighbourhoodShops').mockResolvedValue([
+      shop,
+      {
+        ...shop,
+        id: '585',
+        slug: 'my-store-585',
+        name: 'Photo Shop',
+        heroImage: 'https://cdn.example.com/banner.jpg',
+        image: 'center / cover no-repeat url("https://cdn.example.com/thumb.jpg")',
+      },
+      {
+        ...shop,
+        id: '630',
+        slug: 'my-store-630',
+        name: 'Thumb Shop',
+        image: 'center / cover no-repeat url("https://cdn.example.com/thumb.jpg")',
+      },
+    ])
     vi.spyOn(catalogService, 'listAreaCategories').mockResolvedValue([])
 
     render(
@@ -235,6 +313,13 @@ describe('StoreListPage', () => {
     await chooseVadodara()
     fireEvent.click(screen.getByRole('button', { name: 'Find shops' }))
     const card = await screen.findByRole('link', { name: /Mithra Test Store/ })
+    expect(card.getAttribute('href')).toBe('/stores/mithra-test-store-394')
+    expect(card.querySelector('.market-card-media img')?.getAttribute('src')).toBe(imagePlaceholder)
+    expect(screen.getByRole('link', { name: /Photo Shop/ }).querySelector('.market-card-media img')?.getAttribute('src')).toBe('https://cdn.example.com/banner.jpg')
+    const thumb = screen.getByRole('link', { name: /Thumb Shop/ }).querySelector('.market-card-media img')
+    expect(thumb?.getAttribute('src')).toBe('https://cdn.example.com/thumb.jpg')
+    fireEvent.error(thumb!)
+    expect(screen.getByRole('link', { name: /Thumb Shop/ }).querySelector('.market-card-media img')?.getAttribute('src')).toBe(imagePlaceholder)
     expect(card.textContent).toContain('Local owner')
     expect(card.textContent).not.toContain('Taking orders')
     expect(card.textContent).not.toContain('Delivers here')

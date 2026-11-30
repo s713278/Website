@@ -81,6 +81,7 @@ export type StoreFulfillment = {
 
 export type Store = {
   id: string
+  slug?: string
   name: string
   tagline?: string
   description?: string
