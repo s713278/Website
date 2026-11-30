@@ -1,4 +1,4 @@
-import { Package } from 'lucide-react'
+import { Package, Store } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 import { SideSwitch } from '@/shared/auth/components/SideSwitch'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
@@ -9,11 +9,13 @@ import { Button, DashboardShell, type DashboardNavItem } from '@/shared/componen
  * the sidebar never opens an empty page.
  */
 const NAV: DashboardNavItem[] = [
+  { to: '/admin/vendors', label: 'Vendors', short: 'Vendors', icon: Store, end: false },
   { to: '/admin/products', label: 'Products', short: 'Products', icon: Package, end: false },
 ]
 
 /** What the top bar calls the screen below it, read off the path as the vendor shell does. */
 function pageTitle(pathname: string): string {
+  if (pathname.startsWith('/admin/vendors')) return 'Vendors'
   if (pathname.startsWith('/admin/products')) return 'Products'
   return 'Admin'
 }
