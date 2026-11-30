@@ -225,6 +225,7 @@ describe('AdminProductsPage editor', () => {
     await settle()
 
     expect(getDetails).toHaveBeenCalledWith(12, 1003, expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(getDetails).toHaveBeenCalledTimes(1)
     expect(description(editor).value).toBe('Fresh whole milk')
     expect((within(editor).getByLabelText('Feature label 1') as HTMLInputElement).value).toBe('Brand')
     expect((within(editor).getByLabelText('Feature detail 1') as HTMLInputElement).value).toBe('MithraDirect')
@@ -246,6 +247,8 @@ describe('AdminProductsPage editor', () => {
     })
     await settle()
     expect(description(editor).value).toBe('Fresh whole milk')
+    // The retry reads the details, which carry the photo, once.
+    expect(getDetails).toHaveBeenCalledTimes(2)
   })
 
   it('uploads a chosen photo at once, confirms it and refreshes the row and counts', async () => {

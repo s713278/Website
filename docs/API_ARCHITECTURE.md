@@ -876,7 +876,7 @@ reads use `skipAuth`). `src/shared/api/mappers/platform-catalog.ts` owns the map
 - **Editor.** `/admin/products` opens the shared `ProductDetailsEditor` (`src/shared/components/`) with
   `platformProductDetailsSource(categoryId)` and admin copy (`src/modules/admin/lib/admin-product-editor.ts`),
   and `uploadOnPick`, so a chosen photo uploads at once. The details read carries the photo, so the
-  source's photo read is the same call.
+  source's details and photo reads of one load share a single request.
 - **`platformCategoriesService.list`** — one page of `GET /v1/categories/` for `/admin/categories`,
   with `business_type_id` only when filtered. The endpoint has no name search, so the page filters
   only its loaded rows by name ([gap](./API_GAPS.md#still-open)).
