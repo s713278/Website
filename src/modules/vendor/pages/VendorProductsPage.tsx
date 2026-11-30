@@ -1,5 +1,5 @@
 import { ChevronDownIcon, PencilIcon } from 'lucide-react'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { createToastManager, Toaster } from '@/components/ui/toast'
 import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
@@ -10,6 +10,7 @@ import { SizePriceRow } from '@/modules/vendor/components/SizePriceRow'
 import { useProductPhoto } from '@/modules/vendor/hooks/use-product-photo'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import { groupByProduct } from '@/modules/vendor/lib/product-groups'
+import { VENDOR_PRODUCT_EDITOR_COPY, vendorProductDetailsSource } from '@/modules/vendor/lib/vendor-product-editor'
 import type { VendorSize } from '@/modules/vendor/types/dashboard'
 import { getErrorMessage, vendorProductsService } from '@/shared/api'
 import { Badge, Button, LoadError, Spinner } from '@/shared/components'
@@ -69,7 +70,7 @@ function ProductGroup({
   function editDetails() {
     if (!productId) return
     onEditDetails({
-      vendorProductId: productId,
+      productId,
       name,
       photoUrl: photo.status === 'ready' ? photo.url : undefined,
       onPhotoSaved: showUploaded,
@@ -173,6 +174,7 @@ export function VendorProductsPage() {
   const [openProductId, setOpenProductId] = useState<string | null>(null)
   const [page, setPage] = useState(0)
   const [editing, setEditing] = useState<EditedProduct | null>(null)
+  const editorSource = useMemo(() => vendorProductDetailsSource(vendorId), [vendorId])
   const [toasts] = useState(() => createToastManager())
 
   const reload = useCallback(() => setReloadToken((token) => token + 1), [])
@@ -296,7 +298,8 @@ export function VendorProductsPage() {
         )}
       </DashboardPanel>
       <ProductDetailsEditor
-        vendorId={vendorId}
+        source={editorSource}
+        copy={VENDOR_PRODUCT_EDITOR_COPY}
         product={editing}
         onClose={() => setEditing(null)}
         onSaved={(name) => {

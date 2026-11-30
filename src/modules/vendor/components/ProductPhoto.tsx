@@ -8,6 +8,7 @@ import {
   PHOTO_FILLED,
   PHOTO_FRAME,
   photoHint,
+  type ProductEditorCopy,
 } from '@/modules/vendor/lib/product-editor-ui'
 import { PRODUCT_PHOTO_ACCEPT, productPhotoSelectionError } from '@/modules/vendor/lib/product-photo'
 import { Skeleton } from '@/shared/components'
@@ -82,7 +83,7 @@ export function SavedPhotoStatus({ id }: { id?: string }) {
   )
 }
 
-/** A file the vendor picked in the editor, previewed but not uploaded until Save. */
+/** A file picked in the editor, previewed but not uploaded until Save. */
 export type PickedPhoto = { file: File; url: string }
 
 /** The controls laid over a photo: white, so they read on any picture. */
@@ -90,11 +91,12 @@ const ON_PHOTO =
   'absolute bottom-3 inline-flex h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-slate-900 shadow-[0_2px_12px_rgba(15,23,42,0.28)]'
 
 /**
- * The editor's photo: the shop's current photo, or a picked file previewed in its place. The
+ * The editor's photo: the product's current photo, or a picked file previewed in its place. The
  * whole box chooses a file and takes a dropped one.
  * Picking only previews; the editor uploads on Save. A wrong type or size is refused here.
  *
- * There is no remove: the backend has no endpoint to delete a product photo yet.
+ * Add and replace only, with no remove: the backend has no endpoint to delete a vendor or
+ * platform product photo.
  */
 export function ProductPhotoField({
   productName,
@@ -103,14 +105,16 @@ export function ProductPhotoField({
   disabled,
   onPick,
   onUndo,
+  copy,
 }: {
   productName: string
-  /** The shop's own saved photo, or null when it has none. */
+  /** The product's saved photo, or null when it has none. */
   currentUrl: string | null
   picked: PickedPhoto | null
   disabled: boolean
   onPick: (photo: PickedPhoto) => void
   onUndo: () => void
+  copy: ProductEditorCopy
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const frameRef = useRef<HTMLButtonElement>(null)
@@ -178,7 +182,7 @@ export function ProductPhotoField({
         >
           {shown ? (
             <>
-              <FramedPhoto src={shown} alt={picked ? 'New photo preview' : `Your photo of ${productName}`} />
+              <FramedPhoto src={shown} alt={picked ? 'New photo preview' : copy.photoAlt(productName)} />
               <span
                 aria-hidden
                 className={cn(ON_PHOTO, 'right-3 transition-colors group-enabled:group-hover:bg-emerald-50 motion-reduce:transition-none')}
@@ -189,9 +193,9 @@ export function ProductPhotoField({
             </>
           ) : (
             <span className="grid h-full place-content-center justify-items-center gap-1 px-5 text-center">
-              <span className="font-display text-sm font-semibold">Add your own photo</span>
+              <span className="font-display text-sm font-semibold">{copy.photoEmptyTitle}</span>
               <span id={statusId} className="max-w-[34ch] text-[0.8125rem] leading-5 text-[var(--md-muted)]">
-                Until then, customers see the catalog photo, if there is one.
+                {copy.photoEmptyNote}
               </span>
               <span className="mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-[var(--md-green-700)] px-5 text-sm font-semibold text-white">
                 <ImagePlusIcon className="size-4" aria-hidden />
@@ -233,7 +237,7 @@ export function ProductPhotoField({
           <SavedPhotoStatus id={statusId} />
         ) : null}
         <p id={hintId} className={EDITOR_HINT}>
-          {photoHint(Boolean(shown))}
+          {photoHint(Boolean(shown), copy)}
         </p>
         {error ? (
           <p id={errorId} role="alert" className="mt-1 max-w-[60ch] text-[0.8125rem] leading-5 text-[var(--md-danger)]">
