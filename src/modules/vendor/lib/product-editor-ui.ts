@@ -15,15 +15,31 @@ export const PHOTO_FRAME = 'w-full overflow-hidden rounded-2xl'
 export const PHOTO_FILLED = 'aspect-[4/3] lg:aspect-auto lg:h-[clamp(14rem,34dvh,18rem)]'
 export const PHOTO_EMPTY = 'h-48'
 
-/** The line under the photo. With a photo in the frame, it also warns about the shop's crop. */
-export function photoHint(framed: boolean): string {
-  const trim = framed ? 'Your shop trims photo edges, so keep the product in the middle. ' : ''
-  return `${trim}JPEG, PNG, WebP or GIF, up to 3\u00a0MB.`
+/**
+ * The editor's words that differ by side: what a vendor's edit changes (their shop only) is not
+ * what an administrator's does (what every store inherits). The side that opens the editor supplies them.
+ */
+export type ProductEditorCopy = {
+  /** The current photo's alt text. */
+  photoAlt: (productName: string) => string
+  /** The empty photo box's title and the note under it. */
+  photoEmptyTitle: string
+  photoEmptyNote: string
+  /** Leads the line under a framed photo: how it is cropped where it shows. Ends with a space. */
+  photoCropNote: string
+  descriptionHint: string
+  descriptionPlaceholder: string
+  /** Under the description: while it holds text, and while it is empty. */
+  descriptionFilledNote: string
+  descriptionEmptyNote: string
+  featuresHint: string
 }
 
-export const DESCRIPTION_HINT = 'Say what makes yours worth buying: freshness, source, how it is packed.'
-export const FEATURES_HINT =
-  'Short facts, such as Brand: Nandini. Remove every feature to show the catalog features instead.'
+/** The line under the photo. With a photo in the frame, it also says how it is cropped. */
+export function photoHint(framed: boolean, copy: ProductEditorCopy): string {
+  const trim = framed ? copy.photoCropNote : ''
+  return `${trim}JPEG, PNG, WebP or GIF, up to 3\u00a0MB.`
+}
 
 /** The feature table's frame, and its columns: label, detail, remove. A phone stacks the first two. */
 export const FEATURE_TABLE = 'overflow-hidden rounded-lg border border-[var(--md-border)] bg-white'

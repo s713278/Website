@@ -1,16 +1,15 @@
 import { FramedPhoto, SavedPhotoStatus } from '@/modules/vendor/components/ProductPhoto'
 import {
-  DESCRIPTION_HINT,
   EDITOR_BODY,
   EDITOR_HINT,
   EDITOR_TITLE,
   FEATURE_COLUMNS,
   FEATURE_TABLE,
-  FEATURES_HINT,
   PHOTO_EMPTY,
   PHOTO_FILLED,
   PHOTO_FRAME,
   photoHint,
+  type ProductEditorCopy,
 } from '@/modules/vendor/lib/product-editor-ui'
 import { Skeleton } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
@@ -32,15 +31,17 @@ function Heading({ title, hint }: { title: string; hint: string }) {
 
 /**
  * The product editor while it reads. Headings and hints are already known, so they are real;
- * only the vendor's own values are placeholders, each shaped like the control it stands for.
+ * only the product's own values are placeholders, each shaped like the control it stands for.
  */
 export function ProductEditorSkeleton({
   productName,
   photoUrl,
+  copy,
 }: {
   productName: string
   /** The photo the product's row already read: a URL, null for none, undefined while unread. */
   photoUrl: string | null | undefined
+  copy: ProductEditorCopy
 }) {
   return (
     <div aria-busy="true" className={EDITOR_BODY}>
@@ -52,7 +53,7 @@ export function ProductEditorSkeleton({
         <h3 className={EDITOR_TITLE}>Photo</h3>
         {photoUrl ? (
           <div className={cn(PHOTO_FRAME, PHOTO_FILLED, 'relative mt-3 bg-slate-100')}>
-            <FramedPhoto src={photoUrl} alt={`Your photo of ${productName}`} />
+            <FramedPhoto src={photoUrl} alt={copy.photoAlt(productName)} />
           </div>
         ) : (
           <Skeleton className={cn(PHOTO_FRAME, 'mt-3', photoUrl === null ? PHOTO_EMPTY : PHOTO_FILLED)} />
@@ -64,13 +65,13 @@ export function ProductEditorSkeleton({
               <Skeleton className="h-3 w-56 max-w-full" />
             </div>
           ) : (
-            <p className={EDITOR_HINT}>{photoHint(photoUrl !== null)}</p>
+            <p className={EDITOR_HINT}>{photoHint(photoUrl !== null, copy)}</p>
           )}
         </div>
       </div>
 
       <div className="grid gap-3">
-        <Heading title="Product description" hint={DESCRIPTION_HINT} />
+        <Heading title="Product description" hint={copy.descriptionHint} />
         <div className="grid gap-1.5">
           <div className="grid h-28 content-start gap-3 rounded-lg border border-[var(--md-border)] bg-white p-4" aria-hidden>
             <Skeleton className="h-3 w-full" />
@@ -84,7 +85,7 @@ export function ProductEditorSkeleton({
       </div>
 
       <div className="grid gap-3">
-        <Heading title="Product features" hint={FEATURES_HINT} />
+        <Heading title="Product features" hint={copy.featuresHint} />
         <div className={cn(FEATURE_TABLE, 'divide-y divide-[var(--md-border)]')} aria-hidden>
           {FEATURE_ROWS.map((row) => (
             <div key={row.label} className={FEATURE_COLUMNS}>
