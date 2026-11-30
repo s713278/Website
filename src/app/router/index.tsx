@@ -59,6 +59,13 @@ function shellPage<M>(load: PageChunk<M>, pick: (module: M) => ComponentType) {
   }
 }
 
+const AdminShell = lazy(() =>
+  import('@/modules/admin/components/AdminShell').then((module) => ({ default: module.AdminShell })),
+)
+const AdminProductsPage = lazy(() =>
+  import('@/modules/admin/pages/AdminProductsPage').then((module) => ({ default: module.AdminProductsPage })),
+)
+
 const VendorOverviewPage = shellPage(loadVendorOverviewPage, (module) => module.VendorOverviewPage)
 const VendorOrdersPage = shellPage(loadVendorOrdersPage, (module) => module.VendorOrdersPage)
 const VendorOrderDetailPage = shellPage(loadVendorOrderDetailPage, (module) => module.VendorOrderDetailPage)
@@ -111,6 +118,22 @@ export function AppRouter() {
               <Route path="plan" element={<VendorPlanPage />} />
               <Route path="storefront" element={<VendorStorefrontPage />} />
               <Route path="settings" element={<VendorSettingsPage />} />
+            </Route>
+          </Route>
+
+          {/* Admin dashboard — the shared dashboard chrome with the admin navigation. */}
+          <Route element={<ProtectedRoute roles={['admin']} />}>
+            <Route
+              path="admin"
+              element={
+                <Suspense fallback={<PageLoaderScreen />}>
+                  <AdminShell />
+                </Suspense>
+              }
+            >
+              {/* Products is the only screen so far; Overview takes the index once it exists. */}
+              <Route index element={<Navigate to="products" replace />} />
+              <Route path="products" element={<AdminProductsPage />} />
             </Route>
           </Route>
 

@@ -78,6 +78,19 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+describe('administrator landing', () => {
+  const admin: User = { ...vendor, role: 'admin', roles: ['vendor', 'admin'] }
+
+  it('lands an administrator on /admin without reading the vendor account, whatever the screen asked for', async () => {
+    const getContext = vi.spyOn(vendorOnboardingService, 'getVendorContext')
+
+    expect(landingPathIfKnown(admin, '/checkout')).toBe('/admin')
+    await expect(resolveLandingPath(admin, '/stores/demo', [])).resolves.toBe('/admin')
+    expect(resumePathAfterLogin({ ...admin, roles: ['admin'], vendors: [], vendorId: undefined })).toBe('/admin')
+    expect(getContext).not.toHaveBeenCalled()
+  })
+})
+
 describe('resolveLandingPath', () => {
   it('sends a submitted store to the dashboard on the context alone', async () => {
     const getContext = vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(SUBMITTED)

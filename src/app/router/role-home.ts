@@ -4,12 +4,17 @@ import type { User, UserRole } from '@/shared/types'
 /** Vendor setup route (React page). New vendors run the onboarding wizard first. */
 export const VENDOR_ONBOARDING_HREF = '/onboarding'
 
+/** The admin dashboard's root. */
+export const ADMIN_HOME_HREF = '/admin'
+
 export function homePathForRole(role: UserRole) {
+  if (role === 'admin') return ADMIN_HOME_HREF
   return role === 'vendor' ? '/vendor' : '/cart'
 }
 
+/** An administrator signs in on either screen; the vendor screen also hosts the demo admin. */
 export function loginPathForRole(role?: UserRole) {
-  return role === 'vendor' ? '/vendor/login' : '/login'
+  return role === 'vendor' || role === 'admin' ? '/vendor/login' : '/login'
 }
 
 function isSafePath(path: string) {
@@ -48,7 +53,8 @@ export function vendorLandingPath(entry: OnboardingEntry | null) {
  *
  * The login screen chooses the session. A customer login stays on the shop, even when
  * the same phone also has a vendor role. A vendor login stays on vendor setup or the
- * dashboard. The two sides do not share one landing.
+ * dashboard. The two sides do not share one landing. An administrator lands in the admin
+ * dashboard from either screen.
  *
  * `entry` carries the vendor's account state when the caller has already resolved it,
  * so a submitted store is not routed into setup only to be bounced out again.
@@ -68,6 +74,7 @@ export function resumePathAfterLogin(
   from?: string | null,
   entry?: OnboardingEntry | null,
 ) {
+  if (user.role === 'admin') return ADMIN_HOME_HREF
   if (user.role === 'vendor') return vendorLandingPath(entry ?? null)
 
   if (

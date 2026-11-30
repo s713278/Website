@@ -4,6 +4,7 @@ export {
   OTP_LENGTH,
   OTP_RESEND_SECONDS,
   authService,
+  DEMO_ADMIN_PHONE,
   DEMO_CREDENTIALS,
   DEMO_OTP,
   digitsPhone,
@@ -15,6 +16,7 @@ export {
   refreshToken,
   requestOtp,
   sessionDisplayName,
+  signInRole,
   signOut,
   verifyOtp,
   type AuthSession,
@@ -102,5 +104,17 @@ export {
 export { vendorOnboardingService } from './vendor-onboarding.service'
 export type { VendorStorefrontSettings } from '../mappers/vendor-storefront-settings'
 export { vendorImagesService } from './vendor-images.service'
+export {
+  platformProductsService,
+  type PlatformProductQuery,
+  type PlatformRequestConfig,
+} from './platform-products.service'
+export { platformCategoriesService } from './platform-categories.service'
+export type {
+  PlatformCategory,
+  PlatformPage,
+  PlatformProductRow,
+  PlatformProductStats,
+} from '../mappers/platform-catalog'
 export type { VendorImageKind, VendorImages } from '../mappers/vendor-images'
 export type { ReferenceRequestConfig } from './vendor-onboarding.service'

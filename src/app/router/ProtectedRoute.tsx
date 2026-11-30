@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
-import { loginPathForRole } from '@/app/router/role-home'
+import { homePathForUser, loginPathForRole } from '@/app/router/role-home'
 import { getCachedStore } from '@/modules/storefront/hooks/useStorePage'
 import { customerLoginLink } from '@/modules/storefront/lib/cart-nav'
 import { storeIdFromPath } from '@/modules/storefront/lib/store-paths'
@@ -10,7 +10,7 @@ import { PageLoader, PageLoaderScreen } from '@/shared/components'
 import type { UserRole } from '@/shared/types'
 
 type ProtectedRouteProps = {
-  /** customer → storefront account flows; vendor → /vendor (store-setup) */
+  /** customer → storefront account flows; vendor → /vendor (store-setup); admin → /admin */
   roles?: UserRole[]
 }
 
@@ -45,6 +45,13 @@ export function ProtectedRoute({ roles }: ProtectedRouteProps) {
       return <Navigate to={login.to} replace state={login.state} />
     }
     return <Navigate to={loginPathForRole(intended)} replace state={{ from: location.pathname }} />
+  }
+
+  // The admin side needs ADMIN among the verified roles. Anyone else signed in goes back to
+  // their own side rather than to a sign-in screen that cannot grant it.
+  if (roles?.includes('admin')) {
+    if (!user.roles.includes('admin')) return <Navigate to={homePathForUser(user)} replace />
+    return <Outlet />
   }
 
   // The active login decides the session. A customer OTP must not open /vendor, and a

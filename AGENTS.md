@@ -161,7 +161,7 @@ or import `@mithra/api-client` directly.
 
 ## Application architecture
 
-Product modules are `src/modules/{marketing,storefront,vendor}`; shared app code is in `src/shared`.
+Product modules are `src/modules/{marketing,storefront,vendor,admin}`; shared app code is in `src/shared`.
 There is no `apps/web` package or `src/features/*` layout.
 
 | Adding | Location |

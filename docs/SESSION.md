@@ -1,6 +1,7 @@
 # Session handling (JWT)
 
-Shared lifecycle for **Customer** (storefront) and **Vendor / Owner** (store-setup) roles.
+Shared lifecycle for **Customer** (storefront), **Vendor / Owner** (store-setup) and
+**Administrator** (admin dashboard) roles.
 This describes what is implemented today. The agreed target model and the backend answers it
 still needs are recorded under "Outstanding: the approved target session model" below.
 
@@ -14,17 +15,20 @@ still needs are recorded under "Outstanding: the approved target session model" 
 | Session mapping | `src/shared/api/services/auth.service.ts` | Builds the session from the backend's verified identity |
 | Auth UI state | `src/shared/auth/store/auth-store.ts` | Persists the user only; session actions write API credentials |
 | Startup restoration | `AppProviders` → `restoreSession()` | One shot; owns `isHydrated` |
-| Route gates | `ProtectedRoute` | `customer` → `/checkout` and `/orders`; shop-scoped cart, checkout, and orders stay on the store header so **Sign in** can replace account after logout; `vendor` → `/vendor/*` |
+| Route gates | `ProtectedRoute` | `customer` → `/checkout` and `/orders`; shop-scoped cart, checkout, and orders stay on the store header so **Sign in** can replace account after logout; `vendor` → `/vendor/*`; `admin` → `/admin/*` |
 
 ## What the session contains
 
 `verify-otp` is the only source of identity. A session is created **only** when:
 
 - `mobile_verified` is `true`; and
-- the role being signed in as appears in the response `roles`.
+- the role being signed in as appears in the response `roles`, or `roles` hold `ADMIN`.
 
-The role chosen on the login screen is a request, not a grant. Unknown authorities
-(`ADMIN`, `CUSTOMER_CARE`) are dropped rather than mapped.
+The role chosen on the login screen is a request, not a grant. `ADMIN` (with or without the
+`ROLE_` prefix) maps to `admin`; unknown authorities (`CUSTOMER_CARE`) are dropped rather than
+mapped. Request-OTP always sends the screen's own `user_role` (`USER` or `VENDOR`), never
+`ADMIN`: administrators are granted the role by hand in the backend and sign in on either
+existing screen. `signInRole()` in `auth.service.ts` holds the acceptance rule.
 
 **A refused verification clears the tokens.** The package-level `verifyOtp` writes whatever
 credentials come back *before* the app service can check `mobile_verified` or `roles`, so both
@@ -36,7 +40,7 @@ into a session by `applySession()`.
 
 | Field | Meaning |
 |-------|---------|
-| `role` | Active session. The login screen that was used: customer or vendor. Shop cart, orders, and checkout follow this. `/vendor` and onboarding follow this. The other role on the same phone is not entered until that screen is used. |
+| `role` | Active session. `admin` whenever the verified roles hold `admin`, from either screen; otherwise the login screen that was used: customer or vendor. Shop cart, orders, and checkout follow this. `/vendor` and onboarding follow this. The other role on the same phone is not entered until that screen is used. |
 | `roles` | Every role the backend verified for the phone. This is not a second login. |
 | `vendors` | Vendor memberships from the response `vendors[]`: ID and name only. Each entry's `status` and `onboarding` are a sign-in snapshot used once for landing (see [Where a session lands](#where-a-session-lands)) and are never stored. |
 | `vendorId` | Set **only** when there is exactly one membership, whichever login form was used — memberships come from the backend, not from the requested role. Several memberships require an explicit `selectVendor()` choice; the first entry is never taken silently. |
@@ -105,6 +109,21 @@ Route guards wait for `isHydrated`, so they never act on a half-restored session
 It follows the login screen. A customer OTP stays on the shop (`from`, otherwise `/`). A vendor OTP
 goes to `/vendor` when setup is already submitted, and to `/onboarding` when it is not. The same
 phone can hold both roles on the server, but one OTP does not open both sides.
+
+An administrator is the exception: whichever screen was used, the active role is `admin` and the
+session lands on `/admin` (which redirects to `/admin/products`), with no vendor account read. That
+overrides the customer "stay on the shop" and the vendor setup/dashboard landings for that person,
+so an administrator who is also a customer cannot shop with that number while the active role is
+`admin`. `/admin/*` requires `admin` in `roles`; a signed-in customer or vendor without it is sent
+to their own home, and a signed-out visitor to `/vendor/login`. An administrator already signed in
+who opens `/vendor/login` is sent to `/admin`. Customer routes still require an active customer
+sign-in, and vendor routes an active vendor one, so an administrator who is also a vendor does not
+reach `/vendor` yet. Sign-out from the admin rail ends the whole session, as on the vendor side.
+
+Demo mode: the reserved number `5550000000`, signed in on the vendor screen, yields roles vendor
+and admin and the demo store, and lands on `/admin`. It begins with 5, so it is no real Indian
+mobile number; `isValidMobile` accepts it only in demo mode. Every other demo number behaves as
+before.
 
 At sign-in the chosen vendor's `verify-otp` `vendors[]` entry decides first, when it carries a
 `status` and onboarding evidence (a usable `next_step`, or a known `onboarding.status`). The same
@@ -364,3 +383,5 @@ registration cannot request `ADMIN` or `CUSTOMER_CARE`.
 - [ ] Sign out → tokens gone, protected routes redirect, session-owned local state cleared
 - [ ] Second vendor signs in on the same browser → no first-vendor state survives anywhere
 - [ ] `/stores` public load works without login (`skipAuth`)
+- [ ] Number with ADMIN signs in on either screen → lands on `/admin`; a customer or vendor
+      without ADMIN opening `/admin` is sent to their own home

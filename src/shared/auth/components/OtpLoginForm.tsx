@@ -16,12 +16,12 @@ import {
 } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import { Button } from '@/shared/components'
-import type { UserRole } from '@/shared/types'
+import type { SignInScreenRole } from '@/shared/types'
 
 type Step = 'phone' | 'otp'
 
 type OtpLoginFormProps = {
-  role: UserRole
+  role: SignInScreenRole
   shopName?: string
   shopLogoUrl?: string
   from?: string

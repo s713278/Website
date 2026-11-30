@@ -70,6 +70,7 @@ function renderAt(path: string) {
         <Route path="/vendor/login" element={<VendorLoginPage />} />
         <Route path="/vendor" element={<p>Dashboard</p>} />
         <Route path="/onboarding" element={<p>Setup</p>} />
+        <Route path="/admin" element={<p>Admin dashboard</p>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -171,5 +172,35 @@ describe('VendorLoginPage', () => {
 
     await act(async () => context.resolve(SUBMITTED))
     expect(await screen.findByText('Dashboard')).toBeTruthy()
+  })
+
+  it('lands a verified administrator in the admin dashboard, reading no vendor account', async () => {
+    const getContext = vi.spyOn(vendorOnboardingService, 'getVendorContext')
+    vi.spyOn(authService, 'requestOtp').mockResolvedValue({ success: true, status: 200, data: {} } as never)
+    vi.spyOn(authService, 'verifyOtp').mockResolvedValue({
+      ...session,
+      user: { ...vendor, role: 'admin', roles: ['vendor', 'admin'] },
+    })
+
+    renderAt('/vendor/login')
+    fireEvent.change(screen.getByLabelText(/WhatsApp number/), { target: { value: '9000000000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send OTP' }))
+    fireEvent.change(await screen.findByLabelText('4-digit OTP'), { target: { value: '1234' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Verify & continue' }))
+
+    expect(await screen.findByText('Admin dashboard')).toBeTruthy()
+    expect(getContext).not.toHaveBeenCalled()
+  })
+
+  it('sends an administrator already signed in on arrival to the admin dashboard', async () => {
+    act(() => useAuthStore.getState().applySession({
+      token: 'test-access-token',
+      refreshToken: null,
+      user: { ...vendor, role: 'admin', roles: ['admin'] },
+    }))
+
+    renderAt('/vendor/login')
+
+    expect(await screen.findByText('Admin dashboard')).toBeTruthy()
   })
 })

@@ -22,6 +22,7 @@ through an OpenAPI/Axios integration.
 | Customer storefront | `src/modules/storefront` | `/stores`, `/cart`, `/checkout`, `/orders` |
 | Vendor tools | `src/modules/vendor` | `/vendor`, `/vendor/plan`, `/vendor/orders`, `/vendor/products`, `/vendor/storefront`, `/vendor/settings` |
 | Vendor onboarding | `src/modules/vendor` | `/onboarding`, `/onboarding/preview/:draftSlug` |
+| Admin dashboard | `src/modules/admin` | `/admin`, `/admin/products` |
 | Authentication | `src/shared/auth` | `/login`, `/vendor/login`, `/register` (redirect) |
 | Development billing preview | `src/modules/vendor` | `/dev/vendor-billing` (development only) |
 
@@ -212,7 +213,8 @@ outcome, decisions, and remaining work so the next session can resume from the c
     ├── modules/
     │   ├── marketing/
     │   ├── storefront/
-    │   └── vendor/
+    │   ├── vendor/
+    │   └── admin/
     ├── shared/
     │   ├── api/              # Application-facing API facade and services
     │   ├── auth/             # Auth UI and Zustand session store
@@ -267,7 +269,9 @@ cookie-based refresh credential has not shipped. [docs/SESSION.md](./docs/SESSIO
 lifecycle, authorization limits, and target model.
 
 With `VITE_USE_API=false`, use a synthetic, valid-format 10-digit mobile number and OTP `1234` on
-either login screen; no WhatsApp message is sent. The email/password service actions remain for
+either login screen; no WhatsApp message is sent. The reserved number `5550000000` on
+`/vendor/login` signs in a demo administrator (roles vendor and admin) who lands in `/admin`; it
+starts with 5, so it is no real Indian mobile number, and the live API refuses it. The email/password service actions remain for
 demo-only tooling and are not the login UI. Their demo credentials are:
 
 | Role | Email | Password |
@@ -292,6 +296,8 @@ demo-only tooling and are not the login UI. Their demo credentials are:
 | `/vendor` | Protected vendor dashboard |
 | `/vendor/plan` | Vendor platform billing; the Live API reads the backend billing API, and demo mode is simulated |
 | `/vendor/orders`, `/vendor/orders/subscriptions`, `/vendor/orders/:orderId`, `/vendor/products`, `/vendor/storefront`, `/vendor/settings` | Protected vendor dashboard, in its own shell outside the customer chrome |
+| `/admin` | Admin dashboard (ADMIN role only); redirects to `/admin/products` |
+| `/admin/products` | Platform products of one platform category: search, needs-photo and needs-features filters, counts, paging |
 
 ## Documentation
 
