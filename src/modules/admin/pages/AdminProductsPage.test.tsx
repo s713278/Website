@@ -160,6 +160,17 @@ describe('AdminProductsPage', () => {
     expect(await screen.findByRole('listitem', { name: 'Whole Milk 1L' })).toBeTruthy()
     expect(await screen.findByText('Counts unavailable')).toBeTruthy()
   })
+
+  it('retries only the counts from their Retry', async () => {
+    getStats.mockRejectedValueOnce(new Error('offline'))
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry the counts' }))
+
+    expect(await screen.findByRole('list', { name: 'Dairy counts' })).toBeTruthy()
+    expect(getStats).toHaveBeenCalledTimes(2)
+    expect(listProducts).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('AdminProductsPage editor', () => {

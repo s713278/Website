@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { createToastManager, Toaster } from '@/components/ui/toast'
 import { CategoryEditor } from '@/modules/admin/components/CategoryEditor'
+import { RetryButton } from '@/modules/admin/components/RetryButton'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import {
@@ -73,6 +74,7 @@ export function AdminCategoriesPage() {
 
   const [businessTypes, setBusinessTypes] = useState<PlatformBusinessType[] | null>(null)
   const [businessTypesFailed, setBusinessTypesFailed] = useState(false)
+  const [businessTypesToken, setBusinessTypesToken] = useState(0)
 
   const [nameFilter, setNameFilter] = useState('')
   const [page, setPage] = useState(0)
@@ -89,6 +91,7 @@ export function AdminCategoriesPage() {
   useEffect(() => {
     let cancelled = false
     const controller = new AbortController()
+    setBusinessTypesFailed(false)
     void platformCategoriesService
       .listBusinessTypes({ signal: controller.signal })
       .then((list) => {
@@ -101,7 +104,7 @@ export function AdminCategoriesPage() {
       cancelled = true
       controller.abort()
     }
-  }, [])
+  }, [businessTypesToken])
 
   useEffect(() => {
     let cancelled = false
@@ -159,26 +162,33 @@ export function AdminCategoriesPage() {
         action={loading && categories !== null ? <Spinner label="Updating categories" /> : null}
       >
         <div className="grid gap-3 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
-          <label className="grid gap-1 text-xs font-semibold text-[var(--md-muted)]">
-            Business type
-            <select
-              className={selectClass}
-              value={businessTypeId ?? ''}
-              onChange={(event) => chooseBusinessType(event.target.value)}
-            >
-              <option value="">All business types</option>
-              {businessTypes?.map((type) => (
-                <option key={type.id} value={type.id}>
-                  {type.name}
-                </option>
-              ))}
-              {/* Kept selectable while the list loads or when the address names one it lacks. */}
-              {businessTypeId !== undefined && !businessTypes?.some((type) => type.id === businessTypeId) ? (
-                <option value={businessTypeId}>Business type {businessTypeId}</option>
-              ) : null}
-            </select>
-            {businessTypesFailed ? <span className="font-normal">Business types unavailable</span> : null}
-          </label>
+          <div className="grid gap-1 text-xs font-semibold text-[var(--md-muted)]">
+            <label className="grid gap-1">
+              Business type
+              <select
+                className={selectClass}
+                value={businessTypeId ?? ''}
+                onChange={(event) => chooseBusinessType(event.target.value)}
+              >
+                <option value="">All business types</option>
+                {businessTypes?.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
+                  </option>
+                ))}
+                {/* Kept selectable while the list loads or when the address names one it lacks. */}
+                {businessTypeId !== undefined && !businessTypes?.some((type) => type.id === businessTypeId) ? (
+                  <option value={businessTypeId}>Business type {businessTypeId}</option>
+                ) : null}
+              </select>
+            </label>
+            {businessTypesFailed ? (
+              <p className="flex items-baseline gap-2 font-normal">
+                Business types unavailable
+                <RetryButton label="Retry the business types" onRetry={() => setBusinessTypesToken((token) => token + 1)} />
+              </p>
+            ) : null}
+          </div>
           <SearchField
             className="self-end"
             value={nameFilter}

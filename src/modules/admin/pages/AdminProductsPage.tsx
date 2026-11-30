@@ -2,6 +2,7 @@ import { ImagePlusIcon } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { createToastManager, Toaster } from '@/components/ui/toast'
+import { RetryButton } from '@/modules/admin/components/RetryButton'
 import { ADMIN_PRODUCT_EDITOR_COPY, platformProductDetailsSource } from '@/modules/admin/lib/admin-product-editor'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { ProductDetailsEditor, type EditedProduct } from '@/shared/components/ProductDetailsEditor'
@@ -44,8 +45,20 @@ const selectClass =
   'h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-[var(--md-ink)] outline-none focus:border-[var(--md-green-600)] focus:ring-3 focus:ring-[var(--md-green-600)]/15'
 
 /** The category's counts. A count the backend did not send is left out, never guessed. */
-function Counts({ category, stats, failed }: { category: PlatformCategory; stats: PlatformProductStats | null; failed: boolean }) {
-  if (failed) return <p className="text-sm text-[var(--md-muted)]">Counts unavailable</p>
+function Counts({ category, stats, failed, onRetry }: {
+  category: PlatformCategory
+  stats: PlatformProductStats | null
+  failed: boolean
+  onRetry: () => void
+}) {
+  if (failed) {
+    return (
+      <p className="flex items-baseline gap-2 text-sm text-[var(--md-muted)]">
+        Counts unavailable
+        <RetryButton label="Retry the counts" onRetry={onRetry} />
+      </p>
+    )
+  }
   if (!stats) return <Spinner label="Loading counts" />
   const tiles = [
     { value: stats.total, label: 'products' },
@@ -142,6 +155,7 @@ export function AdminProductsPage() {
 
   const [stats, setStats] = useState<PlatformProductStats | null>(null)
   const [statsFailed, setStatsFailed] = useState(false)
+  const [statsToken, setStatsToken] = useState(0)
 
   const requestedId = Number(params.get('category'))
   const category = categories?.find((entry) => entry.id === requestedId) ?? categories?.[0] ?? null
@@ -225,7 +239,7 @@ export function AdminProductsPage() {
       cancelled = true
       controller.abort()
     }
-  }, [categoryId, reloadToken])
+  }, [categoryId, reloadToken, statsToken])
 
   const reload = useCallback(() => setReloadToken((token) => token + 1), [])
 
@@ -321,7 +335,12 @@ export function AdminProductsPage() {
                 onToggle={() => updateParams({ needsFeatures: needsFeatures ? null : '1' })}
               />
             </div>
-            <Counts category={category} stats={stats} failed={statsFailed} />
+            <Counts
+              category={category}
+              stats={stats}
+              failed={statsFailed}
+              onRetry={() => setStatsToken((token) => token + 1)}
+            />
           </div>
         </div>
 

@@ -147,6 +147,17 @@ describe('AdminCategoriesPage list', () => {
     expect(await screen.findByRole('listitem', { name: 'Dairy' })).toBeTruthy()
     expect(await screen.findByText('Business types unavailable')).toBeTruthy()
   })
+
+  it('retries the business types from their Retry', async () => {
+    vi.mocked(platformCategoriesService.listBusinessTypes).mockRejectedValueOnce(new Error('offline'))
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry the business types' }))
+
+    expect(await screen.findByRole('option', { name: 'Grocery' })).toBeTruthy()
+    expect(screen.queryByText('Business types unavailable')).toBeNull()
+    expect(screen.getByRole('combobox', { name: 'Business type' })).toBeTruthy()
+  })
 })
 
 describe('AdminCategoriesPage editor', () => {

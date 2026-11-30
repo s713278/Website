@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { platformCategoriesService, platformProductsService, platformVendorsService } from '@/shared/api'
 import { AdminOverviewPage } from './AdminOverviewPage'
@@ -93,6 +93,37 @@ describe('AdminOverviewPage', () => {
     await within(await tile('Need a photo')).findByText('Unavailable')
     await within(await tile('Need features')).findByText('Unavailable')
     await within(await tile('Vendors')).findByText('42')
+  })
+
+  it('retries a failed count from its tile', async () => {
+    vi.mocked(platformVendorsService.getTotal).mockRejectedValueOnce(new Error('Network down'))
+    renderOverview()
+
+    const vendors = await tile('Vendors')
+    fireEvent.click(await within(vendors).findByRole('button', { name: 'Retry the vendor count' }))
+
+    await within(vendors).findByText('42')
+    expect(platformVendorsService.getTotal).toHaveBeenCalledTimes(2)
+    expect(platformCategoriesService.getTotal).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries the product counts once, from the Products tile', async () => {
+    vi.mocked(platformProductsService.getStats).mockRejectedValueOnce(new Error('Network down'))
+    renderOverview()
+
+    await within(await tile('Need a photo')).findByText('Unavailable')
+    expect(screen.getAllByRole('button', { name: /^Retry/ })).toHaveLength(1)
+    fireEvent.click(within(await tile('Products')).getByRole('button', { name: 'Retry the product counts' }))
+
+    await within(await tile('Need a photo')).findByText('57')
+  })
+
+  it('offers no retry for a count the backend did not send', async () => {
+    vi.mocked(platformVendorsService.getTotal).mockResolvedValue(null)
+    renderOverview()
+
+    await within(await tile('Vendors')).findByText('Unavailable')
+    expect(screen.queryByRole('button', { name: /^Retry/ })).toBeNull()
   })
 
   it('shows a count the backend did not send as unavailable, never as 0', async () => {
