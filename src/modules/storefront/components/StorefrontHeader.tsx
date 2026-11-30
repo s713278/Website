@@ -168,6 +168,15 @@ export function StorefrontHeader({
     contactHref ?? (shopId && isLiveApi() ? storeContactPath(shopId) : undefined)
   const backTo = storeBackFallback(`${location.pathname}${location.search}`)
 
+  function goBack() {
+    // A fresh visit has nothing behind it. Replace so Back does not return to this shop.
+    if (location.key === 'default') {
+      if (backTo) navigate(backTo, { replace: true })
+      return
+    }
+    navigate(-1)
+  }
+
   const handleSearch =
     onToggleSearch ??
     (() => {
@@ -197,9 +206,9 @@ export function StorefrontHeader({
               <ChevronLeft className="size-6" strokeWidth={1.75} />
             </button>
           ) : backTo ? (
-            <Link to={backTo} className={BACK_BUTTON_CLASS} aria-label="Go back">
+            <button type="button" onClick={goBack} className={BACK_BUTTON_CLASS} aria-label="Go back">
               <ChevronLeft className="size-6" strokeWidth={1.75} />
-            </Link>
+            </button>
           ) : null}
 
           <Link
