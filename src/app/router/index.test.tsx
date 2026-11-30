@@ -321,6 +321,30 @@ describe('Vendor | Admin switch', () => {
     expect(await screen.findByRole('complementary', { name: 'Admin navigation' })).toBeTruthy()
     expect(window.location.pathname).toBe('/admin/overview')
     expect(useAuthStore.getState().user?.role).toBe('admin')
+
+    // Back returns to the vendor side, which makes vendor active again.
+    act(() => window.history.back())
+    expect(await screen.findByRole('complementary', { name: 'Vendor navigation' })).toBeTruthy()
+    await waitFor(() => expect(useAuthStore.getState().user?.role).toBe('vendor'))
+  })
+
+  it('makes vendor the active side when an administrator who is also a vendor opens a vendor route', async () => {
+    signIn({ role: 'admin', roles: ['vendor', 'admin'] })
+    window.history.pushState({}, '', '/vendor/orders')
+
+    render(<AppRouter />)
+
+    expect(await screen.findByRole('complementary', { name: 'Vendor navigation' })).toBeTruthy()
+    expect(useAuthStore.getState().user?.role).toBe('vendor')
+    expect(window.location.pathname).toBe('/vendor/orders')
+
+    // Reload: the vendor side stays, landing as any vendor's sign-in does.
+    cleanup()
+    await useAuthStore.persist.rehydrate()
+    window.history.pushState({}, '', '/vendor/login')
+    render(<AppRouter />)
+
+    await waitFor(() => expect(window.location.pathname).toBe('/onboarding'))
   })
 
   it('keeps the side last chosen through a reload', async () => {

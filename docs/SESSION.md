@@ -132,9 +132,12 @@ and several memberships with none chosen to `/onboarding`, which asks which stor
 that can mean one context read, during which the switch is disabled.
 
 Vendor routes accept an active `vendor` role, or an active `admin` role when `roles` also hold
-`vendor`; visiting one does not change the active role. An administrator who is not a vendor is
-sent to `/vendor/login`, which forwards them to `/admin`. Explicit sign-out and involuntary session
-loss clear the one session, so both sides close together.
+`vendor`. Arriving at one with `admin` active (a typed URL, a reload, Back) calls
+`switchSide('vendor')` before the page renders, so the vendor side then reads and lands as for any
+vendor and a reload stays there. The vendor gate does this only on arrival, not when the switch sets
+`admin` while the vendor page is still showing, so it never undoes the switch's own navigation. An
+administrator who is not a vendor is sent to `/vendor/login`, which forwards them to `/admin`.
+Explicit sign-out and involuntary session loss clear the one session, so both sides close together.
 
 Demo mode: the reserved number `5550000000`, signed in on the vendor screen, yields roles vendor
 and admin and the demo store, and lands on `/admin`, where the switch reaches the demo vendor side
