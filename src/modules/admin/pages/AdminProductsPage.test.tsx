@@ -93,6 +93,29 @@ describe('AdminProductsPage', () => {
     expect(getStats).toHaveBeenLastCalledWith({ categoryId: 14 }, expect.anything())
   })
 
+  it('says the list covers one category when a filter link names none, until one is chosen', async () => {
+    renderPage('/admin/products?needsPhoto=1')
+    await waitFor(() => expect(lastListQuery()).toMatchObject({ categoryId: 12, needsPhoto: true }))
+    const note = await screen.findByText(/one category at a time/)
+    expect(note.textContent).toContain('Dairy')
+
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: '14' } })
+
+    await waitFor(() => expect(lastListQuery()).toMatchObject({ categoryId: 14, needsPhoto: true }))
+    expect(screen.queryByText(/one category at a time/)).toBeNull()
+  })
+
+  it('adds no category note without a filter, or with a category named', async () => {
+    renderPage('/admin/products?category=12&needsFeatures=1')
+    await screen.findByRole('listitem', { name: 'Whole Milk 1L' })
+    expect(screen.queryByText(/one category at a time/)).toBeNull()
+    cleanup()
+
+    renderPage()
+    await screen.findByRole('listitem', { name: 'Whole Milk 1L' })
+    expect(screen.queryByText(/one category at a time/)).toBeNull()
+  })
+
   it('opens on the category named in the address', async () => {
     renderPage('/admin/products?category=14')
     await waitFor(() => expect(lastListQuery()).toMatchObject({ categoryId: 14 }))

@@ -927,9 +927,10 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
   [API_GAPS.md](./API_GAPS.md#still-open).
 - **Overview.** `/admin/overview` reads `platformVendorsService.getTotal`,
   `platformCategoriesService.getTotal` and the whole-catalog `platformProductsService.getStats`,
-  each on its own: a failed read, or a `null` count, marks only its tiles **Unavailable**, never 0.
-  The "need a photo" and "need features" tiles open `/admin/products?needsPhoto=1` and
-  `?needsFeatures=1`; with no `category`, Products opens its first category, since products are
+  each on its own: a failed read, or a `null` count, marks only its tiles **Unavailable**, never 0;
+  a failed read also offers **Retry**. The "need a photo" and "need features" tiles open
+  `/admin/products?needsPhoto=1` and `?needsFeatures=1`; with no `category`, Products opens its
+  first category and notes that products are listed one category at a time, since products are
   listed only per category ([gap](./API_GAPS.md#still-open)). `GET /v1/users/{user_id}/dashboard`
   is not read: nothing shows it is platform-wide for an admin token.
 - **Demo.** The sample vendors are searched (name or phone contains, exact id) and paged in memory,

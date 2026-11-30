@@ -159,6 +159,8 @@ export function AdminProductsPage() {
   const requestedId = Number(params.get('category'))
   const category = categories?.find((entry) => entry.id === requestedId) ?? categories?.[0] ?? null
   const categoryId = category?.id ?? null
+  // A filter link (Overview's "need" tiles) counts across the platform but names no category.
+  const filteredWithoutCategory = (needsPhoto || needsFeatures) && !params.get('category')
 
   const [editing, setEditing] = useState<EditedProduct | null>(null)
   // One source per category: the details read and the save are addressed by category.
@@ -320,6 +322,13 @@ export function AdminProductsPage() {
               minChars={1}
             />
           </div>
+
+          {filteredWithoutCategory ? (
+            <p className="text-sm text-[var(--md-muted)]">
+              Showing {category.name}. Products are listed one category at a time; choose another category to
+              see its products.
+            </p>
+          ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-2">
