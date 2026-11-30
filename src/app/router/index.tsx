@@ -68,6 +68,9 @@ const AdminProductsPage = lazy(() =>
 const AdminCategoriesPage = lazy(() =>
   import('@/modules/admin/pages/AdminCategoriesPage').then((module) => ({ default: module.AdminCategoriesPage })),
 )
+const AdminVendorsPage = lazy(() =>
+  import('@/modules/admin/pages/AdminVendorsPage').then((module) => ({ default: module.AdminVendorsPage })),
+)
 
 const VendorOverviewPage = shellPage(loadVendorOverviewPage, (module) => module.VendorOverviewPage)
 const VendorOrdersPage = shellPage(loadVendorOrdersPage, (module) => module.VendorOrdersPage)
@@ -138,6 +141,7 @@ export function AppRouter() {
               <Route index element={<Navigate to="products" replace />} />
               <Route path="categories" element={<AdminCategoriesPage />} />
               <Route path="products" element={<AdminProductsPage />} />
+              <Route path="vendors" element={<AdminVendorsPage />} />
             </Route>
           </Route>
 

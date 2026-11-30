@@ -97,12 +97,14 @@ src/shared/api/
     vendor-dashboard.ts     # demo payloads in backend WIRE shape, not view models
     live-billing-wire.ts    # Live API billing test responses in wire shape
     platform-catalog.ts     # demo administrator's sample platform catalog, wire shape
+    platform-vendors.ts     # demo administrator's sample vendors, wire shape
   mappers/
     vendor.ts               # vendor wire payload → app view-model
     vendor-dashboard.ts     # vendor dashboard wire payloads → dashboard view-models
     vendor-onboarding.ts    # strict setup reference/account mapping + request mappers
     live-billing.ts         # Live API subscription read → billing view
     platform-catalog.ts     # tolerant platform page/product/stats/category mapping (admin)
+    platform-vendors.ts     # tolerant platform vendor list and total mapping (admin)
   services/                 # the demo/live service layer
     auth.service.ts  catalog.service.ts  cart.service.ts  orders.service.ts
     vendor.service.ts  vendor-orders.service.ts  vendor-products.service.ts
@@ -110,6 +112,7 @@ src/shared/api/
     live-billing.service.ts # Live API billing reads and writes
     platform-products.service.ts   # admin: one category's platform products + stats
     platform-categories.service.ts # admin: platform categories, business types, category edits
+    platform-vendors.service.ts    # admin: every vendor (paged, searchable) + vendor total
     index.ts
   client.ts   errors.ts   tokens.ts   types.ts    # ← thin re-export shims only
 ```
@@ -188,7 +191,7 @@ One object per backend domain, all thin wrappers over the primitives above.
 | File | Service | Covers |
 |---|---|---|
 | `auth.ts` | `authService` | `requestOtp`, `verifyOtp`, `refreshToken`, `getProfile`, `signOut`. OTP-first — no email/password. |
-| `vendors.ts` | `vendorsService` | Vendor CRUD, status/approval, checkout options, products/SKUs, categories, service area, customers, search, business-type update, context, storefront save, and go-live. Its protected setup methods back the live vendor-onboarding workflow. |
+| `vendors.ts` | `vendorsService` | Vendor CRUD, status/approval, checkout options, products/SKUs, categories, service area, customers, search, business-type update, context, storefront save, and go-live. Its protected setup methods back the live vendor-onboarding workflow. `list` backs the admin Vendors list; see [Admin platform vendors](#admin-platform-vendors). |
 | `catalog.ts` | `catalogService`, `platformCatalogService` | Platform-wide categories and business types; category-scoped product CRUD. Public onboarding reads accept generated query types plus `AbortSignal`. `platformCatalogService` holds the admin dashboard's authenticated calls (category list and read, one category's products with the admin filters, product stats, category image upload and update); see [Admin platform catalog](#admin-platform-catalog). |
 | `cart.ts` | `cartService` | `get`, `clear`, `addItem`, `upsertItem`, `updateItemQty`, `removeItem` — all under `/v1/vendors/{vendorId}/cart`. |
 | `orders.ts` | `ordersService` | `create`, `createFromCart`, vendor-scoped list/update/cancel/tracking, user order history. |
@@ -882,6 +885,30 @@ reads use `skipAuth`). `src/shared/api/mappers/platform-catalog.ts` owns the map
   for the page's lifetime; nothing persists.
 - **Live verification pending.** The list and stats shapes are taken from the contract's examples;
   confirm them with a test administrator before calling this production-ready.
+
+#### Admin platform vendors
+
+The admin Vendors screen (`/admin/vendors`) reads `platformVendorsService` (demo path over
+`fixtures/platform-vendors.ts`, live path through the package's `vendorsService.list`, sent with
+the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapping.
+
+- **`platformVendorsService.list`** — `GET /v1/vendors/` with `pageNumber`, `pageSize`,
+  `name_only=false` (the default `true` answers names and ids only) and, only when set, a trimmed
+  `search_key`, which the contract matches against business name, phone number or id. Answers a
+  `PlatformPage<PlatformVendorRow>` whose `totalElements` is the platform's vendor count.
+- **`platformVendorsService.getTotal`** — the same read at page size 1, answering
+  `total_elements`, or `null` when the response does not state it (never the page's row count).
+- **Row shape is unverified.** The contract types the response as the generic
+  `APIResponseObject` with no example. Rows are read in the documented vendor profile's field
+  names (`Resp_Vendor_Profile_Success`): `vendor_id` (else `id`), `business_name`,
+  `contact_number`, `vendor_status` and `approval_status` map to `{ id, name, phone, vendorStatus,
+  approvalStatus }`. A row without an id or business name is dropped; any other missing field is
+  `null` and the row leaves it out. A `PaginationResponse` or a bare list are both accepted.
+  Confirm the real item shape, paging fields and search behaviour with a test administrator and
+  safe test data before calling this production-ready; see
+  [API_GAPS.md](./API_GAPS.md#still-open).
+- **Demo.** The sample vendors are searched (name or phone contains, exact id) and paged in memory,
+  then passed through the same mapper. Every sample phone number starts with 555.
 
 #### Vendor dashboard reads
 

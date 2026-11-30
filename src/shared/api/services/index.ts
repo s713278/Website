@@ -110,6 +110,8 @@ export {
   type PlatformRequestConfig,
 } from './platform-products.service'
 export { platformCategoriesService, type PlatformCategoryQuery } from './platform-categories.service'
+export { platformVendorsService, type PlatformVendorQuery } from './platform-vendors.service'
+export type { PlatformVendorRow } from '../mappers/platform-vendors'
 export type {
   PlatformBusinessType,
   PlatformCategory,
