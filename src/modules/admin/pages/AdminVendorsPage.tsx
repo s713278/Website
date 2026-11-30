@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
+import { PagingFooter } from '@/modules/admin/components/PagingFooter'
+import { PAGE_SIZES } from '@/modules/admin/lib/list-paging'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import { getErrorMessage, platformVendorsService, type PlatformPage, type PlatformVendorRow } from '@/shared/api'
-import { Badge, Button, LoadError, SearchField, Spinner } from '@/shared/components'
+import { Badge, LoadError, SearchField, Spinner } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
 
-const PAGE_SIZES = [10, 25, 50] as const
 const SEARCH_DELAY_MS = 300
 
-const selectClass =
-  'h-9 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-[var(--md-ink)] outline-none focus:border-[var(--md-green-600)] focus:ring-3 focus:ring-[var(--md-green-600)]/15 max-sm:h-11'
 
 const STATE_TONES: Record<string, 'success' | 'warning' | 'danger'> = {
   ACTIVE: 'success',
@@ -149,48 +148,16 @@ export function AdminVendorsPage() {
           </>
         )}
 
-        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--vc-edge)] pt-3.5">
-          <label className="flex items-center gap-2 text-sm text-[var(--md-muted)]">
-            Rows per page
-            <select
-              className={selectClass}
-              value={pageSize}
-              onChange={(event) => {
-                setPageSize(Number(event.target.value))
-                setPage(0)
-              }}
-            >
-              {PAGE_SIZES.map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="flex items-center gap-3">
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-full bg-white max-sm:h-11"
-              disabled={page === 0}
-              onClick={() => setPage(page - 1)}
-            >
-              Previous
-            </Button>
-            <span className="vc-num text-sm text-[var(--md-muted)]">
-              Page {page + 1} of {totalPages}
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-full bg-white max-sm:h-11"
-              disabled={page >= totalPages - 1}
-              onClick={() => setPage(page + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
+        <PagingFooter
+          page={page}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          onPage={setPage}
+          onPageSize={(size) => {
+            setPageSize(size)
+            setPage(0)
+          }}
+        />
       </div>
     </DashboardPanel>
   )

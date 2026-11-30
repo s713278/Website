@@ -4,6 +4,8 @@ import { useSearchParams } from 'react-router-dom'
 import { createToastManager, Toaster } from '@/components/ui/toast'
 import { CategoryEditor } from '@/modules/admin/components/CategoryEditor'
 import { RetryButton } from '@/modules/admin/components/RetryButton'
+import { PagingFooter } from '@/modules/admin/components/PagingFooter'
+import { ADMIN_SELECT_CLASS, PAGE_SIZES } from '@/modules/admin/lib/list-paging'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import {
@@ -13,13 +15,10 @@ import {
   type PlatformCategory,
   type PlatformPage,
 } from '@/shared/api'
-import { Badge, Button, LoadError, SearchField, Spinner } from '@/shared/components'
+import { Badge, LoadError, SearchField, Spinner } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
 
-const PAGE_SIZES = [10, 25, 50] as const
 
-const selectClass =
-  'h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-[var(--md-ink)] outline-none focus:border-[var(--md-green-600)] focus:ring-3 focus:ring-[var(--md-green-600)]/15'
 
 function CategoryRow({ category, onOpen }: { category: PlatformCategory; onOpen: () => void }) {
   const frame = 'block size-14 shrink-0 overflow-hidden rounded-xl'
@@ -166,7 +165,7 @@ export function AdminCategoriesPage() {
             <label className="grid gap-1">
               Business type
               <select
-                className={selectClass}
+                className={ADMIN_SELECT_CLASS}
                 value={businessTypeId ?? ''}
                 onChange={(event) => chooseBusinessType(event.target.value)}
               >
@@ -229,48 +228,16 @@ export function AdminCategoriesPage() {
             </>
           )}
 
-          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--vc-edge)] pt-3.5">
-            <label className="flex items-center gap-2 text-sm text-[var(--md-muted)]">
-              Rows per page
-              <select
-                className={cn(selectClass, 'h-9 max-sm:h-11')}
-                value={pageSize}
-                onChange={(event) => {
-                  setPageSize(Number(event.target.value))
-                  setPage(0)
-                }}
-              >
-                {PAGE_SIZES.map((size) => (
-                  <option key={size} value={size}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="flex items-center gap-3">
-              <Button
-                size="sm"
-                variant="outline"
-                className="rounded-full bg-white max-sm:h-11"
-                disabled={page === 0}
-                onClick={() => setPage(page - 1)}
-              >
-                Previous
-              </Button>
-              <span className="vc-num text-sm text-[var(--md-muted)]">
-                Page {page + 1} of {totalPages}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                className="rounded-full bg-white max-sm:h-11"
-                disabled={page >= totalPages - 1}
-                onClick={() => setPage(page + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+          <PagingFooter
+            page={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            onPage={setPage}
+            onPageSize={(size) => {
+              setPageSize(size)
+              setPage(0)
+            }}
+          />
         </div>
       </DashboardPanel>
       <CategoryEditor

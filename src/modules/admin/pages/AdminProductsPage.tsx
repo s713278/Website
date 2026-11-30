@@ -4,6 +4,8 @@ import { useSearchParams } from 'react-router-dom'
 import { createToastManager, Toaster } from '@/components/ui/toast'
 import { RetryButton } from '@/modules/admin/components/RetryButton'
 import { ADMIN_PRODUCT_EDITOR_COPY, platformProductDetailsSource } from '@/modules/admin/lib/admin-product-editor'
+import { PagingFooter } from '@/modules/admin/components/PagingFooter'
+import { ADMIN_SELECT_CLASS, PAGE_SIZES } from '@/modules/admin/lib/list-paging'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { ProductDetailsEditor, type EditedProduct } from '@/shared/components/ProductDetailsEditor'
 import { RowSkeleton } from '@/shared/components/RowSkeleton'
@@ -16,10 +18,9 @@ import {
   type PlatformProductRow,
   type PlatformProductStats,
 } from '@/shared/api'
-import { Badge, Button, LoadError, SearchField, Spinner } from '@/shared/components'
+import { Badge, LoadError, SearchField, Spinner } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
 
-const PAGE_SIZES = [10, 25, 50] as const
 const SEARCH_DELAY_MS = 300
 
 /** A filter that narrows the list; pressed while on. */
@@ -41,8 +42,6 @@ function FilterToggle({ label, on, onToggle }: { label: string; on: boolean; onT
   )
 }
 
-const selectClass =
-  'h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-[var(--md-ink)] outline-none focus:border-[var(--md-green-600)] focus:ring-3 focus:ring-[var(--md-green-600)]/15'
 
 /** The category's counts. A count the backend did not send is left out, never guessed. */
 function Counts({ category, stats, failed, onRetry }: {
@@ -301,7 +300,7 @@ export function AdminProductsPage() {
             <label className="grid gap-1 text-xs font-semibold text-[var(--md-muted)]">
               Category
               <select
-                className={selectClass}
+                className={ADMIN_SELECT_CLASS}
                 value={category.id}
                 onChange={(event) => updateParams({ category: event.target.value })}
               >
@@ -374,48 +373,16 @@ export function AdminProductsPage() {
             </>
           )}
 
-          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--vc-edge)] pt-3.5">
-            <label className="flex items-center gap-2 text-sm text-[var(--md-muted)]">
-              Rows per page
-              <select
-                className={cn(selectClass, 'h-9 max-sm:h-11')}
-                value={pageSize}
-                onChange={(event) => {
-                  setPageSize(Number(event.target.value))
-                  setPage(0)
-                }}
-              >
-                {PAGE_SIZES.map((size) => (
-                  <option key={size} value={size}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="flex items-center gap-3">
-              <Button
-                size="sm"
-                variant="outline"
-                className="rounded-full bg-white max-sm:h-11"
-                disabled={page === 0}
-                onClick={() => setPage(page - 1)}
-              >
-                Previous
-              </Button>
-              <span className="vc-num text-sm text-[var(--md-muted)]">
-                Page {page + 1} of {totalPages}
-              </span>
-              <Button
-                size="sm"
-                variant="outline"
-                className="rounded-full bg-white max-sm:h-11"
-                disabled={page >= totalPages - 1}
-                onClick={() => setPage(page + 1)}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+          <PagingFooter
+            page={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            onPage={setPage}
+            onPageSize={(size) => {
+              setPageSize(size)
+              setPage(0)
+            }}
+          />
         </div>
       </DashboardPanel>
       <ProductDetailsEditor
