@@ -15,13 +15,9 @@ const NAV: DashboardNavItem[] = [
   { to: '/admin/products', label: 'Products', short: 'Products', icon: Package, end: false },
 ]
 
-/** What the top bar calls the screen below it, read off the path as the vendor shell does. */
+/** What the top bar calls the screen below it: the label of the nav entry whose path it is under. */
 function pageTitle(pathname: string): string {
-  if (pathname.startsWith('/admin/overview')) return 'Overview'
-  if (pathname.startsWith('/admin/vendors')) return 'Vendors'
-  if (pathname.startsWith('/admin/products')) return 'Products'
-  if (pathname.startsWith('/admin/categories')) return 'Categories'
-  return 'Admin'
+  return NAV.find((item) => pathname === item.to || pathname.startsWith(`${item.to}/`))?.label ?? 'Admin'
 }
 
 /** The rail's foot: the way out. Signing out ends every side of the session. */
