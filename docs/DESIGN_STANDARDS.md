@@ -71,7 +71,8 @@ design reference.
   outside `.vendor-console`, so every `--vc-*` token is undefined there: borders fall back to
   `currentColor` and tints vanish with no error. Put `vendor-portal-scope` on the portalled
   content element (see `ProductDetailsEditor`'s `DrawerContent`); it carries the tokens without
-  the console background.
+  the console background. The admin dashboard shares the shell (`DashboardShell`) and its
+  `.vendor-console` tokens, so its drawers, such as `CategoryEditor`, need the same scope.
 - **Animate both sides of a dialog.** Content and backdrop fade in and out together. Content with
   no exit animation vanishes in one frame while its backdrop is still fading, which reads as a
   flicker. Reduced-motion classes need `!` to beat the `data-[state]` animation utilities.
