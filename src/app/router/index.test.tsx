@@ -7,6 +7,7 @@ import {
   mapVendorContext,
   platformCategoriesService,
   platformProductsService,
+  platformVendorsService,
   vendorOrdersService,
   vendorSubscriptionsService,
 } from '@/shared/api'
@@ -158,9 +159,10 @@ describe('admin routes', () => {
     ])
     vi.spyOn(platformProductsService, 'list').mockResolvedValue({ items: [], page: 0, pageSize: 10, totalElements: 0, totalPages: 1 })
     vi.spyOn(platformProductsService, 'getStats').mockResolvedValue({ total: 0, needsPhoto: 0, needsFeatures: 0 })
+    vi.spyOn(platformVendorsService, 'list').mockResolvedValue({ items: [], page: 0, pageSize: 10, totalElements: 0, totalPages: 1 })
   })
 
-  it('opens Products for an administrator, with only Products in the sidebar', async () => {
+  it('opens Products for an administrator, with Vendors and Products in the sidebar', async () => {
     signIn({ role: 'admin', roles: ['vendor', 'admin'] })
     window.history.pushState({}, '', '/admin')
 
@@ -168,9 +170,23 @@ describe('admin routes', () => {
 
     const rail = await screen.findByRole('complementary', { name: 'Admin navigation' })
     expect(within(rail).getAllByRole('link').filter((link) => link.closest('nav'))
-      .map((link) => link.textContent)).toEqual(['Products'])
+      .map((link) => link.textContent)).toEqual(['Vendors', 'Products'])
     expect(await screen.findByRole('heading', { name: 'Products', level: 1 })).toBeTruthy()
     expect(window.location.pathname).toBe('/admin/products')
+  })
+
+  it('opens Vendors from the admin sidebar', async () => {
+    signIn({ role: 'admin', roles: ['admin'] })
+    window.history.pushState({}, '', '/admin/products')
+
+    render(<AppRouter />)
+
+    const rail = await screen.findByRole('complementary', { name: 'Admin navigation' })
+    fireEvent.click(within(rail).getByRole('link', { name: 'Vendors' }))
+
+    expect(await screen.findByRole('heading', { name: 'Vendors', level: 1 })).toBeTruthy()
+    expect(await screen.findByText('No vendors match')).toBeTruthy()
+    expect(window.location.pathname).toBe('/admin/vendors')
   })
 
   it.each([
