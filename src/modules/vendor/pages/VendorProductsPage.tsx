@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { createToastManager, Toaster } from '@/components/ui/toast'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
+import { PagingFooter } from '@/shared/components/PagingFooter'
 import { ProductDetailsEditor, type EditedProduct } from '@/shared/components/ProductDetailsEditor'
 import { ProductPhotoThumb } from '@/shared/components/ProductPhoto'
 import { RowSkeleton } from '@/shared/components/RowSkeleton'
@@ -271,29 +272,7 @@ export function VendorProductsPage() {
             </div>
 
             {totalPages > 1 ? (
-              <div className="mt-3.5 flex items-center justify-between border-t border-[var(--vc-edge)] pt-3.5">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="rounded-full bg-white max-sm:h-11"
-                  disabled={currentPage === 0}
-                  onClick={() => setPage(currentPage - 1)}
-                >
-                  Previous
-                </Button>
-                <span className="vc-num text-sm text-[var(--md-muted)]">
-                  Page {currentPage + 1} of {totalPages}
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="rounded-full bg-white max-sm:h-11"
-                  disabled={currentPage >= totalPages - 1}
-                  onClick={() => setPage(currentPage + 1)}
-                >
-                  Next
-                </Button>
-              </div>
+              <PagingFooter page={currentPage} totalPages={totalPages} onPage={setPage} />
             ) : null}
           </>
         )}

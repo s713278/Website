@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { PagingFooter } from '@/modules/admin/components/PagingFooter'
+import { PagingFooter } from '@/shared/components/PagingFooter'
 import { PAGE_SIZES } from '@/modules/admin/lib/list-paging'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { RowSkeleton } from '@/shared/components/RowSkeleton'
