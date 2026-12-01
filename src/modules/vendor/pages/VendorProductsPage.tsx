@@ -126,7 +126,8 @@ function ProductGroup({
             </Button>
           ) : null}
           {/* A fixed width from `sm`, so "1 size" and "12 sizes" leave the buttons in line
-              down the list. */}
+              down the list. Its press area is the whole row, so the row's hover is its hover:
+              it stays white on that green, and open shows only in its border, text and chevron. */}
           <button
             type="button"
             onClick={onToggle}
@@ -134,10 +135,8 @@ function ProductGroup({
             aria-controls={sizesId}
             aria-label={`${name}, ${sizeCount}`}
             className={cn(
-              'vc-num inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3 text-sm font-medium whitespace-nowrap outline-none transition-colors after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-[var(--md-green-500)] focus-visible:ring-offset-2 motion-reduce:transition-none max-sm:h-11 sm:w-28 sm:flex-none',
-              open
-                ? 'border-[var(--vc-tint-line)] bg-[var(--vc-tint)] text-[var(--vc-tint-ink)]'
-                : 'border-[var(--md-border)] bg-white hover:border-[var(--vc-tint-line)] hover:bg-emerald-50 hover:text-[var(--vc-tint-ink)]',
+              'vc-num inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border bg-white px-3 text-sm font-medium whitespace-nowrap outline-none transition-colors after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-[var(--md-green-500)] focus-visible:ring-offset-2 motion-reduce:transition-none max-sm:h-11 sm:w-28 sm:flex-none',
+              open ? 'border-[var(--vc-tint-line)] text-[var(--vc-tint-ink)]' : 'border-[var(--md-border)]',
             )}
           >
             {sizeCount}
