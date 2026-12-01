@@ -6,7 +6,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { vendorImagesService, vendorProductsService } from '@/shared/api'
 import { VendorAccountContext, type VendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import { MAX_PRODUCT_PHOTO_BYTES } from '@/shared/lib/product-photo'
-import type { VendorProductDetails, VendorSize } from '@/modules/vendor/types/dashboard'
+import type { VendorSize } from '@/modules/vendor/types/dashboard'
+import type { ProductDetails as VendorProductDetails } from '@/shared/types/product-details'
 import { VendorProductsPage } from './VendorProductsPage'
 
 /**

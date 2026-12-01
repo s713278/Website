@@ -1,4 +1,4 @@
-import type { ProductFeature } from '@/modules/vendor/types/dashboard'
+import type { ProductFeature } from '@/shared/types/product-details'
 
 /** The backend refuses features over 16 KB. */
 export const FEATURES_MAX_BYTES = 16 * 1024

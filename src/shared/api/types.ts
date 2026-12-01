@@ -6,3 +6,6 @@ export type {
   RequestConfig,
   TokenPair,
 } from '@mithra/api-client'
+
+/** Request options the app's services accept. */
+export type RequestOptions = { signal?: AbortSignal }

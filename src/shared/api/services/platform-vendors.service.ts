@@ -3,8 +3,9 @@ import { DEMO_PLATFORM_VENDORS } from '../fixtures/platform-vendors'
 import { mapPlatformTotal, type PlatformPage } from '../mappers/platform-catalog'
 import { mapPlatformVendorPage, type PlatformVendorRow } from '../mappers/platform-vendors'
 import { isLiveApi } from '../mode'
+import type { RequestOptions } from '../types'
 import { demoDelay } from './demo-delay'
-import { demoPage, type PlatformRequestConfig } from './platform-request'
+import { demoPage } from './platform-request'
 
 export type PlatformVendorQuery = {
   /** Zero-based. */
@@ -24,7 +25,7 @@ function demoMatches(searchKey: string | undefined) {
     String(vendor.vendor_id) === key)
 }
 
-async function read(query: PlatformVendorQuery, config: PlatformRequestConfig): Promise<unknown> {
+async function read(query: PlatformVendorQuery, config: RequestOptions): Promise<unknown> {
   const searchKey = query.searchKey?.trim() || undefined
   if (!isLiveApi()) {
     await demoDelay()
@@ -40,12 +41,12 @@ async function read(query: PlatformVendorQuery, config: PlatformRequestConfig): 
 }
 
 /** One page of every vendor on the platform, as GET /v1/vendors/ answers it. */
-async function list(query: PlatformVendorQuery, config: PlatformRequestConfig = {}): Promise<PlatformPage<PlatformVendorRow>> {
+async function list(query: PlatformVendorQuery, config: RequestOptions = {}): Promise<PlatformPage<PlatformVendorRow>> {
   return mapPlatformVendorPage(await read(query, config), { page: query.page, pageSize: query.pageSize })
 }
 
 /** How many vendors the platform has (the list's total), or `null` when the response omits it. */
-async function getTotal(config: PlatformRequestConfig = {}): Promise<number | null> {
+async function getTotal(config: RequestOptions = {}): Promise<number | null> {
   return mapPlatformTotal(await read({ page: 0, pageSize: 1 }, config))
 }
 

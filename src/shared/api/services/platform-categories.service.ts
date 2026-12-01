@@ -13,8 +13,9 @@ import {
 } from '../mappers/platform-catalog'
 import { mapVendorImageUrl } from '../mappers/vendor-images'
 import { isLiveApi } from '../mode'
+import type { RequestOptions } from '../types'
 import { demoDelay } from './demo-delay'
-import { demoPage, type PlatformRequestConfig } from './platform-request'
+import { demoPage } from './platform-request'
 
 /** The largest page the picker asks for; the list endpoint has no "all" option. */
 const PICKER_PAGE_SIZE = 100
@@ -44,7 +45,7 @@ async function readEveryPage<T>(
  * Every platform category, for the Products screen's category picker: GET /v1/categories/
  * read page by page until the last one.
  */
-async function listAll(config: PlatformRequestConfig = {}): Promise<PlatformCategory[]> {
+async function listAll(config: RequestOptions = {}): Promise<PlatformCategory[]> {
   if (!isLiveApi()) {
     await demoDelay()
     return mapPlatformPage({ result: DEMO_PLATFORM_CATEGORIES }, mapPlatformCategory, { page: 0, pageSize: PICKER_PAGE_SIZE }).items
@@ -61,7 +62,7 @@ export type PlatformCategoryQuery = {
 }
 
 /** One page of platform categories, as GET /v1/categories/ answers it. There is no name search. */
-async function list(query: PlatformCategoryQuery, config: PlatformRequestConfig = {}): Promise<PlatformPage<PlatformCategory>> {
+async function list(query: PlatformCategoryQuery, config: RequestOptions = {}): Promise<PlatformPage<PlatformCategory>> {
   const requested = { page: query.page, pageSize: query.pageSize }
 
   if (!isLiveApi()) {
@@ -81,7 +82,7 @@ async function list(query: PlatformCategoryQuery, config: PlatformRequestConfig 
 }
 
 /** How many platform categories there are (the list's total), or `null` when the response omits it. */
-async function getTotal(config: PlatformRequestConfig = {}): Promise<number | null> {
+async function getTotal(config: RequestOptions = {}): Promise<number | null> {
   if (!isLiveApi()) {
     await demoDelay()
     return DEMO_PLATFORM_CATEGORIES.length
@@ -90,7 +91,7 @@ async function getTotal(config: PlatformRequestConfig = {}): Promise<number | nu
 }
 
 /** Every business type, for the Categories filter: GET /v1/business-types/ to its last page. */
-async function listBusinessTypes(config: PlatformRequestConfig = {}): Promise<PlatformBusinessType[]> {
+async function listBusinessTypes(config: RequestOptions = {}): Promise<PlatformBusinessType[]> {
   if (!isLiveApi()) {
     await demoDelay()
     const seen = new Map<number, PlatformBusinessType>()
@@ -109,7 +110,7 @@ function demoCategory(categoryId: number) {
 }
 
 /** One category as stored: GET /v1/categories/{category_id}. */
-async function get(categoryId: number, config: PlatformRequestConfig = {}): Promise<PlatformCategoryDetails> {
+async function get(categoryId: number, config: RequestOptions = {}): Promise<PlatformCategoryDetails> {
   if (!isLiveApi()) {
     await demoDelay()
     config.signal?.throwIfAborted()

@@ -1,5 +1,5 @@
 import { unwrapData } from '@mithra/api-client'
-import type { ProductFeature, VendorProductDetails } from '@/modules/vendor/types/dashboard'
+import type { ProductDetails, ProductFeature } from '@/shared/types/product-details'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -16,7 +16,7 @@ function detailText(value: unknown): string {
  * becomes rows with no label, which must be labelled before saving. Missing features become
  * no rows.
  */
-export function mapProductDetailsData(payload: unknown): VendorProductDetails & { data: Record<string, unknown> } {
+export function mapProductDetailsData(payload: unknown): ProductDetails & { data: Record<string, unknown> } {
   const data: unknown = unwrapData(payload)
   if (!isRecord(data)) throw new Error('Could not read this product. Please try again.')
 
@@ -31,7 +31,7 @@ export function mapProductDetailsData(payload: unknown): VendorProductDetails & 
 }
 
 /** `GET /v1/vendors/{vendor_id}/products/{product_id}`. */
-export function mapVendorProductDetails(payload: unknown): VendorProductDetails {
+export function mapVendorProductDetails(payload: unknown): ProductDetails {
   const { description, features } = mapProductDetailsData(payload)
   return { description, features }
 }

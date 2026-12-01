@@ -1,6 +1,3 @@
-/** Request options the admin platform services accept. */
-export type PlatformRequestConfig = { signal?: AbortSignal }
-
 /** One page of demo matches in the backend's `PaginationResponse` wire shape. `page` is 0-based. */
 export function demoPage<T>(matches: readonly T[], query: { page: number; pageSize: number }) {
   const start = query.page * query.pageSize

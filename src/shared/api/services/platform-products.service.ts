@@ -1,5 +1,5 @@
 import { platformCatalogService } from '@mithra/api-client'
-import type { VendorProductDetailsChanges } from '@/modules/vendor/types/dashboard'
+import type { ProductDetailsChanges } from '@/shared/types/product-details'
 import {
   DEMO_PLATFORM_CATEGORIES,
   DEMO_PLATFORM_PRODUCTS,
@@ -18,8 +18,9 @@ import {
 import { mapVendorImageUrl } from '../mappers/vendor-images'
 import { vendorProductFeaturesToWire } from '../mappers/vendor-product-details'
 import { isLiveApi } from '../mode'
+import type { RequestOptions } from '../types'
 import { demoDelay } from './demo-delay'
-import { demoPage, type PlatformRequestConfig } from './platform-request'
+import { demoPage } from './platform-request'
 
 export type PlatformProductQuery = {
   categoryId: number
@@ -54,7 +55,7 @@ function demoProducts(categoryId?: number) {
  * One category's platform products, as GET /v1/categories/{category_id}/products answers them:
  * name contains `keyword` (any case), and the needs filters on photo and features.
  */
-async function list(query: PlatformProductQuery, config: PlatformRequestConfig = {}): Promise<PlatformPage<PlatformProductRow>> {
+async function list(query: PlatformProductQuery, config: RequestOptions = {}): Promise<PlatformPage<PlatformProductRow>> {
   const keyword = query.keyword?.trim() || undefined
   const requested = { page: query.page, pageSize: query.pageSize }
 
@@ -78,7 +79,7 @@ async function list(query: PlatformProductQuery, config: PlatformRequestConfig =
 }
 
 /** Total, needing-photo and needing-features counts, for one category or the whole catalog. */
-async function getStats(query: { categoryId?: number }, config: PlatformRequestConfig = {}): Promise<PlatformProductStats> {
+async function getStats(query: { categoryId?: number }, config: RequestOptions = {}): Promise<PlatformProductStats> {
   if (!isLiveApi()) {
     await demoDelay()
     const items = demoProducts(query.categoryId)
@@ -116,7 +117,7 @@ function demoDetails(product: PlatformProductWire) {
 async function getDetails(
   categoryId: number,
   productId: number,
-  config: PlatformRequestConfig = {},
+  config: RequestOptions = {},
 ): Promise<PlatformProductDetails> {
   if (!isLiveApi()) {
     await demoDelay()
@@ -131,7 +132,7 @@ async function getDetails(
  * features replace the stored set, and none clears it. `image_path` is never sent: the backend
  * refuses it, and the photo has its own upload.
  */
-async function saveDetails(categoryId: number, productId: number, changes: VendorProductDetailsChanges): Promise<void> {
+async function saveDetails(categoryId: number, productId: number, changes: ProductDetailsChanges): Promise<void> {
   const body: { description?: string; features?: Record<string, string> } = {}
   if (changes.description !== undefined) body.description = changes.description
   if (changes.features !== undefined) body.features = vendorProductFeaturesToWire(changes.features)

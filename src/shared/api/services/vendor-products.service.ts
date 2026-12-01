@@ -1,15 +1,13 @@
 import { vendorsService } from '@mithra/api-client'
-import type {
-  VendorProductDetails,
-  VendorProductDetailsChanges,
-  VendorSize,
-} from '@/modules/vendor/types/dashboard'
+import type { VendorSize } from '@/modules/vendor/types/dashboard'
+import type { ProductDetails, ProductDetailsChanges } from '@/shared/types/product-details'
 import { apiGet, apiPut } from '../client'
 import { demoProductDetails, updateDemoProductDetails, updateDemoSizeByPriceId } from '../fixtures/demo-state'
 import { demoVendorSizes } from '../fixtures/vendor-dashboard'
 import { mapVendorSizePage, mapVendorSizes } from '../mappers/vendor-dashboard'
 import { mapVendorProductDetails, vendorProductFeaturesToWire } from '../mappers/vendor-product-details'
 import { isLiveApi } from '../mode'
+import type { RequestOptions } from '../types'
 import { demoDelay } from './demo-delay'
 
 const PAGE_SIZE = 50
@@ -100,8 +98,8 @@ export async function updateSizePrice(
 export async function getProductDetails(
   vendorId: string,
   vendorProductId: string,
-  config: { signal?: AbortSignal } = {},
-): Promise<VendorProductDetails> {
+  config: RequestOptions = {},
+): Promise<ProductDetails> {
   if (!isLiveApi()) {
     await demoDelay()
     config.signal?.throwIfAborted()
@@ -118,7 +116,7 @@ export async function getProductDetails(
 export async function updateProductDetails(
   vendorId: string,
   vendorProductId: string,
-  changes: VendorProductDetailsChanges,
+  changes: ProductDetailsChanges,
 ): Promise<void> {
   const body: { description?: string; features?: Record<string, string> } = {}
   if (changes.description !== undefined) body.description = changes.description

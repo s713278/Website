@@ -6,7 +6,7 @@
  * usable id is dropped, and a missing count is `null` rather than a made-up number.
  */
 
-import type { ProductFeature } from '@/modules/vendor/types/dashboard'
+import type { ProductFeature } from '@/shared/types/product-details'
 import { mapProductDetailsData } from './vendor-product-details'
 
 type UnknownRecord = Record<string, unknown>
