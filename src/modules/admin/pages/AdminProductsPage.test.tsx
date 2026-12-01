@@ -416,6 +416,27 @@ describe('AdminProductsPage editor', () => {
     expect(description(editor).value).toBe('New text')
   })
 
+  it('brings the counts and list up to date when the photo saved but the text did not', async () => {
+    saveDetails.mockRejectedValueOnce(new Error('Features are too large.'))
+    const editor = await openEditor('A2 Ghee 500ml')
+    await settle()
+    const listCalls = listProducts.mock.calls.length
+    const statsCalls = getStats.mock.calls.length
+
+    fireEvent.change(editor.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'ghee.png', { type: 'image/png' })] } })
+    fireEvent.change(description(editor), { target: { value: 'Pure A2 ghee' } })
+    await save(editor)
+    await settle()
+    expect(uploadPhoto).toHaveBeenCalledTimes(1)
+    expect(within(editor).getByRole('alert').textContent).toContain('Features are too large.')
+
+    fireEvent.click(within(editor).getByRole('button', { name: 'Close' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Discard your changes?' })).getByRole('button', { name: 'Discard' }))
+
+    await waitFor(() => expect(getStats.mock.calls.length).toBe(statsCalls + 1))
+    expect(listProducts.mock.calls.length).toBe(listCalls + 1)
+  })
+
   it('asks before closing with unsaved changes', async () => {
     const editor = await openEditor()
     await settle()

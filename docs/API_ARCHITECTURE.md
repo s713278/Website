@@ -891,18 +891,21 @@ reads use `skipAuth`). `src/shared/api/mappers/platform-catalog.ts` owns the map
   read keeps `icon` for the description save.
 - **`platformCategoriesService.uploadImage`** — multipart `file` to
   `POST /v1/catalog/categories/{category_id}/image`; resolves with `data.image_url`. The page
-  refuses anything but JPEG, PNG, WebP or GIF up to 1 MB before uploading, and uploads on choose.
+  refuses anything but JPEG, PNG, WebP or GIF up to 1 MB before uploading. A chosen image is
+  previewed, can be undone or chosen again, and uploads with Save, before the description.
 - **`platformCategoriesService.saveDescription`** — `PATCH /v1/categories/{category_id}` with the
   loaded `name`, `business_type_id` and `icon` (when present) unchanged plus the new `description`;
-  never `image_path`, which is read-only. Whether the update is partial or replaces the record is
-  **not yet checked live**; see [API_GAPS.md](./API_GAPS.md#still-open).
+  never `image_path`, which is read-only. Checked on QA (1 December 2026), the update is partial:
+  fields left out keep their values. The loaded fields are still sent because the contract marks
+  them required; see [API_GAPS.md](./API_GAPS.md#still-open).
 - **Demo.** The same filters, paging and counts are computed over the in-memory sample catalog and
   passed through the same mappers. Product saves and photo uploads (object URLs), and category image
   and description saves, change the sample for the page's lifetime; `resetDemoPlatformCatalog()`
   restores the sample. Nothing persists.
-- **Live verification pending.** The list, stats, product details and upload shapes are taken from
-  the contract's examples; confirm them with a test administrator before calling this
-  production-ready.
+- **Checked on QA (1 December 2026)** with a test administrator: the product list, stats (per
+  category and whole-catalog), product details, category list and read, and both image uploads
+  answered the shapes mapped above; see [API_GAPS.md](./API_GAPS.md#still-open) for what remains
+  open.
 
 #### Admin platform vendors
 
@@ -912,19 +915,18 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
 
 - **`platformVendorsService.list`** — `GET /v1/vendors/` with `pageNumber`, `pageSize`,
   `name_only=false` (the default `true` answers names and ids only) and, only when set, a trimmed
-  `search_key`, which the contract matches against business name, phone number or id. Answers a
+  `search_key`. On QA `search_key` matches the business name only, not the phone number or id
+  ([gap](./API_GAPS.md#still-open)), so the page offers business-name search. Answers a
   `PlatformPage<PlatformVendorRow>` whose `totalElements` is the platform's vendor count.
 - **`platformVendorsService.getTotal`** — the same read at page size 1, answering
   `total_elements`, or `null` when the response does not state it (never the page's row count).
-- **Row shape is unverified.** The contract types the response as the generic
-  `APIResponseObject` with no example. Rows are read in the documented vendor profile's field
-  names (`Resp_Vendor_Profile_Success`): `vendor_id` (else `id`), `business_name`,
-  `contact_number`, `vendor_status` and `approval_status` map to `{ id, name, phone, vendorStatus,
-  approvalStatus }`. A row without an id or business name is dropped; any other missing field is
-  `null` and the row leaves it out. A `PaginationResponse` or a bare list are both accepted.
-  Confirm the real item shape, paging fields and search behaviour with a test administrator and
-  safe test data before calling this production-ready; see
-  [API_GAPS.md](./API_GAPS.md#still-open).
+- **Row shape checked on QA, not in the contract.** The contract types the response as the generic
+  `APIResponseObject` with no example. Rows are read in the shape QA answered with an admin token
+  on 1 December 2026: `vendor_id` (else `id`), `business_name`, `contact_number`, `status` and
+  `approval_status` map to `{ id, name, phone, vendorStatus, approvalStatus }`. A row without an
+  id or business name is dropped; any other missing field is `null` and the row leaves it out. A
+  `PaginationResponse` or a bare list are both accepted. QA ignored `pageSize` (100 rows a page);
+  see [API_GAPS.md](./API_GAPS.md#still-open).
 - **Overview.** `/admin/overview` reads `platformVendorsService.getTotal`,
   `platformCategoriesService.getTotal` and the whole-catalog `platformProductsService.getStats`,
   each on its own: a failed read, or a `null` count, marks only its tiles **Unavailable**, never 0;

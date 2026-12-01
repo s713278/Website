@@ -1,11 +1,10 @@
 import { CameraIcon, ImagePlusIcon, Undo2Icon, XIcon } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
+import { DrawerClose, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { Textarea } from '@/components/ui/textarea'
 import { CATEGORY_IMAGE_ACCEPT, categoryImageSelectionError } from '@/modules/admin/lib/category-image'
-import { ConfirmDialog } from '@/shared/components/ConfirmDialog'
+import { GuardedDrawer } from '@/shared/components/GuardedDrawer'
 import { FramedPhoto, SavedPhotoStatus, type PickedPhoto } from '@/shared/components/ProductPhoto'
-import { useMediaQuery } from '@/shared/hooks/useMediaQuery'
 import {
   EDITOR_BODY,
   EDITOR_HINT,
@@ -368,71 +367,30 @@ export function CategoryEditor({
   onImageSaved: (category: PlatformCategory, url: string) => void
   onSaved: (category: PlatformCategory, description: string) => void
 }) {
-  const wide = useMediaQuery('(min-width: 640px)')
   // The last category stays rendered while the drawer animates closed, so it does not empty first.
   const [shown, setShown] = useState(category)
   if (category && category !== shown) setShown(category)
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const sheet = useRef<HTMLDivElement>(null)
-  const discarding = useRef(false)
-
-  // Every way of closing lands here: the close button, Cancel, Escape, a tap outside and a swipe.
-  function requestClose() {
-    if (busy) return
-    if (dirty) setConfirming(true)
-    else onClose()
-  }
 
   return (
-    <>
-      <Drawer
-        open={category !== null}
-        direction={wide ? 'right' : 'bottom'}
-        dismissible={!busy}
-        autoFocus
-        onOpenChange={(open) => {
-          if (!open) requestClose()
-        }}
-      >
-        {/* Portalled to <body>, outside `.vendor-console`, so it brings the console tokens with it. */}
-        <DrawerContent ref={sheet} className="vendor-portal-scope">
-          {shown ? (
-            <EditorBody
-              key={shown.id}
-              row={shown}
-              onBusyChange={setBusy}
-              onDirtyChange={setDirty}
-              onImageSaved={(url) => onImageSaved(shown, url)}
-              onSaved={(description) => onSaved(shown, description)}
-            />
-          ) : null}
-        </DrawerContent>
-      </Drawer>
-      <ConfirmDialog
-        open={confirming}
-        title="Discard your changes?"
-        description={`Your changes to ${shown?.name ?? 'this category'} are not saved.`}
-        confirmLabel="Discard"
-        cancelLabel="Keep editing"
-        tone="danger"
-        overSheet
-        onConfirm={() => {
-          discarding.current = true
-          onClose()
-        }}
-        onOpenChange={setConfirming}
-        onCloseAutoFocus={(event) => {
-          // A discard leaves focus to the drawer's own close; keeping on returns it to the editor.
-          if (discarding.current) {
-            discarding.current = false
-            return
-          }
-          event.preventDefault()
-          sheet.current?.focus()
-        }}
-      />
-    </>
+    <GuardedDrawer
+      open={category !== null}
+      busy={busy}
+      dirty={dirty}
+      discardDescription={`Your changes to ${shown?.name ?? 'this category'} are not saved.`}
+      onClose={onClose}
+    >
+      {shown ? (
+        <EditorBody
+          key={shown.id}
+          row={shown}
+          onBusyChange={setBusy}
+          onDirtyChange={setDirty}
+          onImageSaved={(url) => onImageSaved(shown, url)}
+          onSaved={(description) => onSaved(shown, description)}
+        />
+      ) : null}
+    </GuardedDrawer>
   )
 }

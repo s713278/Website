@@ -9,8 +9,8 @@ field stays on screen and is not posted.
 
 Shared behavior:
 
-- On the admin screens, choosing a photo uploads it immediately and **Save** writes text only. The
-  vendor product editor previews a chosen photo and uploads it with **Save**.
+- In every editor, admin and vendor, a chosen photo or image is previewed, can be undone or chosen
+  again, and uploads with **Save**, before the text.
 - **Generate with AI** is visible, marked Later, and makes no request.
 - Sample chips are placeholders. They add an empty row. They never save the example words.
 - A feature row needs a label and a detail. Drop a fully blank row. Reject a duplicate label,
@@ -47,7 +47,7 @@ Wire: `POST /v1/catalog/categories/{category_id}/image` with multipart `file` (A
 
 ### 3. Save the description
 
-An admin writes the description and presses **Save description**. The image is already stored.
+An admin writes the description and presses **Save**. A chosen image uploads first, then the description.
 
 Wire: `PATCH /v1/categories/{category_id}` with `description`. `business_type_id` is required on `CategoryDTO`, so send the loaded `name` and `business_type_id` unchanged, and never `image_path`. **Generate with AI** shows “Generate with AI is for a later release” and leaves the textarea unchanged.
 

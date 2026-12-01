@@ -52,15 +52,18 @@ describe('AdminVendorsPage', () => {
     expect(within(pickles).queryByRole('link')).toBeNull()
   })
 
-  it('searches by business name, phone number or id from the first page', async () => {
+  it('searches by business name from the first page', async () => {
     render(<AdminVendorsPage />)
     await screen.findByRole('listitem', { name: 'Sample Pickle House' })
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     await waitFor(() => expect(lastQuery()?.page).toBe(1))
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search vendors' }), { target: { value: ' 5550000101 ' } })
+    const search = screen.getByRole('searchbox', { name: 'Search vendors' }) as HTMLInputElement
+    // The backend's search matches the business name only, so the box promises no more.
+    expect(search.placeholder).toBe('Search by business name…')
+    fireEvent.change(search, { target: { value: ' Pickle ' } })
 
-    await waitFor(() => expect(lastQuery()).toEqual({ page: 0, pageSize: 10, searchKey: '5550000101' }))
+    await waitFor(() => expect(lastQuery()).toEqual({ page: 0, pageSize: 10, searchKey: 'Pickle' }))
   })
 
   it('pages through and changes how many rows a page shows', async () => {
@@ -80,6 +83,7 @@ describe('AdminVendorsPage', () => {
     listVendors.mockResolvedValue(pageOf([]))
     render(<AdminVendorsPage />)
     expect(await screen.findByText('No vendors match')).toBeTruthy()
+    expect(screen.getByText('Try another business name.')).toBeTruthy()
   })
 
   it('shows a skeleton while loading, and a retryable error when the list fails', async () => {

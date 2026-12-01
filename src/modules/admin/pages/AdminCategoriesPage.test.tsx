@@ -305,3 +305,68 @@ describe('AdminCategoriesPage editor', () => {
     expect((within(editor).getByLabelText('Category description') as HTMLTextAreaElement).value).toBe('Milk')
   })
 })
+
+describe('AdminCategoriesPage editor focus and dismissal', () => {
+  async function openDairyFromRow() {
+    renderPage()
+    const row = await screen.findByRole('button', { name: /^Dairy/ })
+    // A click in jsdom moves no focus; a real tap or Enter on the row would.
+    row.focus()
+    fireEvent.click(row)
+    const editor = await screen.findByRole('dialog', { name: 'Dairy' })
+    await within(editor).findByLabelText('Category description')
+    return { row, editor }
+  }
+
+  it('returns focus to the category row when the editor closes', async () => {
+    const { row, editor } = await openDairyFromRow()
+
+    fireEvent.click(within(editor).getByRole('button', { name: 'Close' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dairy' })).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(row))
+  })
+
+  it('returns focus to the category row after a save', async () => {
+    save.mockResolvedValueOnce(undefined)
+    const { row, editor } = await openDairyFromRow()
+
+    fireEvent.change(within(editor).getByLabelText('Category description'), { target: { value: 'Milk, curd and ghee' } })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dairy' })).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(row))
+  })
+
+  it('keeps the editor and returns focus into it on Keep editing', async () => {
+    const { editor } = await openDairyFromRow()
+    const description = within(editor).getByLabelText('Category description')
+    fireEvent.change(description, { target: { value: 'Milk, curd and ghee' } })
+    description.focus()
+
+    fireEvent.click(within(editor).getByRole('button', { name: 'Close' }))
+    const confirm = await screen.findByRole('alertdialog', { name: 'Discard your changes?' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Keep editing' }))
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.getByRole('dialog', { name: 'Dairy' })).toBe(editor)
+    await waitFor(() => expect(document.activeElement).toBe(description))
+  })
+
+  it('puts a sheet swiped toward closing back in place while it asks about unsaved changes', async () => {
+    const { editor } = await openDairyFromRow()
+    fireEvent.change(within(editor).getByLabelText('Category description'), { target: { value: 'Milk, curd and ghee' } })
+    // Where a swipe past vaul's threshold leaves the sheet and its overlay.
+    const overlay = document.querySelector<HTMLElement>('[data-vaul-overlay]')!
+    editor.style.transform = 'translate3d(0, 400px, 0)'
+    overlay.style.opacity = '0.2'
+
+    fireEvent.keyDown(editor, { key: 'Escape' })
+
+    expect(await screen.findByRole('alertdialog', { name: 'Discard your changes?' })).toBeTruthy()
+    expect(editor.style.transform).toBe('')
+    expect(overlay.style.opacity).toBe('1')
+    fireEvent.transitionEnd(overlay)
+    expect(overlay.style.opacity).toBe('')
+  })
+})

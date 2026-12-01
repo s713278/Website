@@ -1,5 +1,5 @@
 import { ImagePlusIcon } from 'lucide-react'
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { createToastManager, Toaster } from '@/components/ui/toast'
 import { RetryButton } from '@/modules/admin/components/RetryButton'
@@ -165,6 +165,9 @@ export function AdminProductsPage() {
   const filteredWithoutCategory = (needsPhoto || needsFeatures) && !params.get('category')
 
   const [editing, setEditing] = useState<EditedProduct | null>(null)
+  // A photo saved in the open editor whose save did not finish, so the marks and counts still
+  // need reading again.
+  const photoSaved = useRef(false)
   // One source per category: the details read and the save are addressed by category.
   const editorSource = useMemo(() => platformProductDetailsSource(categoryId ?? 0), [categoryId])
   const [toasts] = useState(() => createToastManager())
@@ -254,7 +257,8 @@ export function AdminProductsPage() {
       photoUrl: product.imageUrl,
       onPhotoSaved: (url) => {
         // Shown on the row at once, even if the text then fails; a finished save reloads the
-        // marks and counts.
+        // marks and counts, or closing the editor does when the text never saved.
+        photoSaved.current = true
         setProducts((current) =>
           current && {
             ...current,
@@ -399,9 +403,14 @@ export function AdminProductsPage() {
         source={editorSource}
         copy={ADMIN_PRODUCT_EDITOR_COPY}
         product={editing}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          setEditing(null)
+          if (photoSaved.current) reload()
+          photoSaved.current = false
+        }}
         onSaved={(name) => {
           setEditing(null)
+          photoSaved.current = false
           reload()
           confirmSaved(`${name} details saved.`)
         }}

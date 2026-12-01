@@ -122,8 +122,7 @@ export function ProductPhotoField({
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const frameRef = useRef<HTMLButtonElement>(null)
-  const [pickError, setPickError] = useState('')
-  const error = pickError
+  const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
   const titleId = useId()
   const statusId = useId()
@@ -133,7 +132,7 @@ export function ProductPhotoField({
   function choose(file: File | undefined) {
     if (!file || disabled) return
     const invalid = productPhotoSelectionError(file)
-    setPickError(invalid ?? '')
+    setError(invalid ?? '')
     if (!invalid) onPick({ file, url: URL.createObjectURL(file) })
   }
 
@@ -221,7 +220,7 @@ export function ProductPhotoField({
               'left-3 cursor-pointer outline-none after:absolute after:-inset-1 hover:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/60 disabled:cursor-not-allowed disabled:opacity-60',
             )}
             onClick={() => {
-              setPickError('')
+              setError('')
               onUndo()
               frameRef.current?.focus()
             }}

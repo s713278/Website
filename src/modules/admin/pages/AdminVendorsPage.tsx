@@ -46,8 +46,8 @@ function VendorRow({ vendor }: { vendor: PlatformVendorRow }) {
 }
 
 /**
- * Every vendor on the platform: a read-only, paged list searchable by business name, phone
- * number or id. Rows show only what the response carried.
+ * Every vendor on the platform: a read-only, paged list searchable by business name (the backend's
+ * search matches nothing else; see API_GAPS.md). Rows show only what the response carried.
  */
 export function AdminVendorsPage() {
   const [search, setSearch] = useState('')
@@ -106,7 +106,7 @@ export function AdminVendorsPage() {
           className="w-full sm:max-w-md"
           value={search}
           onChange={setSearch}
-          placeholder="Search by business name, phone or ID…"
+          placeholder="Search by business name…"
           aria-label="Search vendors"
           minChars={1}
         />
@@ -141,7 +141,7 @@ export function AdminVendorsPage() {
               ) : (
                 <p className="px-4 py-8 text-center text-sm text-[var(--md-muted)]">
                   <span className="mb-1 block font-semibold text-[var(--md-ink)]">No vendors match</span>
-                  Try another name, phone number or ID.
+                  Try another business name.
                 </p>
               )}
             </div>

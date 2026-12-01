@@ -1,11 +1,10 @@
 import { PlusIcon, Trash2Icon, XIcon } from 'lucide-react'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
+import { useCallback, useEffect, useId, useState } from 'react'
+import { DrawerClose, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { Textarea } from '@/components/ui/textarea'
-import { ConfirmDialog } from '@/shared/components/ConfirmDialog'
+import { GuardedDrawer } from '@/shared/components/GuardedDrawer'
 import { ProductEditorSkeleton } from '@/shared/components/ProductEditorSkeleton'
 import { ProductPhotoField, type PickedPhoto } from '@/shared/components/ProductPhoto'
-import { useMediaQuery } from '@/shared/hooks/useMediaQuery'
 import {
   EDITOR_BODY,
   EDITOR_HINT,
@@ -379,8 +378,7 @@ function EditorBody({
   // A picked photo's preview URL is released when it is replaced, undone, saved, or the editor closes.
   useEffect(() => (picked ? () => URL.revokeObjectURL(picked.url) : undefined), [picked])
 
-  const busy = saving
-  useEffect(() => onSavingChange(busy), [busy, onSavingChange])
+  useEffect(() => onSavingChange(saving), [saving, onSavingChange])
 
   const ready = loaded.status === 'ready'
   // Only a changed part is sent: on the vendor side the read may have fallen back to the catalog
@@ -461,7 +459,7 @@ function EditorBody({
             size="sm"
             className="-mt-1 -mr-2.5 size-11 rounded-full px-0"
             aria-label="Close"
-            disabled={busy}
+            disabled={saving}
           >
             <XIcon className="size-5" aria-hidden />
           </Button>
@@ -542,13 +540,13 @@ function EditorBody({
         <div className="flex items-center gap-2 sm:justify-end">
           <p className="mr-auto hidden text-xs text-[var(--md-muted)] sm:block">{changed ? 'Unsaved changes' : ''}</p>
           <DrawerClose asChild>
-            <Button variant="outline" className="hidden rounded-full bg-white px-5 sm:inline-flex" disabled={busy}>
+            <Button variant="outline" className="hidden rounded-full bg-white px-5 sm:inline-flex" disabled={saving}>
               Cancel
             </Button>
           </DrawerClose>
           <Button
             className="w-full rounded-full sm:w-auto sm:px-7"
-            disabled={!changed || busy}
+            disabled={!changed || saving}
             pending={saving}
             onClick={() => void save()}
           >
@@ -582,7 +580,6 @@ export function ProductDetailsEditor({
   onClose: () => void
   onSaved: (name: string) => void
 }) {
-  const wide = useMediaQuery('(min-width: 640px)')
   // Details read this page visit, by product id. Saved text drops its entry: the server may
   // answer a blank description or an empty feature set with a fallback only it knows.
   const [cache] = useState(() => new Map<string, ProductDetails>())
@@ -591,120 +588,35 @@ export function ProductDetailsEditor({
   if (product && product !== shown) setShown(product)
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const sheet = useRef<HTMLDivElement>(null)
-  // The control that opened the editor, which takes focus back on close. vaul has no trigger to
-  // return it to, since the editor opens from the page's state.
-  const opener = useRef<HTMLElement | null>(null)
-  // What had focus in the editor when a close was asked for, which takes it back if the vendor keeps
-  // editing; the editor itself when nothing inside had it, as after a tap outside.
-  const askedFrom = useRef<HTMLElement | null>(null)
-  const discarding = useRef(false)
   const remember = useCallback(
     (productId: string, details: ProductDetails) => cache.set(productId, details),
     [cache],
   )
 
-  // Every way of closing lands here: the close button, Cancel, Escape, a tap outside and a swipe.
-  function requestClose() {
-    if (saving) return
-    if (!dirty) {
-      onClose()
-      return
-    }
-    const focused = document.activeElement
-    askedFrom.current = focused instanceof HTMLElement && sheet.current?.contains(focused) ? focused : null
-    setConfirming(true)
-    snapBack()
-  }
-
-  // A swipe that vaul took for a dismissal has moved the sheet and dimmed the overlay by hand;
-  // staying open means undoing that. The sheet's own styles take it back with their transition; the
-  // overlay has none, so it eases back to full instead of jumping there while the confirm rises.
-  function snapBack() {
-    const element = sheet.current
-    if (!element) return
-    element.style.removeProperty('transform')
-    element.style.removeProperty('transition')
-    const overlay = document.querySelector<HTMLElement>('[data-vaul-overlay]')
-    if (!overlay?.style.opacity) return
-    overlay.style.transition = 'opacity 0.3s cubic-bezier(0.32, 0.72, 0, 1)'
-    overlay.style.opacity = '1'
-    overlay.addEventListener(
-      'transitionend',
-      () => {
-        overlay.style.removeProperty('opacity')
-        overlay.style.removeProperty('transition')
-      },
-      { once: true },
-    )
-  }
-
   return (
-    <>
-      <Drawer
-        open={product !== null}
-        direction={wide ? 'right' : 'bottom'}
-        dismissible={!saving}
-        autoFocus
-        onOpenChange={(open) => {
-          if (!open) requestClose()
-        }}
-      >
-        {/* Portalled to <body>, outside `.vendor-console`, so it brings the vendor tokens with it. */}
-        <DrawerContent
-          ref={sheet}
-          className="vendor-portal-scope"
-          onOpenAutoFocus={() => {
-            opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    <GuardedDrawer
+      open={product !== null}
+      busy={saving}
+      dirty={dirty}
+      discardDescription={`Your changes to ${shown?.name ?? 'this product'} are not saved.`}
+      onClose={onClose}
+    >
+      {shown ? (
+        <EditorBody
+          key={shown.productId}
+          source={source}
+          copy={copy}
+          product={shown}
+          cached={cache.get(shown.productId)}
+          onLoaded={remember}
+          onSavingChange={setSaving}
+          onDirtyChange={setDirty}
+          onSaved={({ textSaved }) => {
+            if (textSaved) cache.delete(shown.productId)
+            onSaved(shown.name)
           }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault()
-            if (opener.current?.isConnected) opener.current.focus()
-          }}
-        >
-          {shown ? (
-            <EditorBody
-              key={shown.productId}
-              source={source}
-              copy={copy}
-              product={shown}
-              cached={cache.get(shown.productId)}
-              onLoaded={remember}
-              onSavingChange={setSaving}
-              onDirtyChange={setDirty}
-              onSaved={({ textSaved }) => {
-                if (textSaved) cache.delete(shown.productId)
-                onSaved(shown.name)
-              }}
-            />
-          ) : null}
-        </DrawerContent>
-      </Drawer>
-      <ConfirmDialog
-        open={confirming}
-        title="Discard your changes?"
-        description={`Your changes to ${shown?.name ?? 'this product'} are not saved.`}
-        confirmLabel="Discard"
-        cancelLabel="Keep editing"
-        tone="danger"
-        overSheet
-        onConfirm={() => {
-          discarding.current = true
-          onClose()
-        }}
-        onOpenChange={setConfirming}
-        onCloseAutoFocus={(event) => {
-          // A discard leaves focus to the editor's own close, which returns it to the opener.
-          if (discarding.current) {
-            discarding.current = false
-            return
-          }
-          event.preventDefault()
-          const target = askedFrom.current?.isConnected ? askedFrom.current : sheet.current
-          target?.focus()
-        }}
-      />
-    </>
+        />
+      ) : null}
+    </GuardedDrawer>
   )
 }
