@@ -122,12 +122,13 @@ describe('vendor order routes', () => {
     fireEvent.click(within(tabs).getByRole('link', { name: 'Orders' }))
 
     expect(await screen.findByRole('heading', { name: 'Orders' })).toBeTruthy()
-    expect(listOrders).toHaveBeenCalledWith('vendor-1', {
+    // The heading is the shell's; the page's read can land a moment after it under load.
+    await waitFor(() => expect(listOrders).toHaveBeenCalledWith('vendor-1', {
       page: 0,
       status: null,
       startDate: null,
       endDate: null,
-    })
+    }))
   })
 })
 
