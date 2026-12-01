@@ -41,7 +41,7 @@ Wire:
 
 ### 2. Set the category image
 
-An admin adds or replaces the one category image. Recommended size in the sample is a square 1000 × 1000 px. The file uploads as soon as it is chosen.
+An admin adds or replaces the one category image. Recommended size in the sample is a square 1000 × 1000 px. A chosen file is previewed and can be undone or chosen again; it uploads with **Save**, before the description.
 
 Wire: `POST /v1/catalog/categories/{category_id}/image` with multipart `file` (ADMIN / CUSTOMER_CARE; JPEG, PNG, WebP or GIF, at most 1 MB). The response's `image_url` changes on every upload. `PATCH /v1/categories/{category_id}` refuses `image_path` (400).
 
@@ -77,7 +77,7 @@ Acceptance:
 
 - One main photo. Empty state is **+ Add photo**. A filled photo is replaced by clicking it. There is no remove.
 - Recommended size is a square 1600 × 1600 px.
-- On the admin side the file uploads as soon as it is chosen, and a failed upload keeps the previous photo. The vendor editor uploads it with **Save**. Saving text never sends the photo.
+- On both sides a chosen file is previewed and can be undone or chosen again; it uploads with **Save**, and a failed upload keeps the previous photo. Saving text never sends the photo.
 - A store that set its own photo keeps it when the admin replaces the platform photo.
 - The shop card uses this photo. The gallery does not.
 

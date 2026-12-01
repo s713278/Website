@@ -136,9 +136,9 @@ async function uploadImage(categoryId: number, file: File): Promise<string> {
 }
 
 /**
- * Saves the category's description. The update requires `business_type_id` and may replace the
- * whole record, so the loaded name, business type and icon go back unchanged; `image_path` is
- * read-only and never sent.
+ * Saves the category's description. The contract requires `business_type_id`, so the loaded name,
+ * business type and icon go back unchanged with it; QA keeps fields an update leaves out, so this
+ * changes only the description. `image_path` is read-only and never sent.
  */
 async function saveDescription(category: PlatformCategoryDetails, description: string): Promise<void> {
   if (category.businessTypeId === null) {

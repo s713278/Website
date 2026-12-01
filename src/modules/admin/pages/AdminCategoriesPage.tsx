@@ -246,7 +246,6 @@ export function AdminCategoriesPage() {
         onClose={() => setEditing(null)}
         onImageSaved={(category, url) => {
           updateRow(category.id, { imageUrl: url })
-          confirmSaved(`${category.name} image saved.`)
         }}
         onSaved={(category, description) => {
           updateRow(category.id, { description: description.trim() || null })

@@ -60,20 +60,21 @@ function Counts({ category, stats, failed, onRetry }: {
     )
   }
   if (!stats) return <Spinner label="Loading counts" />
+  // The two "need" counts are work left to do, so they take the warning tone, not the brand
+  // green, and show only when something needs it.
   const tiles = [
-    { value: stats.total, label: 'products' },
-    { value: stats.needsPhoto, label: 'need a photo' },
-    { value: stats.needsFeatures, label: 'need features' },
-  ].filter((tile): tile is { value: number; label: string } => tile.value !== null)
+    { value: stats.total, label: 'products', tone: 'success' as const },
+    { value: stats.needsPhoto, label: 'need a photo', tone: 'warning' as const },
+    { value: stats.needsFeatures, label: 'need features', tone: 'warning' as const },
+  ].filter((tile): tile is typeof tile & { value: number } => tile.value !== null && (tile.tone === 'success' || tile.value > 0))
 
   return (
     <ul aria-label={`${category.name} counts`} className="flex flex-wrap gap-2">
       {tiles.map((tile) => (
-        <li
-          key={tile.label}
-          className="rounded-full border border-[var(--vc-tint-line)] bg-[var(--vc-tint)] px-3 py-1 text-sm text-[var(--vc-tint-ink)]"
-        >
-          <strong className="vc-num font-bold">{tile.value}</strong> {tile.label}
+        <li key={tile.label}>
+          <Badge tone={tile.tone} className="h-7 px-3 text-sm font-normal">
+            <strong className="vc-num font-bold">{tile.value}</strong> {tile.label}
+          </Badge>
         </li>
       ))}
     </ul>
@@ -129,7 +130,7 @@ function ProductRow({ product, onOpen }: { product: PlatformProductRow; onOpen: 
 /**
  * The platform catalog, one platform category at a time: name search, the needs-photo and
  * needs-features filters, the category's counts, and paging. A row opens the shared product
- * editor on the product's catalog default; a chosen photo uploads at once.
+ * editor on the product's catalog default; a chosen photo uploads with Save.
  *
  * The category and both filters live in the address (`category`, `needsPhoto`,
  * `needsFeatures`), so a link can open the screen already filtered.
@@ -252,15 +253,14 @@ export function AdminProductsPage() {
       name,
       photoUrl: product.imageUrl,
       onPhotoSaved: (url) => {
-        // Shown on the row at once; the reload brings the marks and counts up to date.
+        // Shown on the row at once, even if the text then fails; a finished save reloads the
+        // marks and counts.
         setProducts((current) =>
           current && {
             ...current,
             items: current.items.map((item) => (item.id === id ? { ...item, imageUrl: url, needsPhoto: false } : item)),
           },
         )
-        reload()
-        confirmSaved(`${name} photo saved.`)
       },
     })
   }
@@ -399,7 +399,6 @@ export function AdminProductsPage() {
         source={editorSource}
         copy={ADMIN_PRODUCT_EDITOR_COPY}
         product={editing}
-        uploadOnPick
         onClose={() => setEditing(null)}
         onSaved={(name) => {
           setEditing(null)

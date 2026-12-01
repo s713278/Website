@@ -310,7 +310,6 @@ function EditorBody({
   source,
   copy,
   product,
-  uploadOnPick,
   cached,
   onLoaded,
   onSavingChange,
@@ -320,7 +319,6 @@ function EditorBody({
   source: ProductDetailsSource
   copy: ProductEditorCopy
   product: EditedProduct
-  uploadOnPick: boolean
   /** Details read on an earlier open, shown without reading again. */
   cached: ProductDetails | undefined
   onLoaded: (productId: string, details: ProductDetails) => void
@@ -341,10 +339,6 @@ function EditorBody({
   const [description, setDescription] = useState(given.details?.description ?? '')
   const [features, setFeatures] = useState(() => toRows(given.details?.features ?? []))
   const [picked, setPicked] = useState<PickedPhoto | null>(null)
-  // With upload on pick: the photo on its way up, and why the last one did not arrive.
-  const [uploading, setUploading] = useState<PickedPhoto | null>(null)
-  const [uploadError, setUploadError] = useState('')
-  const mounted = useRef(true)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   // Saves blocked by feature problems: none yet hides them; each new one moves focus to them.
@@ -384,34 +378,9 @@ function EditorBody({
 
   // A picked photo's preview URL is released when it is replaced, undone, saved, or the editor closes.
   useEffect(() => (picked ? () => URL.revokeObjectURL(picked.url) : undefined), [picked])
-  useEffect(() => (uploading ? () => URL.revokeObjectURL(uploading.url) : undefined), [uploading])
 
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
-
-  // An upload in flight holds the editor open like a save, so its result is not lost.
-  const busy = saving || uploading !== null
+  const busy = saving
   useEffect(() => onSavingChange(busy), [busy, onSavingChange])
-
-  /** Upload on pick: the photo saves at once, and a failure leaves the current one in place. */
-  async function uploadPicked(photo: PickedPhoto) {
-    setUploadError('')
-    setUploading(photo)
-    try {
-      const url = await source.uploadPhoto(productId, photo.file)
-      if (!mounted.current) return
-      onPhotoSaved(url)
-      setLoaded((current) => (current.status === 'ready' ? { ...current, photoUrl: url } : current))
-    } catch (err) {
-      if (mounted.current) setUploadError(`Your photo did not upload. ${getErrorMessage(err, 'Could not upload this photo.')}`)
-    } finally {
-      if (mounted.current) setUploading(null)
-    }
-  }
 
   const ready = loaded.status === 'ready'
   // Only a changed part is sent: on the vendor side the read may have fallen back to the catalog
@@ -515,11 +484,9 @@ function EditorBody({
             <ProductPhotoField
               productName={name}
               currentUrl={loaded.photoUrl}
-              picked={uploadOnPick ? uploading : picked}
-              uploading={uploading !== null}
-              uploadError={uploadError}
+              picked={picked}
               disabled={saving}
-              onPick={uploadOnPick ? (photo) => void uploadPicked(photo) : setPicked}
+              onPick={setPicked}
               onUndo={() => setPicked(null)}
               copy={copy}
             />
@@ -604,7 +571,6 @@ export function ProductDetailsEditor({
   source,
   copy,
   product,
-  uploadOnPick = false,
   onClose,
   onSaved,
 }: {
@@ -613,11 +579,6 @@ export function ProductDetailsEditor({
   copy: ProductEditorCopy
   /** The product being edited, or null when the editor is closed. */
   product: EditedProduct | null
-  /**
-   * Uploads a chosen photo at once, instead of with the next Save. A failed upload keeps the
-   * current photo and says why.
-   */
-  uploadOnPick?: boolean
   onClose: () => void
   onSaved: (name: string) => void
 }) {
@@ -708,7 +669,6 @@ export function ProductDetailsEditor({
               source={source}
               copy={copy}
               product={shown}
-              uploadOnPick={uploadOnPick}
               cached={cache.get(shown.productId)}
               onLoaded={remember}
               onSavingChange={setSaving}

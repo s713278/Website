@@ -1,9 +1,10 @@
-import { CameraIcon, ImagePlusIcon, XIcon } from 'lucide-react'
+import { CameraIcon, ImagePlusIcon, Undo2Icon, XIcon } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { Textarea } from '@/components/ui/textarea'
 import { CATEGORY_IMAGE_ACCEPT, categoryImageSelectionError } from '@/modules/admin/lib/category-image'
-import { FramedPhoto } from '@/shared/components/ProductPhoto'
+import { ConfirmDialog } from '@/shared/components/ConfirmDialog'
+import { FramedPhoto, SavedPhotoStatus, type PickedPhoto } from '@/shared/components/ProductPhoto'
 import { useMediaQuery } from '@/shared/hooks/useMediaQuery'
 import {
   EDITOR_BODY,
@@ -15,10 +16,10 @@ import {
   PHOTO_FRAME,
 } from '@/shared/lib/product-editor-ui'
 import { getErrorMessage, platformCategoriesService, type PlatformCategory, type PlatformCategoryDetails } from '@/shared/api'
-import { Button, Label, LoadError, Skeleton, Spinner } from '@/shared/components'
+import { Button, Label, LoadError, Skeleton } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
 
-const IMAGE_HINT = 'Uploads as soon as you choose it. JPEG, PNG, WebP or GIF, up to 1\u00a0MB.'
+const IMAGE_HINT = 'JPEG, PNG, WebP or GIF, up to 1\u00a0MB.'
 const DESCRIPTION_HINT = 'What customers read about this category in every store.'
 
 /**
@@ -63,31 +64,38 @@ function CategoryEditorSkeleton({ row }: { row: PlatformCategory }) {
 type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; category: PlatformCategoryDetails }
 
 /**
- * One category's image and description. The image uploads as soon as it is chosen; the
- * description saves on Save. Name and business type are shown, not edited.
+ * One category's image and description, saved together by Save, like the product editor: a
+ * chosen image is previewed until then and can be undone or chosen again. Name and business
+ * type are shown, not edited.
  */
 function EditorBody({
   row,
   onBusyChange,
+  onDirtyChange,
   onImageSaved,
   onSaved,
 }: {
   row: PlatformCategory
   onBusyChange: (busy: boolean) => void
+  /** Whether the editor holds changes not yet saved. */
+  onDirtyChange: (dirty: boolean) => void
   onImageSaved: (url: string) => void
   onSaved: (description: string) => void
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [retryToken, setRetryToken] = useState(0)
   const [description, setDescription] = useState('')
-  const [uploading, setUploading] = useState(false)
+  const [picked, setPicked] = useState<PickedPhoto | null>(null)
   const [imageError, setImageError] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const frameRef = useRef<HTMLButtonElement>(null)
   const descriptionId = useId()
   const hintId = useId()
   const imageHintId = useId()
+  const imageStatusId = useId()
+  const imageErrorId = useId()
 
   useEffect(() => {
     let cancelled = false
@@ -109,46 +117,61 @@ function EditorBody({
     }
   }, [row.id, retryToken])
 
-  useEffect(() => onBusyChange(uploading || saving), [uploading, saving, onBusyChange])
+  // A picked image's preview URL is released when it is replaced, undone, saved, or the editor closes.
+  useEffect(() => (picked ? () => URL.revokeObjectURL(picked.url) : undefined), [picked])
+  useEffect(() => onBusyChange(saving), [saving, onBusyChange])
 
   const ready = loaded.status === 'ready'
-  const changed = ready && description !== (loaded.category.description ?? '')
+  const descriptionChanged = ready && description !== (loaded.category.description ?? '')
+  const changed = descriptionChanged || picked !== null
+  useEffect(() => onDirtyChange(changed), [changed, onDirtyChange])
 
-  async function upload(file: File | undefined) {
-    if (!file || loaded.status !== 'ready' || uploading) return
+  function choose(file: File | undefined) {
+    if (!file || saving) return
     const invalid = categoryImageSelectionError(file)
     setImageError(invalid ?? '')
-    if (invalid) return
-    setUploading(true)
-    try {
-      const url = await platformCategoriesService.uploadImage(row.id, file)
-      setLoaded((current) => (current.status === 'ready' ? { status: 'ready', category: { ...current.category, imageUrl: url } } : current))
-      onImageSaved(url)
-    } catch (err) {
-      // The previous image stays: nothing changed on the server.
-      setImageError(`Your image did not save. ${getErrorMessage(err, 'Could not upload this image.')}`)
-    } finally {
-      setUploading(false)
-    }
+    if (!invalid) setPicked({ file, url: URL.createObjectURL(file) })
   }
 
   async function save() {
     if (!changed || loaded.status !== 'ready') return
     setSaveError('')
     setSaving(true)
-    try {
-      await platformCategoriesService.saveDescription(loaded.category, description)
-    } catch (err) {
-      setSaveError(getErrorMessage(err, 'Could not save the description.'))
-      setSaving(false)
-      return
+    let imageSaved = false
+
+    if (picked) {
+      try {
+        const url = await platformCategoriesService.uploadImage(row.id, picked.file)
+        imageSaved = true
+        onImageSaved(url)
+        // Now the current image, so a retry after a failed description does not upload it again.
+        setLoaded({ status: 'ready', category: { ...loaded.category, imageUrl: url } })
+        setPicked(null)
+      } catch (err) {
+        // The previous image stays: nothing changed on the server.
+        setSaveError(`Your image did not save. ${getErrorMessage(err, 'Could not upload this image.')}`)
+        setSaving(false)
+        return
+      }
+    }
+
+    if (descriptionChanged) {
+      try {
+        await platformCategoriesService.saveDescription(loaded.category, description)
+      } catch (err) {
+        const message = getErrorMessage(err, 'Could not save the description.')
+        setSaveError(imageSaved ? `Your image is saved, but the description is not. ${message}` : message)
+        setSaving(false)
+        return
+      }
     }
     setSaving(false)
     onSaved(description)
   }
 
-  const busy = uploading || saving
-  const imageUrl = ready ? loaded.category.imageUrl : null
+  const busy = saving
+  const savedImageUrl = ready ? loaded.category.imageUrl : null
+  const imageUrl = picked?.url ?? savedImageUrl
 
   return (
     <>
@@ -179,51 +202,82 @@ function EditorBody({
           <div className={EDITOR_BODY}>
             <section className="grid gap-3">
               <h3 className={EDITOR_TITLE}>Image</h3>
-              <button
-                type="button"
-                disabled={busy}
-                aria-label={imageUrl ? `Change the image of ${row.name}` : `Add an image of ${row.name}`}
-                aria-describedby={imageHintId}
-                className={cn(
-                  PHOTO_FRAME,
-                  'group relative block cursor-pointer outline-none focus-visible:ring-3 focus-visible:ring-ring/60 disabled:cursor-not-allowed disabled:opacity-60',
-                  imageUrl
-                    ? cn(PHOTO_FILLED, 'bg-slate-100')
-                    : cn(
-                        PHOTO_EMPTY,
-                        'border-2 border-dashed border-[var(--vc-tint-line)] bg-emerald-50/60 transition-colors enabled:hover:bg-emerald-50 motion-reduce:transition-none',
-                      ),
-                )}
-                onClick={() => inputRef.current?.click()}
-              >
-                {imageUrl ? (
-                  <>
-                    <FramedPhoto src={imageUrl} alt={`${row.name} category image`} />
-                    <span
-                      aria-hidden
-                      className={cn(ON_PHOTO, 'right-3 transition-colors group-enabled:group-hover:bg-emerald-50 motion-reduce:transition-none')}
-                    >
-                      <CameraIcon className="size-4" />
-                      Change image
+              <div className="relative">
+                <button
+                  ref={frameRef}
+                  type="button"
+                  disabled={busy}
+                  aria-label={imageUrl ? `Change the image of ${row.name}` : `Add an image of ${row.name}`}
+                  aria-invalid={Boolean(imageError) || undefined}
+                  aria-describedby={[imageStatusId, imageHintId, imageError ? imageErrorId : null].filter(Boolean).join(' ')}
+                  className={cn(
+                    PHOTO_FRAME,
+                    'group relative block cursor-pointer outline-none focus-visible:ring-3 focus-visible:ring-ring/60 disabled:cursor-not-allowed disabled:opacity-60',
+                    imageUrl
+                      ? cn(PHOTO_FILLED, 'bg-slate-100')
+                      : cn(
+                          PHOTO_EMPTY,
+                          'border-2 border-dashed border-[var(--vc-tint-line)] bg-emerald-50/60 transition-colors enabled:hover:bg-emerald-50 motion-reduce:transition-none',
+                        ),
+                  )}
+                  onClick={() => inputRef.current?.click()}
+                >
+                  {imageUrl ? (
+                    <>
+                      <FramedPhoto src={imageUrl} alt={picked ? 'New image preview' : `${row.name} category image`} />
+                      <span
+                        aria-hidden
+                        className={cn(ON_PHOTO, 'right-3 transition-colors group-enabled:group-hover:bg-emerald-50 motion-reduce:transition-none')}
+                      >
+                        <CameraIcon className="size-4" />
+                        Change image
+                      </span>
+                    </>
+                  ) : (
+                    <span className="grid h-full place-content-center justify-items-center gap-1 px-5 text-center">
+                      <span className="font-display text-sm font-semibold">No image yet</span>
+                      <span className="mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-[var(--md-green-700)] px-5 text-sm font-semibold text-white">
+                        <ImagePlusIcon className="size-4" aria-hidden />
+                        Choose image
+                      </span>
                     </span>
-                  </>
-                ) : (
-                  <span className="grid h-full place-content-center justify-items-center gap-1 px-5 text-center">
-                    <span className="font-display text-sm font-semibold">No image yet</span>
-                    <span className="mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-[var(--md-green-700)] px-5 text-sm font-semibold text-white">
-                      <ImagePlusIcon className="size-4" aria-hidden />
-                      Choose image
-                    </span>
-                  </span>
-                )}
-              </button>
+                  )}
+                </button>
+                {/* Beside the frame's button, not inside it: a button cannot hold another. */}
+                {picked ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-label="Undo image change"
+                    className={cn(
+                      ON_PHOTO,
+                      'left-3 cursor-pointer outline-none after:absolute after:-inset-1 hover:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/60 disabled:cursor-not-allowed disabled:opacity-60',
+                    )}
+                    onClick={() => {
+                      setImageError('')
+                      setPicked(null)
+                      frameRef.current?.focus()
+                    }}
+                  >
+                    <Undo2Icon className="size-4" aria-hidden />
+                    Undo
+                  </button>
+                ) : null}
+              </div>
               <div className="grid gap-0.5">
-                {uploading ? <Spinner label="Uploading image" /> : null}
+                {picked ? (
+                  // A long file name breaks wherever it must; the words after it stay whole.
+                  <p id={imageStatusId} className="text-[0.8125rem] leading-5 font-semibold text-amber-800 [overflow-wrap:anywhere]">
+                    {picked.file.name} · {'Not saved yet'}
+                  </p>
+                ) : savedImageUrl ? (
+                  <SavedPhotoStatus id={imageStatusId} label="Saved image" />
+                ) : null}
                 <p id={imageHintId} className={EDITOR_HINT}>
                   {IMAGE_HINT}
                 </p>
                 {imageError ? (
-                  <p role="alert" className="mt-1 max-w-[60ch] text-[0.8125rem] leading-5 text-[var(--md-danger)]">
+                  <p id={imageErrorId} role="alert" className="mt-1 max-w-[60ch] text-[0.8125rem] leading-5 text-[var(--md-danger)]">
                     {imageError}
                   </p>
                 ) : null}
@@ -240,7 +294,7 @@ function EditorBody({
                   const file = event.target.files?.[0]
                   // Cleared so choosing the same file again still fires a change.
                   event.target.value = ''
-                  void upload(file)
+                  choose(file)
                 }}
               />
             </section>
@@ -298,7 +352,8 @@ function EditorBody({
 
 /**
  * The category editor's drawer: from the bottom on a phone, from the right from tablet width,
- * like the product editor. It cannot be dismissed while an upload or save runs.
+ * like the product editor. It cannot be dismissed while a save runs, and closing it with
+ * unsaved changes asks first.
  */
 export function CategoryEditor({
   category,
@@ -309,6 +364,7 @@ export function CategoryEditor({
   /** The category being edited, as its row knows it, or null when the editor is closed. */
   category: PlatformCategory | null
   onClose: () => void
+  /** The image saved, which the row can show even if the description then fails. */
   onImageSaved: (category: PlatformCategory, url: string) => void
   onSaved: (category: PlatformCategory, description: string) => void
 }) {
@@ -317,29 +373,66 @@ export function CategoryEditor({
   const [shown, setShown] = useState(category)
   if (category && category !== shown) setShown(category)
   const [busy, setBusy] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const sheet = useRef<HTMLDivElement>(null)
+  const discarding = useRef(false)
+
+  // Every way of closing lands here: the close button, Cancel, Escape, a tap outside and a swipe.
+  function requestClose() {
+    if (busy) return
+    if (dirty) setConfirming(true)
+    else onClose()
+  }
 
   return (
-    <Drawer
-      open={category !== null}
-      direction={wide ? 'right' : 'bottom'}
-      dismissible={!busy}
-      autoFocus
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose()
-      }}
-    >
-      {/* Portalled to <body>, outside `.vendor-console`, so it brings the console tokens with it. */}
-      <DrawerContent className="vendor-portal-scope">
-        {shown ? (
-          <EditorBody
-            key={shown.id}
-            row={shown}
-            onBusyChange={setBusy}
-            onImageSaved={(url) => onImageSaved(shown, url)}
-            onSaved={(description) => onSaved(shown, description)}
-          />
-        ) : null}
-      </DrawerContent>
-    </Drawer>
+    <>
+      <Drawer
+        open={category !== null}
+        direction={wide ? 'right' : 'bottom'}
+        dismissible={!busy}
+        autoFocus
+        onOpenChange={(open) => {
+          if (!open) requestClose()
+        }}
+      >
+        {/* Portalled to <body>, outside `.vendor-console`, so it brings the console tokens with it. */}
+        <DrawerContent ref={sheet} className="vendor-portal-scope">
+          {shown ? (
+            <EditorBody
+              key={shown.id}
+              row={shown}
+              onBusyChange={setBusy}
+              onDirtyChange={setDirty}
+              onImageSaved={(url) => onImageSaved(shown, url)}
+              onSaved={(description) => onSaved(shown, description)}
+            />
+          ) : null}
+        </DrawerContent>
+      </Drawer>
+      <ConfirmDialog
+        open={confirming}
+        title="Discard your changes?"
+        description={`Your changes to ${shown?.name ?? 'this category'} are not saved.`}
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
+        tone="danger"
+        overSheet
+        onConfirm={() => {
+          discarding.current = true
+          onClose()
+        }}
+        onOpenChange={setConfirming}
+        onCloseAutoFocus={(event) => {
+          // A discard leaves focus to the drawer's own close; keeping on returns it to the editor.
+          if (discarding.current) {
+            discarding.current = false
+            return
+          }
+          event.preventDefault()
+          sheet.current?.focus()
+        }}
+      />
+    </>
   )
 }

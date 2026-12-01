@@ -79,6 +79,10 @@ describe('AdminProductsPage', () => {
     expect(within(counts).getByText('18').parentElement?.textContent).toMatch(/18\s*products/)
     expect(within(counts).getByText('6').parentElement?.textContent).toMatch(/6\s*need a photo/)
     expect(within(counts).getByText('5').parentElement?.textContent).toMatch(/5\s*need features/)
+    // Badges: what still needs work reads as a warning, not in the brand green.
+    expect(within(counts).getByText('18').closest('[data-slot="badge"]')?.getAttribute('data-variant')).toBe('success')
+    expect(within(counts).getByText('6').closest('[data-slot="badge"]')?.getAttribute('data-variant')).toBe('warning')
+    expect(within(counts).getByText('5').closest('[data-slot="badge"]')?.getAttribute('data-variant')).toBe('warning')
   })
 
   it('follows the chosen category with the list and the counts, from the first page', async () => {
@@ -175,6 +179,16 @@ describe('AdminProductsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
 
     expect(await screen.findByRole('listitem', { name: 'Whole Milk 1L' })).toBeTruthy()
+  })
+
+  it('shows a need count only when some product needs it', async () => {
+    getStats.mockResolvedValue({ total: 18, needsPhoto: 0, needsFeatures: 3 })
+    renderPage()
+
+    const counts = await screen.findByRole('list', { name: 'Dairy counts' })
+    await waitFor(() => expect(counts.textContent).toMatch(/18\s*products/))
+    expect(counts.textContent).toMatch(/3\s*need features/)
+    expect(counts.textContent).not.toContain('need a photo')
   })
 
   it('keeps the list when the counts fail', async () => {
@@ -274,38 +288,40 @@ describe('AdminProductsPage editor', () => {
     expect(getDetails).toHaveBeenCalledTimes(2)
   })
 
-  it('uploads a chosen photo at once, confirms it and refreshes the row and counts', async () => {
+  it('previews a chosen photo and uploads it only with Save, then confirms and refreshes the row and counts', async () => {
     const editor = await openEditor('A2 Ghee 500ml')
     await settle()
     const listCalls = listProducts.mock.calls.length
     const statsCalls = getStats.mock.calls.length
     const file = new File(['x'], 'ghee.png', { type: 'image/png' })
 
-    await act(async () => {
-      fireEvent.change(editor.querySelector('input[type="file"]')!, { target: { files: [file] } })
-      await Promise.resolve()
-    })
+    fireEvent.change(editor.querySelector('input[type="file"]')!, { target: { files: [file] } })
+    await settle()
+    expect(uploadPhoto).not.toHaveBeenCalled()
+    expect(editor.textContent).toMatch(/ghee\.png · Not\ssaved\syet/)
+
+    await save(editor)
     await settle()
 
     expect(uploadPhoto).toHaveBeenCalledWith(1004, file)
-    expect(within(editor).getByText('Saved photo')).toBeTruthy()
-    expect(document.body.textContent).toContain('A2 Ghee 500ml photo saved.')
+    expect(saveDetails).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('A2 Ghee 500ml details saved.')
     await waitFor(() => expect(listProducts.mock.calls.length).toBeGreaterThan(listCalls))
     expect(getStats.mock.calls.length).toBeGreaterThan(statsCalls)
   })
 
-  it('keeps the previous photo and says why when the upload fails', async () => {
+  it('keeps the previous photo and the choice, and says why, when the upload fails', async () => {
     uploadPhoto.mockRejectedValueOnce(new Error('The file is not a supported image.'))
     const editor = await openEditor()
     await settle()
 
-    await act(async () => {
-      fireEvent.change(editor.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } })
-      await Promise.resolve()
-    })
+    fireEvent.change(editor.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } })
+    await save(editor)
     await settle()
 
     expect(within(editor).getByRole('alert').textContent).toContain('The file is not a supported image.')
+    expect(within(editor).getByRole('button', { name: 'Undo photo change' })).toBeTruthy()
+    fireEvent.click(within(editor).getByRole('button', { name: 'Undo photo change' }))
     expect(within(editor).getByRole('button', { name: 'Change the photo of Whole Milk 1L' }).querySelector('img')?.getAttribute('src')).toBe(MILK_PHOTO)
   })
 

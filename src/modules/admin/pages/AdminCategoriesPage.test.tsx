@@ -196,17 +196,34 @@ describe('AdminCategoriesPage editor', () => {
     expect(await within(editor).findByLabelText('Category description')).toBeTruthy()
   })
 
-  it('uploads a chosen image at once and shows it on the row', async () => {
+  it('previews a chosen image that can be chosen again or undone, with no upload', async () => {
+    const editor = await openDairy()
+
+    chooseImage(editor, new File(['x'], 'dairy.png', { type: 'image/png' }))
+    expect(within(editor).getByRole('img', { name: 'New image preview' }).getAttribute('src')).toBe('blob:preview')
+    expect(editor.textContent).toMatch(/dairy\.png · Not\ssaved\syet/)
+    expect((within(editor).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false)
+
+    chooseImage(editor, new File(['x'], 'dairy-2.png', { type: 'image/png' }))
+    expect(editor.textContent).toContain('dairy-2.png')
+
+    fireEvent.click(within(editor).getByRole('button', { name: 'Undo image change' }))
+    expect(within(editor).getByRole('img', { name: 'Dairy category image' }).getAttribute('src')).toBe('https://cdn.example.test/c/12.webp')
+    expect((within(editor).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(upload).not.toHaveBeenCalled()
+  })
+
+  it('uploads the chosen image with Save, shows it on the row and confirms it', async () => {
     upload.mockResolvedValueOnce('https://cdn.example.test/c/12/new.webp')
     const editor = await openDairy()
     const file = new File(['x'], 'dairy.png', { type: 'image/png' })
 
     chooseImage(editor, file)
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(upload).toHaveBeenCalledWith(12, file))
-    await waitFor(() =>
-      expect(within(editor).getByRole('img', { name: 'Dairy category image' }).getAttribute('src')).toBe('https://cdn.example.test/c/12/new.webp'))
-    expect(document.body.textContent).toContain('Dairy image saved.')
+    expect(save).not.toHaveBeenCalled()
+    expect(await screen.findByText('Dairy details saved.')).toBeTruthy()
     const row = screen.getByRole('listitem', { name: 'Dairy', hidden: true })
     expect(row.querySelector('img')?.getAttribute('src')).toBe('https://cdn.example.test/c/12/new.webp')
   })
@@ -223,14 +240,44 @@ describe('AdminCategoriesPage editor', () => {
     expect(upload).not.toHaveBeenCalled()
   })
 
-  it('keeps the previous image when the upload fails', async () => {
+  it('keeps the previous image and the choice when the upload fails', async () => {
     upload.mockRejectedValueOnce(new Error('Too large for the server'))
     const editor = await openDairy()
 
     chooseImage(editor, new File(['x'], 'dairy.png', { type: 'image/png' }))
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }))
 
     expect(await within(editor).findByText('Your image did not save. Too large for the server')).toBeTruthy()
+    fireEvent.click(within(editor).getByRole('button', { name: 'Undo image change' }))
     expect(within(editor).getByRole('img', { name: 'Dairy category image' }).getAttribute('src')).toBe('https://cdn.example.test/c/12.webp')
+  })
+
+  it('says when the image saved but the description did not', async () => {
+    upload.mockResolvedValueOnce('https://cdn.example.test/c/12/new.webp')
+    save.mockRejectedValueOnce(new Error('Name is required.'))
+    const editor = await openDairy()
+
+    chooseImage(editor, new File(['x'], 'dairy.png', { type: 'image/png' }))
+    fireEvent.change(within(editor).getByLabelText('Category description'), { target: { value: 'Milk' } })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }))
+
+    expect((await within(editor).findByRole('alert')).textContent).toBe('Your image is saved, but the description is not. Name is required.')
+    expect(within(editor).queryByRole('button', { name: 'Undo image change' })).toBeNull()
+  })
+
+  it('asks before closing with unsaved changes', async () => {
+    const editor = await openDairy()
+    chooseImage(editor, new File(['x'], 'dairy.png', { type: 'image/png' }))
+
+    fireEvent.click(within(editor).getByRole('button', { name: 'Close' }))
+    const confirm = await screen.findByRole('alertdialog', { name: 'Discard your changes?' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Keep editing' }))
+    expect(screen.getByRole('dialog', { name: 'Dairy' })).toBeTruthy()
+
+    fireEvent.click(within(editor).getByRole('button', { name: 'Close' }))
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Discard your changes?' })).getByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dairy' })).toBeNull())
+    expect(upload).not.toHaveBeenCalled()
   })
 
   it('saves the description with the loaded category, then confirms it', async () => {

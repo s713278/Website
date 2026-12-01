@@ -43,14 +43,13 @@ const product: EditedProduct = { productId: 'platform-7', name: 'Milk', photoUrl
 async function openWith(
   source: ProductDetailsSource,
   onSaved = vi.fn(),
-  options: { copy?: ProductEditorCopy; product?: EditedProduct; uploadOnPick?: boolean } = {},
+  options: { copy?: ProductEditorCopy; product?: EditedProduct } = {},
 ) {
   render(
     <ProductDetailsEditor
       source={source}
       copy={options.copy ?? copy}
       product={options.product ?? product}
-      uploadOnPick={options.uploadOnPick}
       onClose={() => {}}
       onSaved={onSaved}
     />,
@@ -102,70 +101,63 @@ describe('ProductDetailsEditor', () => {
     expect(editor.textContent).toContain('Stores with their own photo keep it.')
   })
 
-  describe('uploading on choose', () => {
+  describe('a chosen photo', () => {
     const OLD = 'https://images.example.test/old.webp'
     const NEW = 'https://images.example.test/new.webp'
 
     // jsdom has no object URLs; the editor previews a chosen file with one.
     beforeEach(() => {
-      URL.createObjectURL = vi.fn(() => 'blob:preview')
+      let next = 0
+      URL.createObjectURL = vi.fn(() => `blob:preview-${++next}`)
       URL.revokeObjectURL = vi.fn()
     })
 
     function choose(editor: HTMLElement, file: File) {
       fireEvent.change(editor.querySelector('input[type="file"]')!, { target: { files: [file] } })
     }
+    const frameSrc = (editor: HTMLElement) =>
+      within(editor).getByRole('button', { name: 'Change the photo of Milk' }).querySelector('img')?.getAttribute('src')
 
-    it('uploads a chosen photo at once and shows it as saved, with nothing left to save', async () => {
-      let finish: (url: string) => void = () => {}
-      const source = sourceWith({
-        readPhoto: vi.fn(async () => OLD),
-        uploadPhoto: vi.fn(() => new Promise<string>((resolve) => { finish = resolve })),
-      })
+    it('is previewed, not uploaded, and can be chosen again or undone', async () => {
+      const source = sourceWith({ readPhoto: vi.fn(async () => OLD) })
+      const editor = await openWith(source)
+
+      choose(editor, new File(['x'], 'first.png', { type: 'image/png' }))
+      expect(frameSrc(editor)).toBe('blob:preview-1')
+      expect(editor.textContent).toMatch(/first\.png · Not\ssaved\syet/)
+
+      choose(editor, new File(['x'], 'second.png', { type: 'image/png' }))
+      expect(frameSrc(editor)).toBe('blob:preview-2')
+      expect((within(editor).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false)
+
+      fireEvent.click(within(editor).getByRole('button', { name: 'Undo photo change' }))
+      expect(frameSrc(editor)).toBe(OLD)
+      expect((within(editor).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+      expect(source.uploadPhoto).not.toHaveBeenCalled()
+    })
+
+    it('uploads with Save and shows on the row', async () => {
+      const source = sourceWith({ readPhoto: vi.fn(async () => OLD), uploadPhoto: vi.fn(async () => NEW) })
       const onPhotoSaved = vi.fn()
-      const editor = await openWith(source, vi.fn(), { uploadOnPick: true, product: { ...product, onPhotoSaved } })
+      const onSaved = vi.fn()
+      const editor = await openWith(source, onSaved, { product: { ...product, onPhotoSaved } })
       const file = new File(['x'], 'milk.png', { type: 'image/png' })
 
       choose(editor, file)
+      await act(async () => {
+        fireEvent.click(within(editor).getByRole('button', { name: 'Save' }))
+        await Promise.resolve()
+      })
 
       expect(source.uploadPhoto).toHaveBeenCalledWith('platform-7', file)
-      expect(editor.textContent).toContain('Uploading')
-      expect(within(editor).queryByRole('button', { name: 'Undo photo change' })).toBeNull()
-      expect((within(editor).getByRole('button', { name: 'Close' }) as HTMLButtonElement).disabled).toBe(true)
-
-      await act(async () => {
-        finish(NEW)
-        await Promise.resolve()
-      })
-
+      expect(source.saveDetails).not.toHaveBeenCalled()
       expect(onPhotoSaved).toHaveBeenCalledWith(NEW)
-      expect(within(editor).getByRole('button', { name: 'Change the photo of Milk' }).querySelector('img')?.getAttribute('src')).toBe(NEW)
-      expect(within(editor).getByText('Saved photo')).toBeTruthy()
-      expect((within(editor).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+      expect(onSaved).toHaveBeenCalledWith('Milk')
     })
 
-    it('keeps the previous photo and says why when the upload fails', async () => {
-      const source = sourceWith({
-        readPhoto: vi.fn(async () => OLD),
-        uploadPhoto: vi.fn(async () => { throw new Error('The file is not a supported image.') }),
-      })
-      const onPhotoSaved = vi.fn()
-      const editor = await openWith(source, vi.fn(), { uploadOnPick: true, product: { ...product, onPhotoSaved } })
-
-      await act(async () => {
-        choose(editor, new File(['x'], 'milk.png', { type: 'image/png' }))
-        await Promise.resolve()
-      })
-
-      expect(within(editor).getByRole('alert').textContent).toContain('The file is not a supported image.')
-      expect(within(editor).getByRole('button', { name: 'Change the photo of Milk' }).querySelector('img')?.getAttribute('src')).toBe(OLD)
-      expect(onPhotoSaved).not.toHaveBeenCalled()
-      expect((within(editor).getByRole('button', { name: 'Close' }) as HTMLButtonElement).disabled).toBe(false)
-    })
-
-    it('refuses a file of the wrong type or over 3 MB before uploading', async () => {
+    it('refuses a file of the wrong type or over 3 MB', async () => {
       const source = sourceWith()
-      const editor = await openWith(source, vi.fn(), { uploadOnPick: true })
+      const editor = await openWith(source)
 
       choose(editor, new File(['x'], 'milk.bmp', { type: 'image/bmp' }))
       expect(within(editor).getByRole('alert').textContent).toContain('Choose a JPEG, PNG, WebP or GIF photo.')
@@ -175,7 +167,7 @@ describe('ProductDetailsEditor', () => {
       choose(editor, big)
       expect(within(editor).getByRole('alert').textContent).toContain('Choose a photo of 3 MB or smaller.')
 
-      expect(source.uploadPhoto).not.toHaveBeenCalled()
+      expect((within(editor).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
     })
   })
 
