@@ -16,7 +16,7 @@ import {
   type PlatformProductStats,
 } from '../mappers/platform-catalog'
 import { mapVendorImageUrl } from '../mappers/vendor-images'
-import { vendorProductFeaturesToWire } from '../mappers/vendor-product-details'
+import { productDetailsChangesToWire } from '../mappers/product-details'
 import { isLiveApi } from '../mode'
 import type { RequestOptions } from '../types'
 import { demoDelay } from './demo-delay'
@@ -133,9 +133,7 @@ async function getDetails(
  * refuses it, and the photo has its own upload.
  */
 async function saveDetails(categoryId: number, productId: number, changes: ProductDetailsChanges): Promise<void> {
-  const body: { description?: string; features?: Record<string, string> } = {}
-  if (changes.description !== undefined) body.description = changes.description
-  if (changes.features !== undefined) body.features = vendorProductFeaturesToWire(changes.features)
+  const body = productDetailsChangesToWire(changes)
 
   if (!isLiveApi()) {
     await demoDelay()

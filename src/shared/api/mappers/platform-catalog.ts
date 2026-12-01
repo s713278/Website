@@ -7,7 +7,7 @@
  */
 
 import type { ProductFeature } from '@/shared/types/product-details'
-import { mapProductDetailsData } from './vendor-product-details'
+import { mapProductDetailsData } from './product-details'
 
 type UnknownRecord = Record<string, unknown>
 

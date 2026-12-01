@@ -816,7 +816,8 @@ product's photo, product description and product features (MFPS-175): a drawer f
 phone and from the right from tablet width, with one Save. `vendorProductsService.getProductDetails` and
 `updateProductDetails` call `GET` and `PATCH /v1/vendors/{vendor_id}/products/{product_id}`, where
 `product_id` is the vendor product id, through the package's `vendorsService.getProduct` and
-`updateProduct`. `src/shared/api/mappers/vendor-product-details.ts` owns the mapping.
+`updateProduct`. `src/shared/api/mappers/product-details.ts` owns the mapping and, through
+`productDetailsChangesToWire`, the save body that vendor and platform product saves share.
 
 - **The read falls back to the catalog default.** `description` and the features are the vendor's
   own, else the platform product's, with no marker saying which; see
@@ -866,9 +867,11 @@ reads use `skipAuth`). `src/shared/api/mappers/platform-catalog.ts` owns the map
   than showing a made-up number.
 - **`platformProductsService.getDetails`** — `GET /v1/categories/{category_id}/products/{product_id}`
   (ADMIN only). Maps to `{ description, features, imageUrl }` with the vendor product read's
-  feature mapping (`mapProductDetailsData`): a map in key order, a list as unlabelled rows.
+  feature mapping (`mapProductDetailsData` in `mappers/product-details.ts`): a map in key order, a list
+  as unlabelled rows.
 - **`platformProductsService.saveDetails`** — `PATCH /v1/categories/{category_id}/products/{product_id}`
-  with only the changed `description` and `features` (a Label → Detail object; `{}` clears). Never
+  with only the changed `description` and `features` (a Label → Detail object; `{}` clears), built by
+  the shared `productDetailsChangesToWire`. Never
   `image_path`, which the backend refuses.
 - **`platformProductsService.uploadPhoto`** — `POST /v1/catalog/products/{product_id}/image`, multipart
   `file`; returns the response's `image_url`, which changes on every upload. No removal exists.

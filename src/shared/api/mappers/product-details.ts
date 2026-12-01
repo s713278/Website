@@ -1,5 +1,5 @@
 import { unwrapData } from '@mithra/api-client'
-import type { ProductDetails, ProductFeature } from '@/shared/types/product-details'
+import type { ProductDetails, ProductDetailsChanges, ProductFeature } from '@/shared/types/product-details'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -41,6 +41,20 @@ export function mapVendorProductDetails(payload: unknown): ProductDetails {
  * which resets a vendor product to the catalog default features and clears a platform
  * product's features.
  */
-export function vendorProductFeaturesToWire(features: ProductFeature[]): Record<string, string> {
+export function productFeaturesToWire(features: ProductFeature[]): Record<string, string> {
   return Object.fromEntries(features.map(({ label, detail }) => [label, detail]))
+}
+
+/**
+ * The details save body for a vendor or platform product: only the parts present in `changes`,
+ * with features in wire shape. An omitted part stays unchanged on the server.
+ */
+export function productDetailsChangesToWire(changes: ProductDetailsChanges): {
+  description?: string
+  features?: Record<string, string>
+} {
+  const body: { description?: string; features?: Record<string, string> } = {}
+  if (changes.description !== undefined) body.description = changes.description
+  if (changes.features !== undefined) body.features = productFeaturesToWire(changes.features)
+  return body
 }
