@@ -15,6 +15,10 @@ export const PHOTO_FRAME = 'w-full overflow-hidden rounded-2xl'
 export const PHOTO_FILLED = 'aspect-[4/3] lg:aspect-auto lg:h-[clamp(14rem,34dvh,18rem)]'
 export const PHOTO_EMPTY = 'h-48'
 
+/** A control set on the photo itself, such as "Change photo" and "Undo". */
+export const ON_PHOTO =
+  'absolute bottom-3 inline-flex h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-slate-900 shadow-[0_2px_12px_rgba(15,23,42,0.28)]'
+
 /**
  * The editor's words that differ by side: what a vendor's edit changes (their shop only) is not
  * what an administrator's does (what every store inherits). The side that opens the editor supplies them.

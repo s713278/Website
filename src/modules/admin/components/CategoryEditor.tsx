@@ -9,6 +9,7 @@ import {
   EDITOR_BODY,
   EDITOR_HINT,
   EDITOR_TITLE,
+  ON_PHOTO,
   PHOTO_EMPTY,
   PHOTO_FILLED,
   PHOTO_FRAME,
@@ -16,6 +17,48 @@ import {
 import { getErrorMessage, platformCategoriesService, type PlatformCategory, type PlatformCategoryDetails } from '@/shared/api'
 import { Button, Label, LoadError, Skeleton, Spinner } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
+
+const IMAGE_HINT = 'Uploads as soon as you choose it. JPEG, PNG, WebP or GIF, up to 1\u00a0MB.'
+const DESCRIPTION_HINT = 'What customers read about this category in every store.'
+
+/**
+ * The category editor while it reads, built like the product editor's: headings and hints are
+ * already known, so they are real; the image the row already showed is shown; only the
+ * description is a placeholder, shaped like its box.
+ */
+function CategoryEditorSkeleton({ row }: { row: PlatformCategory }) {
+  return (
+    <div aria-busy="true" className={EDITOR_BODY}>
+      <span role="status" aria-label="Loading category details" className="sr-only">
+        Loading category details
+      </span>
+
+      <div>
+        <h3 className={EDITOR_TITLE}>Image</h3>
+        {row.imageUrl ? (
+          <div className={cn(PHOTO_FRAME, PHOTO_FILLED, 'relative mt-3 bg-slate-100')}>
+            <FramedPhoto src={row.imageUrl} alt={`${row.name} category image`} />
+          </div>
+        ) : (
+          <Skeleton className={cn(PHOTO_FRAME, PHOTO_EMPTY, 'mt-3')} />
+        )}
+        <p className={cn(EDITOR_HINT, 'mt-2.5')}>{IMAGE_HINT}</p>
+      </div>
+
+      <div className="grid gap-3">
+        <div className="grid gap-0.5">
+          <h3 className={EDITOR_TITLE}>Category description</h3>
+          <p className={EDITOR_HINT}>{DESCRIPTION_HINT}</p>
+        </div>
+        <div className="grid h-28 content-start gap-3 rounded-lg border border-[var(--md-border)] bg-white p-4" aria-hidden>
+          <Skeleton className="h-3 w-full" />
+          <Skeleton className="h-3 w-11/12" />
+          <Skeleton className="h-3 w-3/5" />
+        </div>
+      </div>
+    </div>
+  )
+}
 
 type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; category: PlatformCategoryDetails }
 
@@ -125,13 +168,7 @@ function EditorBody({
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5">
         {loaded.status === 'loading' ? (
-          <div aria-busy="true" className={EDITOR_BODY}>
-            <span role="status" aria-label="Loading category details" className="sr-only">
-              Loading category details
-            </span>
-            <Skeleton className={cn(PHOTO_FRAME, row.imageUrl ? PHOTO_FILLED : PHOTO_EMPTY)} />
-            <Skeleton className="h-28 w-full rounded-lg" />
-          </div>
+          <CategoryEditorSkeleton row={row} />
         ) : loaded.status === 'failed' ? (
           <LoadError
             className="my-5"
@@ -145,14 +182,17 @@ function EditorBody({
               <button
                 type="button"
                 disabled={busy}
-                aria-label={imageUrl ? `Replace the image of ${row.name}` : `Add an image of ${row.name}`}
+                aria-label={imageUrl ? `Change the image of ${row.name}` : `Add an image of ${row.name}`}
                 aria-describedby={imageHintId}
                 className={cn(
                   PHOTO_FRAME,
                   'group relative block cursor-pointer outline-none focus-visible:ring-3 focus-visible:ring-ring/60 disabled:cursor-not-allowed disabled:opacity-60',
                   imageUrl
                     ? cn(PHOTO_FILLED, 'bg-slate-100')
-                    : cn(PHOTO_EMPTY, 'border-2 border-dashed border-[var(--vc-tint-line)] bg-emerald-50/60'),
+                    : cn(
+                        PHOTO_EMPTY,
+                        'border-2 border-dashed border-[var(--vc-tint-line)] bg-emerald-50/60 transition-colors enabled:hover:bg-emerald-50 motion-reduce:transition-none',
+                      ),
                 )}
                 onClick={() => inputRef.current?.click()}
               >
@@ -161,10 +201,10 @@ function EditorBody({
                     <FramedPhoto src={imageUrl} alt={`${row.name} category image`} />
                     <span
                       aria-hidden
-                      className="absolute right-3 bottom-3 inline-flex h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-slate-900 shadow-[0_2px_12px_rgba(15,23,42,0.28)]"
+                      className={cn(ON_PHOTO, 'right-3 transition-colors group-enabled:group-hover:bg-emerald-50 motion-reduce:transition-none')}
                     >
                       <CameraIcon className="size-4" />
-                      Replace image
+                      Change image
                     </span>
                   </>
                 ) : (
@@ -180,7 +220,7 @@ function EditorBody({
               <div className="grid gap-0.5">
                 {uploading ? <Spinner label="Uploading image" /> : null}
                 <p id={imageHintId} className={EDITOR_HINT}>
-                  Uploads as soon as you choose it. JPEG, PNG, WebP or GIF, up to 1&nbsp;MB.
+                  {IMAGE_HINT}
                 </p>
                 {imageError ? (
                   <p role="alert" className="mt-1 max-w-[60ch] text-[0.8125rem] leading-5 text-[var(--md-danger)]">
@@ -211,7 +251,7 @@ function EditorBody({
                   Category description
                 </Label>
                 <p id={hintId} className={EDITOR_HINT}>
-                  What customers read about this category in every store.
+                  {DESCRIPTION_HINT}
                 </p>
               </div>
               <Textarea

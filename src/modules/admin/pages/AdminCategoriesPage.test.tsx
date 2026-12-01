@@ -168,6 +168,23 @@ describe('AdminCategoriesPage editor', () => {
     expect((within(editor).getByLabelText('Category description') as HTMLTextAreaElement).value).toBe('Milk and more')
   })
 
+  it('shows the headings, hints and the row’s image while the category reads', async () => {
+    get.mockReturnValueOnce(new Promise(() => {}))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^Dairy/ }))
+    const editor = await screen.findByRole('dialog', { name: 'Dairy' })
+
+    expect(within(editor).getByRole('status', { name: 'Loading category details' })).toBeTruthy()
+    expect(within(editor).getByRole('heading', { name: 'Category description' })).toBeTruthy()
+    expect(within(editor).getByText('What customers read about this category in every store.')).toBeTruthy()
+    expect(within(editor).getByRole('img', { name: 'Dairy category image' }).getAttribute('src')).toBe('https://cdn.example.test/c/12.webp')
+  })
+
+  it('names the image control as the product photo’s is: change, or add when there is none', async () => {
+    const editor = await openDairy()
+    expect(within(editor).getByRole('button', { name: 'Change the image of Dairy' })).toBeTruthy()
+  })
+
   it('shows a retryable error when the category cannot be read', async () => {
     get.mockRejectedValueOnce(new Error('offline'))
     renderPage()

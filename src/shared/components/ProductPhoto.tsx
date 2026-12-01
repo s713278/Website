@@ -3,6 +3,7 @@ import { useId, useRef, useState, type DragEvent } from 'react'
 import {
   EDITOR_HINT,
   EDITOR_TITLE,
+  ON_PHOTO,
   PHOTO_EMPTY,
   PHOTO_FILLED,
   PHOTO_FRAME,
@@ -94,8 +95,6 @@ export function SavedPhotoStatus({ id }: { id?: string }) {
 export type PickedPhoto = { file: File; url: string }
 
 /** The controls laid over a photo: white, so they read on any picture. */
-const ON_PHOTO =
-  'absolute bottom-3 inline-flex h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-slate-900 shadow-[0_2px_12px_rgba(15,23,42,0.28)]'
 
 /**
  * The editor's photo: the product's current photo, or a picked file previewed in its place. The

@@ -16,6 +16,7 @@ import {
   type PlatformPage,
 } from '@/shared/api'
 import { Badge, LoadError, SearchField, Spinner } from '@/shared/components'
+import { LIST_ROW_HOVER } from '@/shared/lib/list-row-ui'
 import { cn } from '@/shared/lib/utils'
 
 
@@ -27,7 +28,7 @@ function CategoryRow({ category, onOpen }: { category: PlatformCategory; onOpen:
       <button
         type="button"
         onClick={onOpen}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-xl py-3 text-left outline-none hover:bg-[var(--vc-tint)]/50 focus-visible:ring-3 focus-visible:ring-ring/60 sm:gap-4"
+        className={cn(LIST_ROW_HOVER, 'flex w-[calc(100%+1rem)] items-center gap-3 py-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/60 sm:gap-4')}
       >
         {category.imageUrl ? (
           <img

@@ -14,6 +14,7 @@ import { VENDOR_PRODUCT_EDITOR_COPY, vendorProductDetailsSource } from '@/module
 import type { VendorSize } from '@/modules/vendor/types/dashboard'
 import { getErrorMessage, vendorProductsService } from '@/shared/api'
 import { Badge, Button, LoadError, Spinner } from '@/shared/components'
+import { LIST_ROW_HOVER } from '@/shared/lib/list-row-ui'
 import { cn, formatCurrency } from '@/shared/lib/utils'
 
 /**
@@ -87,7 +88,7 @@ function ProductGroup({
         The sizes toggle stretches over this whole block, so a press anywhere on it opens the
         sizes. The photo and Edit details sit above that.
       */}
-      <div className="relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4 sm:py-3.5">
+      <div className={cn(LIST_ROW_HOVER, 'relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4 sm:py-3.5')}>
         {/* Details are addressed to the vendor product id; a size without one has nothing to edit. */}
         {productId ? (
           <button
@@ -132,7 +133,7 @@ function ProductGroup({
             aria-controls={sizesId}
             aria-label={`${name}, ${sizeCount}`}
             className={cn(
-              'vc-num inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full border px-3 text-sm font-medium whitespace-nowrap outline-none transition-colors after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-[var(--md-green-500)] focus-visible:ring-offset-2 motion-reduce:transition-none max-sm:h-11 sm:w-28 sm:flex-none',
+              'vc-num inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3 text-sm font-medium whitespace-nowrap outline-none transition-colors after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-[var(--md-green-500)] focus-visible:ring-offset-2 motion-reduce:transition-none max-sm:h-11 sm:w-28 sm:flex-none',
               open
                 ? 'border-[var(--vc-tint-line)] bg-[var(--vc-tint)] text-[var(--vc-tint-ink)]'
                 : 'border-[var(--md-border)] bg-white hover:border-[var(--vc-tint-line)] hover:bg-emerald-50 hover:text-[var(--vc-tint-ink)]',

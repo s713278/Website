@@ -10,6 +10,10 @@ design reference.
   variables defined in `src/styles/global.css`.
 - Prefer established variables and shared UI over per-screen styling.
 - For small-vendor workflows, keep one primary job per screen and make the next action obvious.
+- The vendor and admin dashboards share their patterns: a list row that opens something takes
+  `LIST_ROW_HOVER` (pointer, `--vc-row-hover` brand-green background); an editor's photo or image
+  says "Change …" on the photo and "Choose …" when empty; an editor's skeleton shows its real
+  headings and hints and any image the row already holds.
 
 ## Alert colors
 

@@ -19,6 +19,7 @@ import {
   type PlatformProductStats,
 } from '@/shared/api'
 import { Badge, LoadError, SearchField, Spinner } from '@/shared/components'
+import { LIST_ROW_HOVER } from '@/shared/lib/list-row-ui'
 import { cn } from '@/shared/lib/utils'
 
 const SEARCH_DELAY_MS = 300
@@ -89,7 +90,7 @@ function ProductRow({ product, onOpen }: { product: PlatformProductRow; onOpen: 
         type="button"
         aria-label={`Edit ${product.name}`}
         aria-describedby={marksId}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-xl py-3 text-left outline-none transition-colors hover:bg-[var(--vc-tint)] focus-visible:ring-3 focus-visible:ring-ring/60 motion-reduce:transition-none sm:gap-4"
+        className={cn(LIST_ROW_HOVER, 'flex w-[calc(100%+1rem)] items-center gap-3 py-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/60 sm:gap-4')}
         onClick={onOpen}
       >
         {product.imageUrl ? (
