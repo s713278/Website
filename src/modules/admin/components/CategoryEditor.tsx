@@ -1,4 +1,4 @@
-import { CameraIcon, ImagePlusIcon, Undo2Icon, XIcon } from 'lucide-react'
+import { CameraIcon, ImagePlusIcon, SparklesIcon, Undo2Icon, XIcon } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { DrawerClose, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { Textarea } from '@/components/ui/textarea'
@@ -15,11 +15,12 @@ import {
   PHOTO_FRAME,
 } from '@/shared/lib/product-editor-ui'
 import { getErrorMessage, platformCategoriesService, type PlatformCategory, type PlatformCategoryDetails } from '@/shared/api'
-import { Button, Label, LoadError, Skeleton } from '@/shared/components'
+import { Badge, Button, Label, LoadError, Skeleton } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
 
-const IMAGE_HINT = 'JPEG, PNG, WebP or GIF, up to 1\u00a0MB.'
+const IMAGE_HINT = 'Square, 1000\u00a0×\u00a01000\u00a0px. JPEG, PNG, WebP or GIF, up to 1\u00a0MB.'
 const DESCRIPTION_HINT = 'What customers read about this category in every store.'
+const GENERATE_LATER = 'Generate with AI is for a later release. Write the description for now.'
 
 /**
  * The category editor while it reads, built like the product editor's: headings and hints are
@@ -88,6 +89,7 @@ function EditorBody({
   const [imageError, setImageError] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [generateNotice, setGenerateNotice] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const frameRef = useRef<HTMLButtonElement>(null)
   const descriptionId = useId()
@@ -299,13 +301,29 @@ function EditorBody({
             </section>
 
             <section className="grid gap-3">
-              <div className="grid gap-0.5">
-                <Label htmlFor={descriptionId} className={EDITOR_TITLE}>
-                  Category description
-                </Label>
-                <p id={hintId} className={EDITOR_HINT}>
-                  {DESCRIPTION_HINT}
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                <div className="grid gap-0.5">
+                  <Label htmlFor={descriptionId} className={EDITOR_TITLE}>
+                    Category description
+                  </Label>
+                  <p id={hintId} className={EDITOR_HINT}>
+                    {DESCRIPTION_HINT}
+                  </p>
+                </div>
+                {/* No contract field yet: it explains itself and leaves the description alone. */}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full bg-white"
+                  title="Not available yet"
+                  disabled={saving}
+                  onClick={() => setGenerateNotice(true)}
+                >
+                  <SparklesIcon className="size-4" aria-hidden />
+                  Generate with AI
+                  <Badge tone="neutral">Later</Badge>
+                </Button>
               </div>
               <Textarea
                 id={descriptionId}
@@ -315,8 +333,14 @@ function EditorBody({
                 data-vaul-no-drag
                 aria-describedby={hintId}
                 className="field-sizing-content max-h-72 min-h-28 resize-y rounded-lg bg-white px-3.5 py-3 leading-6 md:leading-6"
-                onChange={(event) => setDescription(event.target.value)}
+                onChange={(event) => {
+                  setGenerateNotice(false)
+                  setDescription(event.target.value)
+                }}
               />
+              <p role="status" className={cn(EDITOR_HINT, !generateNotice && 'sr-only')}>
+                {generateNotice ? GENERATE_LATER : ''}
+              </p>
             </section>
           </div>
         )}

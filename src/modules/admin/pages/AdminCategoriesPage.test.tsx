@@ -185,6 +185,21 @@ describe('AdminCategoriesPage editor', () => {
     expect(within(editor).getByRole('button', { name: 'Change the image of Dairy' })).toBeTruthy()
   })
 
+  it('recommends a square 1000 × 1000 image', async () => {
+    const editor = await openDairy()
+    // Matched with spaces collapsed: the hint keeps its numbers and units together with no-break spaces.
+    expect(within(editor).getByText('Square, 1000 × 1000 px. JPEG, PNG, WebP or GIF, up to 1 MB.')).toBeTruthy()
+  })
+
+  it('offers Generate with AI as a later release that writes nothing', async () => {
+    const editor = await openDairy()
+    fireEvent.click(within(editor).getByRole('button', { name: /Generate with AI/ }))
+
+    expect(within(editor).getByRole('status').textContent).toBe('Generate with AI is for a later release. Write the description for now.')
+    expect((within(editor).getByLabelText('Category description') as HTMLTextAreaElement).value).toBe('Milk and more')
+    expect(within(editor).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true)
+  })
+
   it('shows a retryable error when the category cannot be read', async () => {
     get.mockRejectedValueOnce(new Error('offline'))
     renderPage()
