@@ -5,7 +5,7 @@ import { apiGet, apiPut } from '../client'
 import { demoProductDetails, updateDemoProductDetails, updateDemoSizeByPriceId } from '../fixtures/demo-state'
 import { demoVendorSizes } from '../fixtures/vendor-dashboard'
 import { mapVendorSizePage, mapVendorSizes } from '../mappers/vendor-dashboard'
-import { mapVendorProductDetails, vendorProductFeaturesToWire } from '../mappers/vendor-product-details'
+import { mapVendorProductDetails, productDetailsChangesToWire } from '../mappers/product-details'
 import { isLiveApi } from '../mode'
 import type { RequestOptions } from '../types'
 import { demoDelay } from './demo-delay'
@@ -118,9 +118,7 @@ export async function updateProductDetails(
   vendorProductId: string,
   changes: ProductDetailsChanges,
 ): Promise<void> {
-  const body: { description?: string; features?: Record<string, string> } = {}
-  if (changes.description !== undefined) body.description = changes.description
-  if (changes.features !== undefined) body.features = vendorProductFeaturesToWire(changes.features)
+  const body = productDetailsChangesToWire(changes)
 
   if (!isLiveApi()) {
     await demoDelay()
