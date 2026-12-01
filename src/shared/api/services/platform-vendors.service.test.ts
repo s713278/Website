@@ -15,7 +15,7 @@ function envelope(data: unknown) {
 describe('platform vendors (live)', () => {
   it('asks for full vendor rows with the search key and paging, authenticated', async () => {
     const get = vi.spyOn(getHttp(), 'get').mockResolvedValue(envelope({
-      result: [{ vendor_id: 9001, business_name: 'Sample Pickle House', contact_number: '5550000101', vendor_status: 'ACTIVE' }],
+      result: [{ vendor_id: 9001, business_name: 'Sample Pickle House', contact_number: '5550000101', status: 'ACTIVE' }],
       page_number: 1,
       page_size: 25,
       total_elements: 26,

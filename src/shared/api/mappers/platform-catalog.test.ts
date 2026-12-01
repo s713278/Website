@@ -57,6 +57,11 @@ describe('mapPlatformCategory', () => {
       description: null,
     })
   })
+
+  it('reads the business type the list answers under `type`', () => {
+    expect(mapPlatformCategory({ id: 117, name: 'Fresh Milk', type: 'Dairy & Farm Fresh', business_type_id: 1 })?.businessType)
+      .toBe('Dairy & Farm Fresh')
+  })
 })
 
 describe('mapPlatformCategoryDetails', () => {

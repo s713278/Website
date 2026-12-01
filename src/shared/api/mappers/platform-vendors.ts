@@ -1,11 +1,9 @@
 /**
  * Platform vendor list (GET /v1/vendors/) → admin dashboard view models.
  *
- * The contract types this response as the generic `APIResponseObject`, so nothing about its rows
- * is documented. Rows are read in the field names of the documented vendor profile
- * (`Resp_Vendor_Profile_Success`: `vendor_id`, `business_name`, `contact_number`,
- * `vendor_status`, `approval_status`), every one of them optional; the real item shape still
- * needs a live check with a test administrator.
+ * The contract types this response as the generic `APIResponseObject`. Rows are read in the
+ * shape QA answered with an admin token on 1 December 2026 (`vendor_id`, `business_name`,
+ * `contact_number`, `status`, `approval_status`), every one of them optional.
  */
 
 import { mapPlatformPage, type PlatformPage } from './platform-catalog'
@@ -52,7 +50,7 @@ export function mapPlatformVendorRow(item: UnknownRecord): PlatformVendorRow | n
     id,
     name,
     phone: text(item.contact_number),
-    vendorStatus: text(item.vendor_status),
+    vendorStatus: text(item.status),
     approvalStatus: text(item.approval_status),
   }
 }

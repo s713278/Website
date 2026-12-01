@@ -153,7 +153,8 @@ export function mapPlatformCategory(item: UnknownRecord): PlatformCategory | nul
   return {
     id,
     name,
-    businessType: text(item.business_type),
+    // The list answers the business type as `type`; the single-category read as `business_type`.
+    businessType: text(item.business_type) ?? text(item.type),
     businessTypeId: positiveId(item.business_type_id),
     imageUrl: text(item.image_path),
     description: text(item.description),

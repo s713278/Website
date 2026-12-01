@@ -5,7 +5,7 @@ import { mapPlatformVendorPage } from './platform-vendors'
 const REQUESTED = { page: 0, pageSize: 10 }
 
 describe('platform vendor list mapping', () => {
-  it('maps a paged vendor list in the vendor profile’s field names', () => {
+  it('maps a paged vendor list in the vendor list’s field names', () => {
     const read = mapPlatformVendorPage({
       success: true,
       data: {
@@ -13,7 +13,7 @@ describe('platform vendor list mapping', () => {
           vendor_id: 9001,
           business_name: 'Sample Pickle House',
           contact_number: '5550000101',
-          vendor_status: 'ACTIVE',
+          status: 'ACTIVE',
           approval_status: 'APPROVED',
         }],
         page_number: 2,
@@ -37,7 +37,7 @@ describe('platform vendor list mapping', () => {
       data: {
         result: [
           { id: 9002, business_name: '  Sample Spice Corner ' },
-          { vendor_id: 9003, business_name: 'Sample Dairy', contact_number: 5550000103, vendor_status: '' },
+          { vendor_id: 9003, business_name: 'Sample Dairy', contact_number: 5550000103, status: '' },
           { business_name: 'No id' },
           { vendor_id: 9004 },
           'not a row',
