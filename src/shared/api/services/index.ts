@@ -119,4 +119,3 @@ export type {
   PlatformProductStats,
 } from '../mappers/platform-catalog'
 export type { VendorImageKind, VendorImages } from '../mappers/vendor-images'
-export type { ReferenceRequestConfig } from './vendor-onboarding.service'

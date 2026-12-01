@@ -45,15 +45,14 @@ export function productFeaturesToWire(features: ProductFeature[]): Record<string
   return Object.fromEntries(features.map(({ label, detail }) => [label, detail]))
 }
 
+type ProductDetailsWireChanges = { description?: string; features?: Record<string, string> }
+
 /**
  * The details save body for a vendor or platform product: only the parts present in `changes`,
  * with features in wire shape. An omitted part stays unchanged on the server.
  */
-export function productDetailsChangesToWire(changes: ProductDetailsChanges): {
-  description?: string
-  features?: Record<string, string>
-} {
-  const body: { description?: string; features?: Record<string, string> } = {}
+export function productDetailsChangesToWire(changes: ProductDetailsChanges): ProductDetailsWireChanges {
+  const body: ProductDetailsWireChanges = {}
   if (changes.description !== undefined) body.description = changes.description
   if (changes.features !== undefined) body.features = productFeaturesToWire(changes.features)
   return body

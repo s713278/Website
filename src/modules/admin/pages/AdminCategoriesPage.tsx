@@ -5,7 +5,7 @@ import { createToastManager, Toaster } from '@/components/ui/toast'
 import { CategoryEditor } from '@/modules/admin/components/CategoryEditor'
 import { RetryButton } from '@/modules/admin/components/RetryButton'
 import { PagingFooter } from '@/shared/components/PagingFooter'
-import { ADMIN_SELECT_CLASS, PAGE_SIZES } from '@/modules/admin/lib/list-paging'
+import { LIST_SELECT_CLASS, PAGE_SIZES } from '@/shared/lib/list-paging'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import {
@@ -166,7 +166,7 @@ export function AdminCategoriesPage() {
             <label className="grid gap-1">
               Business type
               <select
-                className={ADMIN_SELECT_CLASS}
+                className={LIST_SELECT_CLASS}
                 value={businessTypeId ?? ''}
                 onChange={(event) => chooseBusinessType(event.target.value)}
               >

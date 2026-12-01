@@ -1,4 +1,4 @@
-import { ADMIN_SELECT_CLASS, PAGE_SIZES } from '@/modules/admin/lib/list-paging'
+import { LIST_SELECT_CLASS, PAGE_SIZES } from '@/shared/lib/list-paging'
 import { Button } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
 
@@ -52,7 +52,7 @@ export function PagingFooter({ page, totalPages, onPage, pageSize, onPageSize }:
       <label className="flex items-center gap-2 text-sm text-[var(--md-muted)]">
         Rows per page
         <select
-          className={cn(ADMIN_SELECT_CLASS, 'h-9 max-sm:h-11')}
+          className={cn(LIST_SELECT_CLASS, 'h-9 max-sm:h-11')}
           value={pageSize}
           onChange={(event) => onPageSize(Number(event.target.value))}
         >

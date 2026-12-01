@@ -5,7 +5,7 @@ import { createToastManager, Toaster } from '@/components/ui/toast'
 import { RetryButton } from '@/modules/admin/components/RetryButton'
 import { ADMIN_PRODUCT_EDITOR_COPY, platformProductDetailsSource } from '@/modules/admin/lib/admin-product-editor'
 import { PagingFooter } from '@/shared/components/PagingFooter'
-import { ADMIN_SELECT_CLASS, PAGE_SIZES } from '@/modules/admin/lib/list-paging'
+import { LIST_SELECT_CLASS, PAGE_SIZES } from '@/shared/lib/list-paging'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { ProductDetailsEditor, type EditedProduct } from '@/shared/components/ProductDetailsEditor'
 import { RowSkeleton } from '@/shared/components/RowSkeleton'
@@ -307,7 +307,7 @@ export function AdminProductsPage() {
             <label className="grid gap-1 text-xs font-semibold text-[var(--md-muted)]">
               Category
               <select
-                className={ADMIN_SELECT_CLASS}
+                className={LIST_SELECT_CLASS}
                 value={category.id}
                 onChange={(event) => updateParams({ category: event.target.value })}
               >
