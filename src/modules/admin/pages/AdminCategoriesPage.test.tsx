@@ -7,7 +7,6 @@ import {
   platformCategoriesService,
   type PlatformCategory,
   type PlatformCategoryDetails,
-  type PlatformPage,
 } from '@/shared/api'
 import { AdminCategoriesPage } from './AdminCategoriesPage'
 
@@ -20,15 +19,11 @@ function category(id: number, name: string, extra: Partial<PlatformCategory> = {
   return { id, name, businessType: 'Grocery', businessTypeId: 3, imageUrl: null, description: null, ...extra }
 }
 
-function pageOf(items: PlatformCategory[], extra: Partial<PlatformPage<PlatformCategory>> = {}): PlatformPage<PlatformCategory> {
-  return { items, page: 0, pageSize: 10, totalElements: items.length, totalPages: 1, ...extra }
-}
-
 const DAIRY = category(12, 'Dairy', { imageUrl: 'https://cdn.example.test/c/12.webp', description: 'Milk and more' })
 const BAKERY = category(13, 'Bakery')
 const DAIRY_DETAILS: PlatformCategoryDetails = { ...DAIRY, icon: 'dairy-icon' }
 
-let list: MockInstance<typeof platformCategoriesService.list>
+let list: MockInstance<typeof platformCategoriesService.listAll>
 let get: MockInstance<typeof platformCategoriesService.get>
 let upload: MockInstance<typeof platformCategoriesService.uploadImage>
 let save: MockInstance<typeof platformCategoriesService.saveDescription>
@@ -38,7 +33,7 @@ beforeEach(() => {
     { id: 1, name: 'Home Foods' },
     { id: 3, name: 'Grocery' },
   ])
-  list = vi.spyOn(platformCategoriesService, 'list').mockResolvedValue(pageOf([DAIRY, BAKERY], { totalElements: 12, totalPages: 2 }))
+  list = vi.spyOn(platformCategoriesService, 'listAll').mockResolvedValue([DAIRY, BAKERY])
   get = vi.spyOn(platformCategoriesService, 'get').mockResolvedValue(DAIRY_DETAILS)
   upload = vi.spyOn(platformCategoriesService, 'uploadImage').mockRejectedValue(new Error('Unexpected upload'))
   save = vi.spyOn(platformCategoriesService, 'saveDescription').mockRejectedValue(new Error('Unexpected save'))
@@ -55,9 +50,6 @@ function renderPage(path = '/admin/categories') {
   )
 }
 
-function lastListQuery() {
-  return list.mock.lastCall?.[0]
-}
 
 async function openDairy() {
   renderPage()
@@ -71,8 +63,18 @@ function chooseImage(editor: HTMLElement, file: File) {
   fireEvent.change(within(editor).getByLabelText('Choose an image'), { target: { files: [file] } })
 }
 
+/** Twelve categories: every one has an image and a description except as named. */
+function twelve() {
+  return [DAIRY, BAKERY, ...Array.from({ length: 10 }, (_, index) =>
+    category(100 + index, `Shelf ${index + 1}`, { imageUrl: `https://cdn.example.test/c/${index}.webp`, description: 'Stocked' }))]
+}
+
+function chip(name: RegExp) {
+  return within(screen.getByRole('list', { name: 'Category counts' })).getByText(name)
+}
+
 describe('AdminCategoriesPage list', () => {
-  it('lists the first page with each category’s image, name, business type and missing marks', async () => {
+  it('lists every category with its image, name, business type and missing marks, from one read', async () => {
     renderPage()
 
     const dairy = await screen.findByRole('listitem', { name: 'Dairy' })
@@ -85,50 +87,88 @@ describe('AdminCategoriesPage list', () => {
     expect(within(bakery).getByText('Needs image')).toBeTruthy()
     expect(within(bakery).getByText('Needs description')).toBeTruthy()
 
-    expect(lastListQuery()).toEqual({ page: 0, pageSize: 10 })
+    expect(screen.getByText('Set the one image and the description every store starts with.')).toBeTruthy()
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(list.mock.lastCall?.[0]).toEqual({})
   })
 
-  it('filters by business type from the business types list, from the first page', async () => {
+  it('counts the categories and those that need an image or a description', async () => {
+    list.mockResolvedValue(twelve())
     renderPage()
     await screen.findByRole('listitem', { name: 'Dairy' })
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    await waitFor(() => expect(lastListQuery()?.page).toBe(1))
+
+    expect(chip(/categories$/).textContent).toBe('12 categories')
+    expect(chip(/image$/).textContent).toBe('1 need an image')
+    expect(chip(/description$/).textContent).toBe('1 need a description')
+  })
+
+  it('filters to the categories that need an image, from a count, without reading again', async () => {
+    list.mockResolvedValue([DAIRY, BAKERY, category(14, 'Snacks', { description: 'Crunchy' })])
+    renderPage()
+    await screen.findByRole('listitem', { name: 'Dairy' })
+
+    const needImage = screen.getByRole('button', { name: '2 need an image' })
+    fireEvent.click(needImage)
+    expect(needImage.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByRole('listitem', { name: 'Dairy' })).toBeNull()
+    expect(screen.getByRole('listitem', { name: 'Snacks' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '1 need a description' }))
+    expect(screen.queryByRole('listitem', { name: 'Snacks' })).toBeNull()
+    expect(screen.getByRole('listitem', { name: 'Bakery' })).toBeTruthy()
+    expect(list).toHaveBeenCalledTimes(1)
+  })
+
+  it('filters by business type from the business types list, reading that type only', async () => {
+    renderPage()
+    await screen.findByRole('listitem', { name: 'Dairy' })
 
     const filter = screen.getByLabelText('Business type')
     await within(filter).findByRole('option', { name: 'Home Foods' })
     fireEvent.change(filter, { target: { value: '1' } })
 
-    await waitFor(() => expect(lastListQuery()).toEqual({ page: 0, pageSize: 10, businessTypeId: 1 }))
+    await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual({ businessTypeId: 1 }))
   })
 
   it('opens on the business type named in the address', async () => {
     renderPage('/admin/categories?businessType=3')
-    await waitFor(() => expect(lastListQuery()).toMatchObject({ businessTypeId: 3 }))
+    await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual({ businessTypeId: 3 }))
     await waitFor(() => expect((screen.getByLabelText('Business type') as HTMLSelectElement).value).toBe('3'))
   })
 
-  it('filters the loaded page by name without reading again', async () => {
+  it('searches every category by name or business type without reading again', async () => {
+    list.mockResolvedValue(twelve())
     renderPage()
     await screen.findByRole('listitem', { name: 'Dairy' })
-    const reads = list.mock.calls.length
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter this page by name' }), { target: { value: 'bak' } })
+    const search = screen.getByRole('searchbox', { name: 'Search categories' }) as HTMLInputElement
+    expect(search.placeholder).toBe('Dairy or grocery')
+    // The visible "Search" label belongs to the field.
+    expect(screen.getByLabelText('Search')).toBe(search)
+    fireEvent.change(search, { target: { value: 'shelf 10' } })
 
     expect(screen.queryByRole('listitem', { name: 'Dairy' })).toBeNull()
-    expect(screen.getByRole('listitem', { name: 'Bakery' })).toBeTruthy()
-    expect(list.mock.calls.length).toBe(reads)
+    expect(screen.getByRole('listitem', { name: 'Shelf 10' })).toBeTruthy()
+
+    fireEvent.change(search, { target: { value: 'grocery' } })
+    expect(screen.getAllByRole('listitem').filter((item) => item.closest('ul.vc-rows'))).toHaveLength(10)
+    expect(list).toHaveBeenCalledTimes(1)
   })
 
-  it('pages through and changes how many rows a page shows', async () => {
+  it('pages through and changes how many rows a page shows, in the browser', async () => {
+    list.mockResolvedValue(twelve())
     renderPage()
     await screen.findByRole('listitem', { name: 'Dairy' })
     expect(screen.getByText('Page 1 of 2')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    await waitFor(() => expect(lastListQuery()).toMatchObject({ page: 1, pageSize: 10 }))
+    expect(await screen.findByRole('listitem', { name: 'Shelf 10' })).toBeTruthy()
+    expect(screen.queryByRole('listitem', { name: 'Dairy' })).toBeNull()
 
     fireEvent.change(screen.getByLabelText('Rows per page'), { target: { value: '25' } })
-    await waitFor(() => expect(lastListQuery()).toMatchObject({ page: 0, pageSize: 25 }))
+    expect(screen.getByText('Page 1 of 1')).toBeTruthy()
+    expect(screen.getByRole('listitem', { name: 'Dairy' })).toBeTruthy()
+    expect(list).toHaveBeenCalledTimes(1)
   })
 
   it('shows a skeleton while loading, and a retryable error when the list fails', async () => {
@@ -193,6 +233,8 @@ describe('AdminCategoriesPage editor', () => {
 
   it('offers Generate with AI as a later release that writes nothing', async () => {
     const editor = await openDairy()
+    // Says it is not available before it is pressed, not only in a hover title.
+    expect(within(editor).getByRole('button', { name: /Generate with AI/, description: 'Not available yet. It writes nothing.' })).toBeTruthy()
     fireEvent.click(within(editor).getByRole('button', { name: /Generate with AI/ }))
 
     expect(within(editor).getByRole('status').textContent).toBe('Generate with AI is for a later release. Write the description for now.')

@@ -15,6 +15,7 @@ describe('platform vendor list mapping', () => {
           contact_number: '5550000101',
           status: 'ACTIVE',
           approval_status: 'APPROVED',
+          zip_codes: ['560038', '560025'],
         }],
         page_number: 2,
         page_size: 10,
@@ -24,7 +25,7 @@ describe('platform vendor list mapping', () => {
     }, REQUESTED)
 
     expect(read).toEqual({
-      items: [{ id: 9001, name: 'Sample Pickle House', phone: '5550000101', vendorStatus: 'ACTIVE', approvalStatus: 'APPROVED' }],
+      items: [{ id: 9001, name: 'Sample Pickle House', phone: '5550000101', vendorStatus: 'ACTIVE', approvalStatus: 'APPROVED', areas: ['560038', '560025'] }],
       page: 2,
       pageSize: 10,
       totalElements: 41,
@@ -37,7 +38,8 @@ describe('platform vendor list mapping', () => {
       data: {
         result: [
           { id: 9002, business_name: '  Sample Spice Corner ' },
-          { vendor_id: 9003, business_name: 'Sample Dairy', contact_number: 5550000103, status: '' },
+          { vendor_id: 9003, business_name: 'Sample Dairy', contact_number: 5550000103, status: '', zip_codes: '560043, 560076' },
+          { vendor_id: 9007, business_name: 'Sample Oils', zip_codes: [560011, ' ', null] },
           { business_name: 'No id' },
           { vendor_id: 9004 },
           'not a row',
@@ -46,10 +48,11 @@ describe('platform vendor list mapping', () => {
     }, REQUESTED)
 
     expect(read.items).toEqual([
-      { id: 9002, name: 'Sample Spice Corner', phone: null, vendorStatus: null, approvalStatus: null },
-      { id: 9003, name: 'Sample Dairy', phone: '5550000103', vendorStatus: null, approvalStatus: null },
+      { id: 9002, name: 'Sample Spice Corner', phone: null, vendorStatus: null, approvalStatus: null, areas: [] },
+      { id: 9003, name: 'Sample Dairy', phone: '5550000103', vendorStatus: null, approvalStatus: null, areas: ['560043', '560076'] },
+      { id: 9007, name: 'Sample Oils', phone: null, vendorStatus: null, approvalStatus: null, areas: ['560011'] },
     ])
-    expect(read).toMatchObject({ page: 0, pageSize: 10, totalElements: 2, totalPages: 1 })
+    expect(read).toMatchObject({ page: 0, pageSize: 10, totalElements: 3, totalPages: 1 })
   })
 
   it('reads a bare list of vendors as a single page', () => {

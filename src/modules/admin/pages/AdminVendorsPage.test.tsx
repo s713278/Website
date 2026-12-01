@@ -14,8 +14,16 @@ function pageOf(items: PlatformVendorRow[], extra: Partial<PlatformPage<Platform
   return { items, page: 0, pageSize: 10, totalElements: items.length, totalPages: 1, ...extra }
 }
 
-const PICKLES: PlatformVendorRow = { id: 9001, name: 'Sample Pickle House', phone: '5550000101', vendorStatus: 'ACTIVE', approvalStatus: 'APPROVED' }
-const BARE: PlatformVendorRow = { id: 9002, name: 'Sample Spice Corner', phone: null, vendorStatus: null, approvalStatus: null }
+const PICKLES: PlatformVendorRow = { id: 9001, name: 'Sample Pickle House', phone: '5550000101', vendorStatus: 'ACTIVE', approvalStatus: 'APPROVED', areas: ['560038'] }
+const BARE: PlatformVendorRow = { id: 9002, name: 'Sample Spice Corner', phone: null, vendorStatus: null, approvalStatus: null, areas: [] }
+
+function vendorRow(name: string) {
+  return screen.findByRole('row', { name: new RegExp(`^${name}`) })
+}
+
+function cellsOf(row: HTMLElement) {
+  return Array.from(row.querySelectorAll('th, td'), (cell) => cell.textContent)
+}
 
 let listVendors: MockInstance<typeof platformVendorsService.list>
 
@@ -28,33 +36,54 @@ function lastQuery() {
 }
 
 describe('AdminVendorsPage', () => {
-  it('lists vendors with their id, phone and store state, and how many there are', async () => {
+  it('lists vendors as store, area and store state, without a vendor total', async () => {
     render(<AdminVendorsPage />)
 
-    const pickles = await screen.findByRole('listitem', { name: 'Sample Pickle House' })
-    expect(within(pickles).getByText('ID 9001')).toBeTruthy()
-    expect(within(pickles).getByText('5550000101')).toBeTruthy()
-    expect(within(pickles).getByText('Active')).toBeTruthy()
-    expect(within(pickles).getByText('Approved')).toBeTruthy()
+    const table = await screen.findByRole('table')
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Store', 'Area', 'Store state'])
+    expect(cellsOf(await vendorRow('Sample Pickle House'))).toEqual(['Sample Pickle House5550000101', '560038', 'Open'])
 
     // A field the backend did not send is left out, never guessed.
-    const bare = screen.getByRole('listitem', { name: 'Sample Spice Corner' })
-    expect(bare.textContent).toBe('Sample Spice CornerID 9002')
+    expect(cellsOf(await vendorRow('Sample Spice Corner'))).toEqual(['Sample Spice Corner', '', ''])
 
-    expect(screen.getByText('14').parentElement?.textContent).toMatch(/^14\s*vendors$/)
+    expect(screen.queryByText(/\b14\b/)).toBeNull()
     expect(lastQuery()).toEqual({ page: 0, pageSize: 10, searchKey: '' })
+  })
+
+  it('reads the store state from the account and approval states, as the vendor side ranks them', async () => {
+    const row = (id: number, vendorStatus: string | null, approvalStatus: string | null): PlatformVendorRow =>
+      ({ id, name: `Store ${id}`, phone: null, vendorStatus, approvalStatus, areas: [] })
+    listVendors.mockResolvedValue(pageOf([
+      row(1, 'ACTIVE', 'APPROVED'),
+      row(2, 'INACTIVE', 'PENDING'),
+      row(3, 'ACTIVE', 'PENDING'),
+      row(4, 'SUSPENDED', 'APPROVED'),
+      row(5, 'ACTIVE', 'REJECTED'),
+      row(6, 'ACTIVE', null),
+    ]))
+    render(<AdminVendorsPage />)
+
+    const states = await Promise.all([1, 2, 3, 4, 5, 6].map(async (id) => cellsOf(await vendorRow(`Store ${id}`))[2]))
+    expect(states).toEqual(['Open', 'Setting up', 'Under review', 'Suspended', 'Rejected', ''])
+  })
+
+  it('shows the first area a store serves and how many more', async () => {
+    listVendors.mockResolvedValue(pageOf([{ ...PICKLES, areas: ['560001', '560025', '560034'] }]))
+    render(<AdminVendorsPage />)
+    const area = cellsOf(await vendorRow('Sample Pickle House'))[1]
+    expect(area).toBe('560001 +2')
   })
 
   it('offers nothing that changes a vendor', async () => {
     render(<AdminVendorsPage />)
-    const pickles = await screen.findByRole('listitem', { name: 'Sample Pickle House' })
+    const pickles = await vendorRow('Sample Pickle House')
     expect(within(pickles).queryByRole('button')).toBeNull()
     expect(within(pickles).queryByRole('link')).toBeNull()
   })
 
   it('searches by business name from the first page', async () => {
     render(<AdminVendorsPage />)
-    await screen.findByRole('listitem', { name: 'Sample Pickle House' })
+    await vendorRow('Sample Pickle House')
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     await waitFor(() => expect(lastQuery()?.page).toBe(1))
 
@@ -68,7 +97,7 @@ describe('AdminVendorsPage', () => {
 
   it('pages through and changes how many rows a page shows', async () => {
     render(<AdminVendorsPage />)
-    await screen.findByRole('listitem', { name: 'Sample Pickle House' })
+    await vendorRow('Sample Pickle House')
     expect(screen.getByText('Page 1 of 2')).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(true)
 
@@ -93,6 +122,6 @@ describe('AdminVendorsPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
 
-    expect(await screen.findByRole('listitem', { name: 'Sample Pickle House' })).toBeTruthy()
+    expect(await vendorRow('Sample Pickle House')).toBeTruthy()
   })
 })

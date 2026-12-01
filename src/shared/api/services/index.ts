@@ -106,7 +106,7 @@ export type { VendorStorefrontSettings } from '../mappers/vendor-storefront-sett
 export { vendorImagesService } from './vendor-images.service'
 export { platformProductsService, type PlatformProductQuery } from './platform-products.service'
 export type { RequestOptions } from '../types'
-export { platformCategoriesService, type PlatformCategoryQuery } from './platform-categories.service'
+export { platformCategoriesService } from './platform-categories.service'
 export { platformVendorsService, type PlatformVendorQuery } from './platform-vendors.service'
 export type { PlatformVendorRow } from '../mappers/platform-vendors'
 export type {

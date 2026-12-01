@@ -26,7 +26,7 @@ describe('platform vendors (live)', () => {
     const read = await platformVendorsService.list({ page: 1, pageSize: 25, searchKey: '  pickle ' }, { signal: controller.signal })
 
     expect(read).toEqual({
-      items: [{ id: 9001, name: 'Sample Pickle House', phone: '5550000101', vendorStatus: 'ACTIVE', approvalStatus: null }],
+      items: [{ id: 9001, name: 'Sample Pickle House', phone: '5550000101', vendorStatus: 'ACTIVE', approvalStatus: null, areas: [] }],
       page: 1,
       pageSize: 25,
       totalElements: 26,

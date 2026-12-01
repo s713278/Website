@@ -76,68 +76,25 @@ describe('AdminProductsPage', () => {
     expect(getStats).toHaveBeenLastCalledWith({ categoryId: 12 }, expect.anything())
 
     const counts = await screen.findByRole('list', { name: 'Dairy counts' })
-    expect(within(counts).getByText('18').parentElement?.textContent).toMatch(/18\s*products/)
-    expect(within(counts).getByText('6').parentElement?.textContent).toMatch(/6\s*need a photo/)
-    expect(within(counts).getByText('5').parentElement?.textContent).toMatch(/5\s*need features/)
-    // Badges: what still needs work reads as a warning, not in the brand green.
-    expect(within(counts).getByText('18').closest('[data-slot="badge"]')?.getAttribute('data-variant')).toBe('success')
-    expect(within(counts).getByText('6').closest('[data-slot="badge"]')?.getAttribute('data-variant')).toBe('warning')
-    expect(within(counts).getByText('5').closest('[data-slot="badge"]')?.getAttribute('data-variant')).toBe('warning')
-  })
-
-  it('follows the chosen category with the list and the counts, from the first page', async () => {
-    renderPage()
-    await screen.findByRole('listitem', { name: 'Whole Milk 1L' })
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    await waitFor(() => expect(lastListQuery()?.page).toBe(1))
-
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: '14' } })
-
-    await waitFor(() => expect(lastListQuery()).toMatchObject({ categoryId: 14, page: 0 }))
-    expect(getStats).toHaveBeenLastCalledWith({ categoryId: 14 }, expect.anything())
-  })
-
-  it('says the list covers one category when a filter link names none, until one is chosen', async () => {
-    renderPage('/admin/products?needsPhoto=1')
-    await waitFor(() => expect(lastListQuery()).toMatchObject({ categoryId: 12, needsPhoto: true }))
-    const note = await screen.findByText(/one category at a time/)
-    expect(note.textContent).toContain('Dairy')
-
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: '14' } })
-
-    await waitFor(() => expect(lastListQuery()).toMatchObject({ categoryId: 14, needsPhoto: true }))
-    expect(screen.queryByText(/one category at a time/)).toBeNull()
-  })
-
-  it('adds no category note without a filter, or with a category named', async () => {
-    renderPage('/admin/products?category=12&needsFeatures=1')
-    await screen.findByRole('listitem', { name: 'Whole Milk 1L' })
-    expect(screen.queryByText(/one category at a time/)).toBeNull()
-    cleanup()
-
-    renderPage()
-    await screen.findByRole('listitem', { name: 'Whole Milk 1L' })
-    expect(screen.queryByText(/one category at a time/)).toBeNull()
-  })
-
-  it('opens on the category named in the address', async () => {
-    renderPage('/admin/products?category=14')
-    await waitFor(() => expect(lastListQuery()).toMatchObject({ categoryId: 14 }))
-    expect((screen.getByLabelText('Category') as HTMLSelectElement).value).toBe('14')
+    await within(counts).findByText('18 products')
+    expect(within(counts).getByRole('button', { name: '6 need a photo' })).toBeTruthy()
+    expect(within(counts).getByRole('button', { name: '5 need features' })).toBeTruthy()
+    expect(screen.getByText(/^Set the main photo and features every store starts with\./)).toBeTruthy()
   })
 
   it('searches names and filters to products that need a photo or features', async () => {
     renderPage()
     await screen.findByRole('listitem', { name: 'Whole Milk 1L' })
 
+    expect(screen.getByLabelText('Search')).toBe(screen.getByRole('searchbox', { name: 'Search products' }))
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search products' }), { target: { value: 'ghee' } })
     await waitFor(() => expect(lastListQuery()).toMatchObject({ keyword: 'ghee', page: 0 }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Needs photo' }))
+    fireEvent.click(await screen.findByRole('button', { name: '6 need a photo' }))
     await waitFor(() => expect(lastListQuery()).toMatchObject({ needsPhoto: true, needsFeatures: false }))
-    expect(screen.getByRole('button', { name: 'Needs photo' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: '6 need a photo' }).getAttribute('aria-pressed')).toBe('true')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Needs features' }))
+    fireEvent.click(screen.getByRole('button', { name: '5 need features' }))
     await waitFor(() => expect(lastListQuery()).toMatchObject({ keyword: 'ghee', needsPhoto: true, needsFeatures: true }))
     // The counts describe the category, not the filtered list.
     expect(getStats).toHaveBeenLastCalledWith({ categoryId: 12 }, expect.anything())
@@ -181,14 +138,23 @@ describe('AdminProductsPage', () => {
     expect(await screen.findByRole('listitem', { name: 'Whole Milk 1L' })).toBeTruthy()
   })
 
-  it('shows a need count only when some product needs it', async () => {
+  it('shows a need count of 0 without the warning, and a filter without its count while the counts are missing', async () => {
     getStats.mockResolvedValue({ total: 18, needsPhoto: 0, needsFeatures: 3 })
     renderPage()
 
     const counts = await screen.findByRole('list', { name: 'Dairy counts' })
-    await waitFor(() => expect(counts.textContent).toMatch(/18\s*products/))
-    expect(counts.textContent).toMatch(/3\s*need features/)
-    expect(counts.textContent).not.toContain('need a photo')
+    await within(counts).findByText('18 products')
+    expect(within(counts).getByRole('button', { name: '0 need a photo' }).className).not.toContain('badge-warning')
+    expect(within(counts).getByRole('button', { name: '3 need features' }).className).toContain('badge-warning')
+  })
+
+  it('keeps both filters when the counts cannot be read', async () => {
+    getStats.mockRejectedValue(new Error('offline'))
+    renderPage()
+
+    expect(await screen.findByText('Counts unavailable')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Need a photo' }))
+    await waitFor(() => expect(lastListQuery()).toMatchObject({ needsPhoto: true }))
   })
 
   it('keeps the list when the counts fail', async () => {

@@ -2,6 +2,7 @@ import { ImagePlusIcon } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { createToastManager, Toaster } from '@/components/ui/toast'
+import { CATALOG_FIELD_LABEL, CatalogTools, type CatalogStat } from '@/modules/admin/components/CatalogTools'
 import { RetryButton } from '@/modules/admin/components/RetryButton'
 import { ADMIN_PRODUCT_EDITOR_COPY, platformProductDetailsSource } from '@/modules/admin/lib/admin-product-editor'
 import { PagingFooter } from '@/shared/components/PagingFooter'
@@ -23,63 +24,6 @@ import { LIST_ROW_HOVER } from '@/shared/lib/list-row-ui'
 import { cn } from '@/shared/lib/utils'
 
 const SEARCH_DELAY_MS = 300
-
-/** A filter that narrows the list; pressed while on. */
-function FilterToggle({ label, on, onToggle }: { label: string; on: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onToggle}
-      className={cn(
-        'inline-flex h-9 items-center rounded-full border px-3.5 text-sm font-semibold transition-colors motion-reduce:transition-none max-sm:h-11',
-        on
-          ? 'border-[var(--vc-tint-line)] bg-[var(--vc-tint)] text-[var(--vc-tint-ink)]'
-          : 'border-[var(--md-border)] bg-white text-slate-600 hover:border-[var(--vc-tint-line)] hover:text-[var(--vc-tint-ink)]',
-      )}
-    >
-      {label}
-    </button>
-  )
-}
-
-
-/** The category's counts. A count the backend did not send is left out, never guessed. */
-function Counts({ category, stats, failed, onRetry }: {
-  category: PlatformCategory
-  stats: PlatformProductStats | null
-  failed: boolean
-  onRetry: () => void
-}) {
-  if (failed) {
-    return (
-      <p className="flex items-baseline gap-2 text-sm text-[var(--md-muted)]">
-        Counts unavailable
-        <RetryButton label="Retry the counts" onRetry={onRetry} />
-      </p>
-    )
-  }
-  if (!stats) return <Spinner label="Loading counts" />
-  // The two "need" counts are work left to do, so they take the warning tone, not the brand
-  // green, and show only when something needs it.
-  const tiles = [
-    { value: stats.total, label: 'products', tone: 'success' as const },
-    { value: stats.needsPhoto, label: 'need a photo', tone: 'warning' as const },
-    { value: stats.needsFeatures, label: 'need features', tone: 'warning' as const },
-  ].filter((tile): tile is typeof tile & { value: number } => tile.value !== null && (tile.tone === 'success' || tile.value > 0))
-
-  return (
-    <ul aria-label={`${category.name} counts`} className="flex flex-wrap gap-2">
-      {tiles.map((tile) => (
-        <li key={tile.label}>
-          <Badge tone={tile.tone} className="h-7 px-3 text-sm font-normal">
-            <strong className="vc-num font-bold">{tile.value}</strong> {tile.label}
-          </Badge>
-        </li>
-      ))}
-    </ul>
-  )
-}
 
 function ProductRow({ product, onOpen }: { product: PlatformProductRow; onOpen: () => void }) {
   const frame = 'block size-14 shrink-0 overflow-hidden rounded-xl'
@@ -128,9 +72,11 @@ function ProductRow({ product, onOpen }: { product: PlatformProductRow; onOpen: 
 }
 
 /**
- * The platform catalog, one platform category at a time: name search, the needs-photo and
- * needs-features filters, the category's counts, and paging. A row opens the shared product
- * editor on the product's catalog default; a chosen photo uploads with Save.
+ * The platform catalog, one platform category at a time (no "All categories" choice: products are
+ * listed only per category, see API_GAPS "No platform product list across categories"): name
+ * search, the needs-photo and needs-features filters, the category's counts, and paging. A row
+ * opens the shared product editor on the product's catalog default; a chosen photo uploads with
+ * Save.
  *
  * The category and both filters live in the address (`category`, `needsPhoto`,
  * `needsFeatures`), so a link can open the screen already filtered.
@@ -145,6 +91,7 @@ export function AdminProductsPage() {
   const [categoriesToken, setCategoriesToken] = useState(0)
 
   const [search, setSearch] = useState('')
+  const searchId = useId()
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0])
@@ -161,8 +108,6 @@ export function AdminProductsPage() {
   const requestedId = Number(params.get('category'))
   const category = categories?.find((entry) => entry.id === requestedId) ?? categories?.[0] ?? null
   const categoryId = category?.id ?? null
-  // A filter link (Overview's "need" tiles) counts across the platform but names no category.
-  const filteredWithoutCategory = (needsPhoto || needsFeatures) && !params.get('category')
 
   const [editing, setEditing] = useState<EditedProduct | null>(null)
   // A photo saved in the open editor whose save did not finish, so the marks and counts still
@@ -180,7 +125,7 @@ export function AdminProductsPage() {
     const controller = new AbortController()
     setCategoriesFailed(false)
     void platformCategoriesService
-      .listAll({ signal: controller.signal })
+      .listAll({}, { signal: controller.signal })
       .then((list) => {
         if (!cancelled) setCategories(list)
       })
@@ -296,109 +241,111 @@ export function AdminProductsPage() {
 
   const totalPages = Math.max(1, products?.totalPages ?? 1)
 
+  // The two "need" counts are the category's work left to do; each is also its filter.
+  const statChips: CatalogStat[] = [
+    ...(stats?.total == null ? [] : [{ count: stats.total, label: stats.total === 1 ? 'product' : 'products' }]),
+    {
+      count: stats?.needsPhoto ?? null,
+      label: 'need a photo',
+      need: true,
+      filter: { on: needsPhoto, onToggle: () => updateParams({ needsPhoto: needsPhoto ? null : '1' }) },
+    },
+    {
+      count: stats?.needsFeatures ?? null,
+      label: 'need features',
+      need: true,
+      filter: { on: needsFeatures, onToggle: () => updateParams({ needsFeatures: needsFeatures ? null : '1' }) },
+    },
+  ]
+
   return (
     <>
-      <DashboardPanel
-        title="Platform products"
-        action={loading && products !== null ? <Spinner label="Updating products" /> : null}
-      >
-        <div className="grid gap-3">
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
-            <label className="grid gap-1 text-xs font-semibold text-[var(--md-muted)]">
-              Category
-              <select
-                className={LIST_SELECT_CLASS}
-                value={category.id}
-                onChange={(event) => updateParams({ category: event.target.value })}
-              >
-                {categories.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+      <div className="grid gap-4">
+        <CatalogTools
+          lead="Set the main photo and features every store starts with. A shop can replace both, and still sets its own price."
+          statsLabel={`${category.name} counts`}
+          stats={statChips}
+          statsNote={statsFailed ? (
+            <p className="flex items-baseline gap-2 text-sm text-[var(--md-muted)]">
+              Counts unavailable
+              <RetryButton label="Retry the counts" onRetry={() => setStatsToken((token) => token + 1)} />
+            </p>
+          ) : stats === null ? <Spinner label="Loading counts" /> : null}
+        >
+          <div className={CATALOG_FIELD_LABEL}>
+            <label htmlFor={searchId}>Search</label>
             <SearchField
-              className="self-end"
+              id={searchId}
               value={search}
               onChange={setSearch}
-              placeholder="Search product names…"
+              placeholder="Tomato or paneer"
               aria-label="Search products"
               minChars={1}
             />
           </div>
+          <label className={CATALOG_FIELD_LABEL}>
+            Category
+            <select
+              className={cn(LIST_SELECT_CLASS, 'font-normal')}
+              value={category.id}
+              onChange={(event) => updateParams({ category: event.target.value })}
+            >
+              {categories.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </CatalogTools>
 
-          {filteredWithoutCategory ? (
-            <p className="text-sm text-[var(--md-muted)]">
-              Showing {category.name}. Products are listed one category at a time; choose another category to
-              see its products.
-            </p>
-          ) : null}
+        <DashboardPanel
+          title="Platform products"
+          action={loading && products !== null ? <Spinner label="Updating products" /> : null}
+        >
+          <div>
+            {products === null ? (
+              error ? (
+                <LoadError message={error} onRetry={reload} />
+              ) : (
+                <RowSkeleton label="Loading products" rowClassName="h-[5.25rem] rounded-xl" className="gap-2.5" />
+              )
+            ) : (
+              <>
+                {error ? <LoadError message={error} onRetry={reload} className="mb-4" /> : null}
+                <div
+                  aria-busy={loading || undefined}
+                  className={cn('transition-opacity motion-reduce:transition-none', loading && 'opacity-60')}
+                >
+                  {products.items.length ? (
+                    <ul className="vc-rows border-t border-[var(--vc-edge)]">
+                      {products.items.map((product) => (
+                        <ProductRow key={product.id} product={product} onOpen={() => openProduct(product)} />
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="px-4 py-8 text-center text-sm text-[var(--md-muted)]">
+                      <span className="mb-1 block font-semibold text-foreground">No products match</span>
+                      Try another category, search or filter.
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-2">
-              <FilterToggle
-                label="Needs photo"
-                on={needsPhoto}
-                onToggle={() => updateParams({ needsPhoto: needsPhoto ? null : '1' })}
-              />
-              <FilterToggle
-                label="Needs features"
-                on={needsFeatures}
-                onToggle={() => updateParams({ needsFeatures: needsFeatures ? null : '1' })}
-              />
-            </div>
-            <Counts
-              category={category}
-              stats={stats}
-              failed={statsFailed}
-              onRetry={() => setStatsToken((token) => token + 1)}
+            <PagingFooter
+              page={page}
+              totalPages={totalPages}
+              pageSize={pageSize}
+              onPage={setPage}
+              onPageSize={(size) => {
+                setPageSize(size)
+                setPage(0)
+              }}
             />
           </div>
-        </div>
-
-        <div className="mt-3.5">
-          {products === null ? (
-            error ? (
-              <LoadError message={error} onRetry={reload} />
-            ) : (
-              <RowSkeleton label="Loading products" rowClassName="h-[5.25rem] rounded-xl" className="gap-2.5" />
-            )
-          ) : (
-            <>
-              {error ? <LoadError message={error} onRetry={reload} className="mb-4" /> : null}
-              <div
-                aria-busy={loading || undefined}
-                className={cn('transition-opacity motion-reduce:transition-none', loading && 'opacity-60')}
-              >
-                {products.items.length ? (
-                  <ul className="vc-rows border-t border-[var(--vc-edge)]">
-                    {products.items.map((product) => (
-                      <ProductRow key={product.id} product={product} onOpen={() => openProduct(product)} />
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="px-4 py-8 text-center text-sm text-[var(--md-muted)]">
-                    <span className="mb-1 block font-semibold text-[var(--md-ink)]">No products match</span>
-                    Try another category, search or filter.
-                  </p>
-                )}
-              </div>
-            </>
-          )}
-
-          <PagingFooter
-            page={page}
-            totalPages={totalPages}
-            pageSize={pageSize}
-            onPage={setPage}
-            onPageSize={(size) => {
-              setPageSize(size)
-              setPage(0)
-            }}
-          />
-        </div>
-      </DashboardPanel>
+        </DashboardPanel>
+      </div>
       <ProductDetailsEditor
         source={editorSource}
         copy={ADMIN_PRODUCT_EDITOR_COPY}

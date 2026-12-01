@@ -9,13 +9,11 @@ import {
   type PlatformBusinessType,
   type PlatformCategory,
   type PlatformCategoryDetails,
-  type PlatformPage,
 } from '../mappers/platform-catalog'
 import { mapVendorImageUrl } from '../mappers/vendor-images'
 import { isLiveApi } from '../mode'
 import type { RequestOptions } from '../types'
 import { demoDelay } from './demo-delay'
-import { demoPage } from './platform-request'
 
 /** The largest page the picker asks for; the list endpoint has no "all" option. */
 const PICKER_PAGE_SIZE = 100
@@ -42,43 +40,29 @@ async function readEveryPage<T>(
 }
 
 /**
- * Every platform category, for the Products screen's category picker: GET /v1/categories/
- * read page by page until the last one.
+ * Every platform category, or every one of a business type: GET /v1/categories/ read page by
+ * page until the last one. The Products picker takes them all; Categories counts, searches and
+ * pages them in the browser, because the list has no name search and no "needs" filters.
  */
-async function listAll(config: RequestOptions = {}): Promise<PlatformCategory[]> {
-  if (!isLiveApi()) {
-    await demoDelay()
-    return mapPlatformPage({ result: DEMO_PLATFORM_CATEGORIES }, mapPlatformCategory, { page: 0, pageSize: PICKER_PAGE_SIZE }).items
-  }
-  return readEveryPage((params) => platformCatalogService.listCategories(params, config), mapPlatformCategory)
-}
-
-export type PlatformCategoryQuery = {
-  /** Zero-based. */
-  page: number
-  pageSize: number
-  /** Only this business type's categories; every category when left out. */
-  businessTypeId?: number
-}
-
-/** One page of platform categories, as GET /v1/categories/ answers it. There is no name search. */
-async function list(query: PlatformCategoryQuery, config: RequestOptions = {}): Promise<PlatformPage<PlatformCategory>> {
-  const requested = { page: query.page, pageSize: query.pageSize }
-
+async function listAll(
+  query: { businessTypeId?: number } = {},
+  config: RequestOptions = {},
+): Promise<PlatformCategory[]> {
+  const { businessTypeId } = query
   if (!isLiveApi()) {
     await demoDelay()
     const matches = DEMO_PLATFORM_CATEGORIES.filter(
-      (category) => query.businessTypeId == null || category.business_type_id === query.businessTypeId,
+      (category) => businessTypeId == null || category.business_type_id === businessTypeId,
     )
-    return mapPlatformPage(demoPage(matches, query), mapPlatformCategory, requested)
+    return mapPlatformPage({ result: matches }, mapPlatformCategory, { page: 0, pageSize: PICKER_PAGE_SIZE }).items
   }
-
-  const response = await platformCatalogService.listCategories({
-    pageNumber: query.page,
-    pageSize: query.pageSize,
-    ...(query.businessTypeId == null ? {} : { business_type_id: query.businessTypeId }),
-  }, config)
-  return mapPlatformPage(response, mapPlatformCategory, requested)
+  return readEveryPage(
+    (params) => platformCatalogService.listCategories(
+      businessTypeId == null ? params : { ...params, business_type_id: businessTypeId },
+      config,
+    ),
+    mapPlatformCategory,
+  )
 }
 
 /** How many platform categories there are (the list's total), or `null` when the response omits it. */
@@ -160,4 +144,4 @@ async function saveDescription(category: PlatformCategoryDetails, description: s
   await platformCatalogService.updateCategory(category.id, body)
 }
 
-export const platformCategoriesService = { listAll, list, getTotal, listBusinessTypes, get, uploadImage, saveDescription }
+export const platformCategoriesService = { listAll, getTotal, listBusinessTypes, get, uploadImage, saveDescription }

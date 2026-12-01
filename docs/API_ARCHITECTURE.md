@@ -875,15 +875,17 @@ reads use `skipAuth`). `src/shared/api/mappers/platform-catalog.ts` owns the map
   `image_path`, which the backend refuses.
 - **`platformProductsService.uploadPhoto`** — `POST /v1/catalog/products/{product_id}/image`, multipart
   `file`; returns the response's `image_url`, which changes on every upload. No removal exists.
-- **`platformCategoriesService.listAll`** — every platform category for the Products picker:
-  `GET /v1/categories/` page by page (100 per page) until the last page.
+- **`platformCategoriesService.listAll`** — every platform category, or every one of a
+  `businessTypeId` (sent as `business_type_id`): `GET /v1/categories/` page by page (100 per page)
+  until the last page. The Products picker reads them all. `/admin/categories` reads them once per
+  business type and searches (name or business type), counts the categories that need an image or
+  a description, filters to them and pages in the browser, since the endpoint has no name search,
+  "needs" filters or counts ([gap](./API_GAPS.md#still-open)). One page holds today's catalog; a
+  larger one costs one more read per 100 categories.
 - **Editor.** `/admin/products` opens the shared `ProductDetailsEditor` (`src/shared/components/`) with
   `platformProductDetailsSource(categoryId)` and admin copy (`src/modules/admin/lib/admin-product-editor.ts`),
   so a chosen photo uploads with Save, as on the vendor side. The details read carries the photo, so the
   source's details and photo reads of one load share a single request.
-- **`platformCategoriesService.list`** — one page of `GET /v1/categories/` for `/admin/categories`,
-  with `business_type_id` only when filtered. The endpoint has no name search, so the page filters
-  only its loaded rows by name ([gap](./API_GAPS.md#still-open)).
 - **`platformCategoriesService.getTotal`** — `GET /v1/categories/` at page size 1 for the Overview
   category tile; answers `total_elements`, or `null` when the response does not state it (never
   the page's row count).
@@ -926,18 +928,21 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
 - **Row shape checked on QA, not in the contract.** The contract types the response as the generic
   `APIResponseObject` with no example. Rows are read in the shape QA answered with an admin token
   on 1 December 2026: `vendor_id` (else `id`), `business_name`, `contact_number`, `status` and
-  `approval_status` map to `{ id, name, phone, vendorStatus, approvalStatus }`. A row without an
-  id or business name is dropped; any other missing field is `null` and the row leaves it out. A
+  `approval_status` map to `{ id, name, phone, vendorStatus, approvalStatus }`, and `zip_codes`
+  (a list or a comma-separated string; blanks dropped) to `areas`, the store's pincodes, empty
+  when absent. A row without an id or business name is dropped; any other missing field is `null`
+  and the row leaves it out. The table shows Store, Area (the first pincode, then `+n` for the
+  rest) and Store state; there is no Plan column ([gap](./API_GAPS.md#still-open)). A
   `PaginationResponse` or a bare list are both accepted. QA ignored `pageSize` (100 rows a page);
   see [API_GAPS.md](./API_GAPS.md#still-open).
 - **Overview.** `/admin/overview` reads `platformVendorsService.getTotal`,
   `platformCategoriesService.getTotal` and the whole-catalog `platformProductsService.getStats`,
-  each on its own: a failed read, or a `null` count, marks only its tiles **Unavailable**, never 0;
-  a failed read also offers **Retry**. The "need a photo" and "need features" tiles open
-  `/admin/products?needsPhoto=1` and `?needsFeatures=1`; with no `category`, Products opens its
-  first category and notes that products are listed one category at a time, since products are
-  listed only per category ([gap](./API_GAPS.md#still-open)). `GET /v1/users/{user_id}/dashboard`
-  is not read: nothing shows it is platform-wide for an admin token.
+  each on its own, for the Vendors, Categories and Products tiles (the stats read's need counts
+  are not shown there): a failed read, or a `null` count, marks only its tile **Unavailable**,
+  never 0; a failed read also offers **Retry**. Three reads, no more: vendor counts by store state
+  would mean paging every vendor, and no platform order count exists, so neither has a tile
+  ([gaps](./API_GAPS.md#still-open)). `GET /v1/users/{user_id}/dashboard` is not read: nothing
+  shows it is platform-wide for an admin token.
 - **Demo.** The sample vendors are searched (name or phone contains, exact id) and paged in memory,
   then passed through the same mapper. Every sample phone number starts with 555.
 

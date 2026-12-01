@@ -32,6 +32,22 @@ function RailFoot() {
   )
 }
 
+/**
+ * Says whose work this side is, under the top bar of every admin page. The reference's banner
+ * is a note to whoever edits that file; this keeps its shape with words for the administrator.
+ */
+function AdminBanner() {
+  return (
+    <div
+      role="note"
+      className="mx-[var(--vc-gutter)] mt-4 rounded-[var(--vc-radius)] border border-[var(--vc-tint-line)] bg-[image:var(--vc-banner)] px-4 py-3 text-sm text-slate-700 dark:text-slate-200"
+    >
+      <strong className="font-semibold">Admin.</strong> You look after the shared catalog and see every store. Each
+      vendor manages only their own store.
+    </div>
+  )
+}
+
 /** The administrator's dashboard: the shared shell with the admin navigation. */
 export function AdminShell() {
   const { pathname } = useLocation()
@@ -44,6 +60,7 @@ export function AdminShell() {
       subtitle="Platform catalog"
       railHead={<SideSwitch current="admin" />}
       railFoot={<RailFoot />}
+      banners={<AdminBanner />}
     />
   )
 }

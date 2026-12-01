@@ -94,6 +94,7 @@ function EditorBody({
   const frameRef = useRef<HTMLButtonElement>(null)
   const descriptionId = useId()
   const hintId = useId()
+  const generateNoteId = useId()
   const imageHintId = useId()
   const imageStatusId = useId()
   const imageErrorId = useId()
@@ -317,6 +318,7 @@ function EditorBody({
                   size="sm"
                   className="rounded-full bg-white"
                   title="Not available yet"
+                  aria-describedby={generateNoteId}
                   disabled={saving}
                   onClick={() => setGenerateNotice(true)}
                 >
@@ -324,6 +326,9 @@ function EditorBody({
                   Generate with AI
                   <Badge tone="neutral">Later</Badge>
                 </Button>
+                <span id={generateNoteId} className="sr-only">
+                  Not available yet. It writes nothing.
+                </span>
               </div>
               <Textarea
                 id={descriptionId}

@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { RetryButton } from '@/modules/admin/components/RetryButton'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
-import {
-  platformCategoriesService,
-  platformProductsService,
-  platformVendorsService,
-  type PlatformProductStats,
-} from '@/shared/api'
+import { platformCategoriesService, platformProductsService, platformVendorsService } from '@/shared/api'
 import { LoadingSkeleton } from '@/shared/components'
 
 /** A read in flight, its answer, or its failure. Each tile's read settles on its own. */
@@ -49,7 +43,7 @@ function figure<T>(read: Read<T>, pick: (value: T) => number | null): number | n
 const tileClass =
   'block rounded-[var(--vc-radius)] border border-[var(--vc-edge)] bg-[var(--vc-panel)] px-4 py-3.5 shadow-[var(--vc-shadow)]'
 
-/** Retries a failed read; given only to the tile that announces that read, so it shows once. */
+/** Retries a failed read from its tile. */
 type TileRetry = { label: string; onRetry: () => void }
 
 /**
@@ -57,20 +51,19 @@ type TileRetry = { label: string; onRetry: () => void }
  * backend did not give is never shown as 0. The space between label and value keeps a linked
  * tile's accessible name from running them together.
  */
-function CountTile({ label, value, loadingLabel, retry, to }: {
+function CountTile({ label, value, loadingLabel, retry }: {
   label: string
   value: number | null | undefined
-  /** Announced while this tile's read is in flight; tiles sharing a read announce it once. */
-  loadingLabel?: string
-  retry?: TileRetry | null
-  to?: string
+  /** Announced while this tile's read is in flight. */
+  loadingLabel: string
+  retry: TileRetry | null
 }) {
-  const body = (
-    <>
+  return (
+    <div data-tile className={tileClass}>
       <span className="vc-label block">{label}</span>{' '}
       {value === undefined ? (
         <>
-          {loadingLabel ? <span role="status" aria-label={loadingLabel} className="sr-only" /> : null}
+          <span role="status" aria-label={loadingLabel} className="sr-only" />
           <LoadingSkeleton className="mt-1.5 h-8 w-12" />
         </>
       ) : value === null ? (
@@ -81,36 +74,31 @@ function CountTile({ label, value, loadingLabel, retry, to }: {
       ) : (
         <span className="font-display vc-num mt-1.5 block text-2xl font-bold">{value}</span>
       )}
-    </>
-  )
-  return to ? (
-    <Link to={to} data-tile className={`${tileClass} transition hover:border-[var(--vc-tint-line)]`}>
-      {body}
-    </Link>
-  ) : (
-    <div data-tile className={tileClass}>
-      {body}
     </div>
   )
 }
 
 /**
- * The platform at a glance: only the counts a backend read answers. Each read loads on its
- * own, so one failure marks only its tiles unavailable, with a Retry. The two "need" tiles
- * open Products with that filter on; Products shows one category at a time, so it opens on
- * its first category while the counts here are platform-wide.
+ * The platform at a glance: only the counts a backend read answers, one read each. Each loads
+ * on its own, so one failure marks only its tile unavailable, with a Retry. Vendor counts by
+ * store state and orders today have no backing read (API_GAPS.md), so they are not shown.
  */
 export function AdminOverviewPage() {
   const [vendors, retryVendors] = useRead(readVendorTotal)
   const [categories, retryCategories] = useRead(readCategoryTotal)
   const [stats, retryStats] = useRead(readProductStats)
-  const productFigure = (pick: (value: PlatformProductStats) => number | null) => figure(stats, pick)
   const retryIfFailed = (read: Read<unknown>, label: string, onRetry: () => void): TileRetry | null =>
     read.state === 'failed' ? { label, onRetry } : null
 
   return (
-    <DashboardPanel title="Platform overview">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+    <div className="grid gap-4">
+      <DashboardPanel>
+        <h2 className="vc-label">Admin</h2>
+        <p className="mt-1 text-sm text-[var(--md-muted)]">
+          The marketplace at a glance: vendors on the platform, and the size of the shared catalog.
+        </p>
+      </DashboardPanel>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <CountTile
           label="Vendors"
           value={figure(vendors, (total) => total)}
@@ -125,13 +113,11 @@ export function AdminOverviewPage() {
         />
         <CountTile
           label="Products"
-          value={productFigure((s) => s.total)}
-          loadingLabel="Loading the product counts"
-          retry={retryIfFailed(stats, 'Retry the product counts', retryStats)}
+          value={figure(stats, (s) => s.total)}
+          loadingLabel="Loading the product count"
+          retry={retryIfFailed(stats, 'Retry the product count', retryStats)}
         />
-        <CountTile label="Need a photo" value={productFigure((s) => s.needsPhoto)} to="/admin/products?needsPhoto=1" />
-        <CountTile label="Need features" value={productFigure((s) => s.needsFeatures)} to="/admin/products?needsFeatures=1" />
       </div>
-    </DashboardPanel>
+    </div>
   )
 }

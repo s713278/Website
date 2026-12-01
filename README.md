@@ -296,11 +296,11 @@ demo-only tooling and are not the login UI. Their demo credentials are:
 | `/vendor` | Protected vendor dashboard |
 | `/vendor/plan` | Vendor platform billing; the Live API reads the backend billing API, and demo mode is simulated |
 | `/vendor/orders`, `/vendor/orders/subscriptions`, `/vendor/orders/:orderId`, `/vendor/products`, `/vendor/storefront`, `/vendor/settings` | Protected vendor dashboard, in its own shell outside the customer chrome |
-| `/admin` | Admin dashboard (ADMIN role only); redirects to `/admin/overview` |
-| `/admin/overview` | Platform counts with a backing read: vendors, categories, products, products needing a photo or features (each opens Products filtered); a failed count shows as unavailable |
-| `/admin/products` | Platform products of one platform category: search, needs-photo and needs-features filters, counts, paging; a row opens the product editor (photo, description and features; a chosen photo is previewed, can be undone or chosen again, and uploads with Save before the text) |
-| `/admin/categories` | Platform categories: business type filter, name filter over the loaded page, paging; edit a category's image and description |
-| `/admin/vendors` | Every vendor on the platform, read-only: search by business name, paging |
+| `/admin` | Admin dashboard (ADMIN role only); redirects to `/admin/overview`. A note banner under the top bar on every admin page says whose work this side is |
+| `/admin/overview` | Platform counts with a backing read, one read each: vendors, categories, products; a failed count shows as unavailable. Vendor counts by store state and orders today wait on the backend (API_GAPS) |
+| `/admin/products` | Platform products of one platform category: search and category select under the category's counts (products, need a photo, need features; each need count is also its filter), paging; a row opens the product editor (photo, description and features; a chosen photo is previewed, can be undone or chosen again, and uploads with Save before the text) |
+| `/admin/categories` | Platform categories, read once per business type: search by name or business type, counts (categories, need an image, need a description; each need count is also its filter), paging in the browser; edit a category's image and description |
+| `/admin/vendors` | Every vendor on the platform, read-only, as store, area and store state: search by business name, paging; no vendor total (Overview has it). No plan column yet (API_GAPS) |
 
 ## Documentation
 

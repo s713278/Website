@@ -204,12 +204,12 @@ describe('admin routes', () => {
     expect(within(rail).getAllByRole('link').filter((link) => link.closest('nav'))
       .map((link) => link.textContent)).toEqual(['Overview', 'Vendors', 'Categories', 'Products'])
     expect(await screen.findByRole('heading', { name: 'Overview', level: 1 })).toBeTruthy()
-    expect(await screen.findByText('Need a photo')).toBeTruthy()
+    expect(await screen.findByText(/^The marketplace at a glance/)).toBeTruthy()
     expect(window.location.pathname).toBe('/admin/overview')
   })
 
   it('opens Categories for an administrator', async () => {
-    vi.spyOn(platformCategoriesService, 'list').mockResolvedValue({ items: [], page: 0, pageSize: 10, totalElements: 0, totalPages: 1 })
+    vi.spyOn(platformCategoriesService, 'listAll').mockResolvedValue([])
     vi.spyOn(platformCategoriesService, 'listBusinessTypes').mockResolvedValue([])
     signIn({ role: 'admin', roles: ['admin'] })
     window.history.pushState({}, '', '/admin/categories')
