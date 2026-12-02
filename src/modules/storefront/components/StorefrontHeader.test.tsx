@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
 import { configureApiClient } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
@@ -87,7 +87,7 @@ describe('StorefrontHeader actions', () => {
     expect(actionOrder().at(-1)).toBe('Cart, 2 items')
   })
 
-  it('leads from the shop home back to the store directory', () => {
+  it('leads from the shop home back to the store directory',async () => {
     setMode(false)
     const router = createMemoryRouter(
       [{ path: '*', element: <StorefrontHeader storeId="test-store" storeName="Green Bowl Grocers" /> }],
@@ -96,12 +96,14 @@ describe('StorefrontHeader actions', () => {
     render(<RouterProvider router={router} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
-    expect(router.state.location.pathname).toBe('/stores')
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/stores')
+    })
     expect(router.state.historyAction).toBe('REPLACE')
     expect(screen.queryByRole('link', { name: 'Neighbourhood Market' })).toBeNull()
   })
 
-  it('returns to the list already behind the shop, so the next back does not reopen it', () => {
+  it('returns to the list already behind the shop, so the next back does not reopen it', async () => {
     setMode(false)
     const router = createMemoryRouter(
       [{ path: '*', element: <StorefrontHeader storeId="273" storeName="DXN" /> }],
@@ -109,8 +111,10 @@ describe('StorefrontHeader actions', () => {
     )
     render(<RouterProvider router={router} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
-    expect(router.state.location.pathname).toBe('/stores')
+   fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/stores')
+    })
     expect(router.state.historyAction).toBe('POP')
   })
 })
