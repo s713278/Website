@@ -4,15 +4,19 @@ import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
 import { OrderFilterBar } from '@/modules/vendor/components/OrderFilterBar'
 import { OrderLedger } from '@/modules/vendor/components/OrderLedger'
 import { OrdersSectionTabs } from '@/modules/vendor/components/OrdersSectionTabs'
+import { RowSkeleton } from '@/modules/vendor/components/RowSkeleton'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import {
   canRecordPayment,
   forwardActionLabel,
   forwardRefusalMessage,
   nextVendorDeliveryStatus,
+  VENDOR_ORDER_DETAILS_SHOWN,
+  VENDOR_ORDER_WRITES_ENABLED,
 } from '@/modules/vendor/lib/order-actions'
 import {
   hasDeliveryRange,
+  NO_RANGE,
   rangeError,
   readOrdersQuery,
   subtotalHeading,
@@ -27,8 +31,8 @@ import {
 import { isoDay } from '@/modules/vendor/lib/work-queue'
 import type { DeliveryStatus, VendorOrderPage } from '@/modules/vendor/types/dashboard'
 import { getErrorMessage, isOrderAdvancePartial, isOrderTransitionRefused, vendorOrdersService } from '@/shared/api'
-import { Button, Spinner } from '@/shared/components'
-import { formatCurrency } from '@/shared/lib/utils'
+import { Button, LoadError, Skeleton, Spinner } from '@/shared/components'
+import { cn, formatCurrency } from '@/shared/lib/utils'
 
 /**
  * The screen a vendor works from: filter by delivery date, page through, open an order,
@@ -41,6 +45,9 @@ import { formatCurrency } from '@/shared/lib/utils'
  * makes it survive opening an order and coming back: history restores the URL, where
  * component state would have unmounted on the way out. It is also how Overview's status
  * counts link straight into a filtered view.
+ *
+ * TEMP(vendor-orders-minimal-rows): with status and delivery date hidden, so are the filters
+ * and the subtotal, and the list is every order, paged.
  */
 
 type SubtotalState = { kind: 'loading' } | SubtotalOutcome
@@ -64,7 +71,10 @@ function DeliveryWindowSubtotal({ heading, state }: { heading: string; state: Su
     <div className="mb-4 rounded-[var(--vc-radius)] border border-[var(--vc-tint-line)] bg-[var(--vc-tint)] px-4 py-3">
       <p className="text-xs font-semibold text-[var(--vc-tint-ink)]">{heading}</p>
       {state.kind === 'loading' ? (
-        <p className="mt-1 text-sm text-[var(--md-muted)]">Adding it up…</p>
+        <>
+          <span role="status" aria-label="Adding it up" className="sr-only">Adding it up</span>
+          <Skeleton className="mt-1 h-8 w-40" />
+        </>
       ) : null}
       {state.kind === 'total' ? (
         <p className="font-display vc-num mt-0.5 text-2xl font-bold">
@@ -95,7 +105,13 @@ export function VendorOrdersPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { search } = useLocation()
 
-  const query = useMemo(() => readOrdersQuery(searchParams), [searchParams])
+  // TEMP(vendor-orders-minimal-rows): a status or range already in the URL — from an older
+  // Overview link, or history — is dropped rather than narrowing a list with no filter on
+  // screen to clear it. With no range, the subtotal has nothing to total and sends nothing.
+  const query = useMemo(() => {
+    const read = readOrdersQuery(searchParams)
+    return VENDOR_ORDER_DETAILS_SHOWN ? read : { ...read, status: null, range: NO_RANGE }
+  }, [searchParams])
   const { status, page } = query
   const { startDate, endDate } = query.range
   // Fixed for the life of the screen: the preset chips must not shift under the vendor if
@@ -234,18 +250,26 @@ export function VendorOrdersPage() {
   }
 
   const orders = result?.orders ?? []
+  const firstLoad = loading && result === null
+  const refetching = loading && result !== null
 
   return (
     <div className="grid gap-4">
       <OrdersSectionTabs />
 
-      <DashboardPanel title="All orders">
-        <OrderFilterBar
-          status={status}
-          range={query.range}
-          today={today}
-          onApply={applyFilters}
-        />
+      <DashboardPanel
+        title="All orders"
+        action={refetching ? <Spinner label="Updating orders" /> : null}
+      >
+        {/* TEMP(vendor-orders-minimal-rows): no status chips or delivery dates to filter by. */}
+        {VENDOR_ORDER_DETAILS_SHOWN ? (
+          <OrderFilterBar
+            status={status}
+            range={query.range}
+            today={today}
+            onApply={applyFilters}
+          />
+        ) : null}
 
         {rangeIssue ? (
           <p className="mb-4 text-sm text-[var(--md-danger)]">{rangeIssue}</p>
@@ -258,85 +282,91 @@ export function VendorOrdersPage() {
         {actionError ? (
           <p className="mb-4 max-w-[68ch] text-sm text-[var(--md-danger)]">{actionError}</p>
         ) : null}
-        {loading ? <Spinner label="Loading orders…" /> : null}
+        {/* TEMP(vendor-orders-minimal-rows): the minimal row's own heights, phone and from `sm`. */}
+        {firstLoad ? (
+          <RowSkeleton
+            label="Loading orders"
+            rowClassName={VENDOR_ORDER_DETAILS_SHOWN ? undefined : 'h-[7rem] sm:h-[4.5rem]'}
+          />
+        ) : null}
 
-        {/*
-          A failed request and an empty list are different facts, and "No orders here" is the
-          wrong one to guess at: a vendor who reads it stops looking.
-        */}
+        {/* A failed request is not an empty list: "No orders here" would stop a vendor looking. */}
         {!loading && loadError ? (
-          <div className="rounded-lg border border-[var(--md-danger)] p-4">
-            <p className="max-w-[68ch] text-sm text-[var(--md-danger)]">{loadError}</p>
-            <p className="mt-1 text-sm text-[var(--md-muted)]">
-              This is a failed request, not an empty list.
-            </p>
-            <Button
-              size="sm"
-              variant="secondary"
-              className="mt-3"
-              onClick={() => setReloadToken((token) => token + 1)}
-            >
-              Try again
-            </Button>
-          </div>
+          <LoadError onRetry={() => setReloadToken((token) => token + 1)} />
         ) : null}
 
         {!loading && !loadError && !rangeIssue && !orders.length ? (
           <p className="px-4 py-8 text-center text-sm text-[var(--md-muted)]">
-            <span className="mb-1 block font-semibold text-[var(--md-ink)]">No orders here</span>
+            {/* TEMP(vendor-orders-minimal-rows): with no filters, empty means none at all. */}
+            <span className="mb-1 block font-semibold text-[var(--md-ink)]">
+              {VENDOR_ORDER_DETAILS_SHOWN ? 'No orders here' : 'No orders yet.'}
+            </span>
             {status || hasDeliveryRange(query.range)
               ? 'Nothing matches these filters. Widen the delivery dates or clear the status.'
               : 'When a customer orders from your store, it will show up here.'}
           </p>
         ) : null}
 
-        {!loading && !loadError && orders.length ? (
-          <OrderLedger
-            orders={orders}
-            todayIso={todayIso}
-            caption="Orders matching the current filters"
-            showAmount
-            /*
-              The filters ride along in history state so that the detail screen's own "Back to
-              orders" returns to this exact view. Browser back already would; a vendor who uses
-              the button on screen should not be punished for it by losing the range they typed.
-            */
-            linkState={{ from: `/vendor/orders${search}` }}
-            renderPaymentAction={(order) => {
-              // Reversal is deliberately detail-only: on a list a vendor is scrolling, and a
-              // paid flag flipped by accident is a flag nothing else can correct.
-              if (!canRecordPayment(order.deliveryStatus) || order.paymentStatus === 'PAID') {
-                return null
+        {!firstLoad && !loadError && orders.length ? (
+          <div
+            aria-busy={refetching || undefined}
+            className={cn('transition-opacity motion-reduce:transition-none', refetching && 'opacity-60')}
+          >
+            <OrderLedger
+              orders={orders}
+              todayIso={todayIso}
+              caption={
+                VENDOR_ORDER_DETAILS_SHOWN ? 'Orders matching the current filters' : 'All your orders'
               }
+              showAmount
+              /*
+                The filters ride along in history state so that the detail screen's own "Back to
+                orders" returns to this exact view. Browser back already would; a vendor who uses
+                the button on screen should not be punished for it by losing the range they typed.
+              */
+              linkState={{ from: `/vendor/orders${search}` }}
+              /*
+                TEMP(vendor-orders-read-only): both row controls wait on the order-writes switch.
+                Without them the ledger drops its "Next step" column; the handlers stay.
+              */
+              renderPaymentAction={VENDOR_ORDER_WRITES_ENABLED ? (order) => {
+                // Reversal is deliberately detail-only: on a list a vendor is scrolling, and a
+                // paid flag flipped by accident is a flag nothing else can correct.
+                if (!canRecordPayment(order.deliveryStatus) || order.paymentStatus === 'PAID') {
+                  return null
+                }
 
-              return (
-                <Button
-                  size="sm"
-                  variant="link"
-                  className="h-auto p-0 text-xs"
-                  disabled={payingId !== null}
-                  onClick={() => void recordPayment(order.id)}
-                >
-                  {payingId === order.id ? 'Saving…' : 'Mark paid'}
-                </Button>
-              )
-            }}
-            renderNextStep={(order) => {
-              const next = nextVendorDeliveryStatus(order.deliveryStatus)
-              if (!next) return null
+                return (
+                  <Button
+                    size="sm"
+                    variant="link"
+                    className="h-auto p-0 text-xs"
+                    disabled={payingId !== null}
+                    pending={payingId === order.id}
+                    onClick={() => void recordPayment(order.id)}
+                  >
+                    {payingId === order.id ? 'Saving…' : 'Mark paid'}
+                  </Button>
+                )
+              } : undefined}
+              renderNextStep={VENDOR_ORDER_WRITES_ENABLED ? (order) => {
+                const next = nextVendorDeliveryStatus(order.deliveryStatus)
+                if (!next) return null
 
-              return (
-                <Button
-                  size="sm"
-                  className="rounded-full"
-                  disabled={busyId !== null}
-                  onClick={() => void advance(order.id, order.deliveryStatus, next)}
-                >
-                  {busyId === order.id ? 'Working…' : forwardActionLabel(next)}
-                </Button>
-              )
-            }}
-          />
+                return (
+                  <Button
+                    size="sm"
+                    className="rounded-full"
+                    disabled={busyId !== null}
+                    pending={busyId === order.id}
+                    onClick={() => void advance(order.id, order.deliveryStatus, next)}
+                  >
+                    {busyId === order.id ? 'Working…' : forwardActionLabel(next)}
+                  </Button>
+                )
+              } : undefined}
+            />
+          </div>
         ) : null}
 
         {result && result.totalPages > 1 ? (

@@ -48,6 +48,14 @@ export function saveLocation(location: CustomerLocation) {
   }
 }
 
+export function clearSavedLocation() {
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
 export function homeQuery(location: CustomerLocation) {
   return {
     service_area: location.serviceArea,
@@ -56,9 +64,19 @@ export function homeQuery(location: CustomerLocation) {
   }
 }
 
-export function requestBrowserCoords(): Promise<{ latitude: number; longitude: number }> {
+const LOCATION_UNAVAILABLE = 'Could not access location. Allow location or enter a PIN / city.'
+const LOCATION_BLOCKED = 'Location is blocked for this site. Allow location, or enter a PIN / city.'
+const PERMISSION_DENIED = 1
+
+function geolocationCode(error: unknown): number | null {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return null
+  const code = (error as { code: unknown }).code
+  return typeof code === 'number' ? code : null
+}
+
+function readGpsCoords(): Promise<{ latitude: number; longitude: number }> {
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
       reject(new Error('Location is not supported in this browser.'))
       return
     }
@@ -68,10 +86,36 @@ export function requestBrowserCoords(): Promise<{ latitude: number; longitude: n
           latitude: pos.coords.latitude,
           longitude: pos.coords.longitude,
         }),
-      () => reject(new Error('Could not access location. Allow location or enter a PIN / city.')),
+      (error) => reject(error),
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 60_000 },
     )
   })
+}
+
+async function readIpCoords(): Promise<{ latitude: number; longitude: number }> {
+  const res = await fetch(
+    'https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=en',
+  )
+  if (!res.ok) throw new Error(LOCATION_UNAVAILABLE)
+  const data = (await res.json()) as { latitude?: unknown; longitude?: unknown }
+  if (typeof data.latitude !== 'number' || typeof data.longitude !== 'number') {
+    throw new Error(LOCATION_UNAVAILABLE)
+  }
+  return { latitude: data.latitude, longitude: data.longitude }
+}
+
+export async function requestBrowserCoords(): Promise<{ latitude: number; longitude: number }> {
+  try {
+    return await readGpsCoords()
+  } catch (error) {
+    if (geolocationCode(error) === PERMISSION_DENIED) throw new Error(LOCATION_BLOCKED, { cause: error })
+    try {
+      return await readIpCoords()
+    } catch (ipError) {
+      if (ipError instanceof Error && ipError.message === LOCATION_UNAVAILABLE) throw ipError
+      throw error instanceof Error ? error : new Error(LOCATION_UNAVAILABLE)
+    }
+  }
 }
 
 type ReversePayload = {
@@ -126,24 +170,21 @@ export async function lookupArea(query: string): Promise<CustomerLocation> {
   const props = feature?.properties || {}
 
   if (!coords || coords.length < 2) {
-    if (/^\d{6}$/.test(q)) {
-      const fallback = getSavedLocation() ?? FALLBACK_LOCATION
-      return { serviceArea: q, latitude: fallback.latitude, longitude: fallback.longitude, label: q }
-    }
     throw new Error('Could not find that pincode or city.')
   }
 
   const longitude = coords[0]
   const latitude = coords[1]
   const postcode = pinFrom(props.postcode)
-  const city = props.city || props.name || q
   const typedPin = /^\d{6}$/.test(q)
+  const placeName = props.city || (props.name && props.name.trim() !== q ? props.name.trim() : '')
+  const city = placeName || props.name || q
 
   return {
     serviceArea: typedPin ? q : postcode.length === 6 ? postcode : city,
     latitude,
     longitude,
-    label: typedPin ? `${city} ${q}` : postcode.length === 6 ? `${city} ${postcode}` : city,
+    label: typedPin ? (placeName ? `${placeName} ${q}` : q) : postcode.length === 6 ? `${city} ${postcode}` : city,
   }
 }
 

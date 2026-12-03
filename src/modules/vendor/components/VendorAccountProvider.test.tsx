@@ -9,6 +9,7 @@ import { invalidateVendorContext, loadVendorContext } from '@/modules/vendor/lib
 import { invalidateMeasurementCatalog } from '@/modules/vendor/lib/measurement-catalog-cache'
 import { invalidateOnboardingResources } from '@/modules/vendor/lib/onboarding-resource-cache'
 import { resetLiveBilling, resetLiveBillingPlansForTests } from '@/modules/vendor/store/live-billing'
+import { VENDOR_ORDER_DETAILS_SHOWN } from '@/modules/vendor/lib/order-actions'
 import { VendorOverviewPage } from '@/modules/vendor/pages/VendorOverviewPage'
 import {
   configureApiClient,
@@ -24,6 +25,9 @@ import { LiveHeaderButton } from './LiveBillingChrome'
 import { VendorAccountProvider } from './VendorAccountProvider'
 import fixtures from '../../../../docs/examples/vendor-billing/mock-responses.json'
 import type { VendorContext } from '@/shared/api'
+
+// TEMP(vendor-orders-minimal-rows): the open dashboard's orders panel is named by the switch.
+const ORDERS_PANEL_HEADING = VENDOR_ORDER_DETAILS_SHOWN ? 'What needs doing' : 'Latest orders'
 
 vi.mock('@/app/router/vendor-dashboard-chunks', () => ({ preloadVendorDashboard: vi.fn() }))
 
@@ -112,14 +116,14 @@ describe('VendorAccountProvider store state', () => {
     invalidateVendorContext('test-vendor')
     renderContext('ACTIVE', 'PENDING', 11)
 
-    expect(await screen.findByRole('heading', { name: 'What needs doing' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: ORDERS_PANEL_HEADING })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Setup incomplete' })).toBeNull()
   })
 
   it('opens the work queue for a submitted live PENDING store with completed onboarding', async () => {
     renderContext('ACTIVE', 'PENDING', 11)
 
-    expect(await screen.findByRole('heading', { name: 'What needs doing' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: ORDERS_PANEL_HEADING })).toBeTruthy()
     expect(screen.getByLabelText('Account approval').textContent).toBe('PENDING')
     expect(screen.queryByRole('link', { name: 'Continue setup' })).toBeNull()
   })
@@ -138,7 +142,7 @@ describe('VendorAccountProvider store state', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByRole('heading', { name: 'What needs doing' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: ORDERS_PANEL_HEADING })).toBeTruthy()
     expect(screen.getByLabelText('Account approval').textContent).toBe('APPROVED')
   })
 
@@ -305,5 +309,36 @@ describe('VendorAccountProvider first render', () => {
     expect(screen.getByLabelText('Account approval').textContent).toBe('APPROVED')
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
     expect(readContext).not.toHaveBeenCalled()
+  })
+})
+
+describe('VendorAccountProvider while loading and after a failure', () => {
+  it('shows the page loader while the context is read', () => {
+    vi.spyOn(vendorOnboardingService, 'getVendorContext').mockReturnValue(new Promise<never>(() => {}))
+    render(<MemoryRouter><VendorAccountProvider><AccountReading /></VendorAccountProvider></MemoryRouter>)
+
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy()
+    expect(screen.queryByText('Loading your store…')).toBeNull()
+    expect(screen.queryByLabelText('Account approval')).toBeNull()
+  })
+
+  it('shows the load error for a failed read, and Try again reads the context again', async () => {
+    const readContext = vi.spyOn(vendorOnboardingService, 'getVendorContext')
+      .mockRejectedValueOnce(new Error('Network down'))
+      .mockResolvedValue(mapVendorContext({
+        data: { vendor_id: 'test-vendor', vendor_status: 'ACTIVE', approval_status: 'APPROVED',
+          onboarding: { status: 'COMPLETED', next_step: 11 } },
+      }))
+    render(<MemoryRouter><VendorAccountProvider><AccountReading /></VendorAccountProvider></MemoryRouter>)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Something went wrong')
+    expect(screen.queryByText('Could not load your store')).toBeNull()
+    expect(screen.queryByText('Network down')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect((await screen.findByLabelText('Account approval')).textContent).toBe('APPROVED')
+    expect(readContext).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

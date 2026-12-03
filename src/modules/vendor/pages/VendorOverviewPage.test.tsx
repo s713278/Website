@@ -2,7 +2,7 @@
 
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { VendorAccountContext, type VendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import type {
@@ -15,7 +15,26 @@ import type {
 import { WORK_QUEUE_STATUSES } from '@/modules/vendor/lib/work-queue'
 import { vendorOrdersService, vendorProductsService, vendorService } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
+import { formatCurrency } from '@/shared/lib/utils'
 import { VendorOverviewPage } from './VendorOverviewPage'
+
+/**
+ * TEMP(vendor-orders-minimal-rows): the order-details switch is off, which hides the status
+ * tiles, the queue and the rows' status and delivery date. The tests written against them
+ * stay, forced on here; `undefined` reads the switch's real value, which is what the
+ * minimal-mode tests use.
+ */
+const orderDetails = vi.hoisted(() => ({ forced: true as boolean | undefined }))
+
+vi.mock('@/modules/vendor/lib/order-actions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/modules/vendor/lib/order-actions')>()
+  return {
+    ...actual,
+    get VENDOR_ORDER_DETAILS_SHOWN() {
+      return orderDetails.forced ?? actual.VENDOR_ORDER_DETAILS_SHOWN
+    },
+  }
+})
 
 /**
  * The clock is fixed so the queue window can be asserted against literal dates rather than
@@ -134,6 +153,7 @@ function order(
     deliveryStatus,
     paymentStatus: 'DUE',
     deliveryDate,
+    itemCount: null,
   }
 }
 
@@ -152,6 +172,9 @@ function stubQueue(orders: VendorOrderSummary[], lastPage = true) {
 function stubInsights(ordersByStatus: VendorInsights['ordersByStatus']) {
   return vi.spyOn(vendorService, 'getInsights').mockResolvedValue(insights(ordersByStatus))
 }
+
+const queuePanel = () =>
+  screen.getByRole('heading', { name: 'What needs doing' }).closest('[data-slot="card"]') as HTMLElement
 
 describe('VendorOverviewPage work queue', () => {
   it('does not declare the queue empty when later pages remain', async () => {
@@ -259,8 +282,60 @@ describe('VendorOverviewPage work queue', () => {
     renderFor()
     await settle()
 
-    expect(screen.getByText('This is a failed request, not an empty queue.')).toBeTruthy()
+    expect(within(queuePanel()).getByRole('alert').textContent).toContain('Something went wrong')
     expect(screen.queryByText('Nothing waiting')).toBeNull()
+  })
+
+  it('reads the queue again on Try again', async () => {
+    const list = vi.spyOn(vendorOrdersService, 'list')
+      .mockRejectedValueOnce(new Error('Network down'))
+      .mockResolvedValue(pageOf([]))
+    stubInsights({})
+
+    renderFor()
+    await settle()
+    fireEvent.click(within(queuePanel()).getByRole('button', { name: 'Try again' }))
+    await settle()
+
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(within(queuePanel()).queryByRole('alert')).toBeNull()
+    expect(screen.getByText('Nothing waiting')).toBeTruthy()
+  })
+
+  it('holds row placeholders under one status while the queue first loads', async () => {
+    vi.spyOn(vendorOrdersService, 'list').mockReturnValue(new Promise(() => {}))
+    stubInsights({})
+
+    renderFor()
+    await settle()
+
+    expect(within(queuePanel()).getByRole('status', { name: 'Loading what needs doing' })).toBeTruthy()
+    expect(within(queuePanel()).queryByRole('table')).toBeNull()
+    expect(screen.queryByText('Nothing waiting')).toBeNull()
+  })
+
+  it('keeps the current page on screen, dimmed, while the next page loads', async () => {
+    let respond!: (page: VendorOrderPage) => void
+    vi.spyOn(vendorOrdersService, 'list')
+      .mockResolvedValueOnce(pageOf([order('4021', 'PENDING', '2026-09-06')], false))
+      .mockReturnValueOnce(new Promise((resolve) => { respond = resolve }))
+    stubInsights({})
+
+    renderFor()
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await settle()
+
+    const busy = screen.getByRole('link', { name: 'Order #4021' }).closest('[aria-busy="true"]')
+    expect(busy?.className).toContain('opacity-60')
+    expect(within(queuePanel()).getByRole('status', { name: 'Updating what needs doing' })).toBeTruthy()
+    expect(within(queuePanel()).queryByRole('status', { name: 'Loading what needs doing' })).toBeNull()
+
+    await act(async () => { respond(pageOf([order('4030', 'PENDING', '2026-09-07')])) })
+    await settle()
+
+    expect(screen.getByRole('link', { name: 'Order #4030' }).closest('[aria-busy]')).toBeNull()
+    expect(within(queuePanel()).queryByRole('status')).toBeNull()
   })
 })
 
@@ -306,7 +381,7 @@ describe('VendorOverviewPage status counts', () => {
 describe('VendorOverviewPage loading layout', () => {
   const productsLink = () => screen.getByRole('link', { name: /^Products/ })
   const gridOf = () => productsLink().parentElement as HTMLElement
-  const placeholders = () => Array.from(gridOf().querySelectorAll('[aria-hidden="true"]'))
+  const placeholders = () => Array.from(gridOf().querySelectorAll(':scope > [aria-hidden="true"]'))
 
   it('reads the catalog while the counts are still pending', async () => {
     stubQueue([])
@@ -345,7 +420,7 @@ describe('VendorOverviewPage loading layout', () => {
     renderFor()
     await settle()
 
-    expect(screen.getByText('Insights are down')).toBeTruthy()
+    expect(within(gridOf().parentElement as HTMLElement).getByRole('alert').textContent).toContain('Something went wrong')
     expect(screen.queryByRole('status')).toBeNull()
     expect(placeholders()).toHaveLength(0)
     expect(gridOf().children).toHaveLength(1)
@@ -379,6 +454,22 @@ describe('VendorOverviewPage loading layout', () => {
     const names = Array.from(gridOf().querySelectorAll('a')).map((a) => a.textContent)
     expect(names).toEqual(['New 2', 'Confirmed 3', 'Out for delivery 4', 'Products 0'])
   })
+
+  it('reads the counts again on Try again', async () => {
+    stubQueue([])
+    const getInsights = vi.spyOn(vendorService, 'getInsights')
+      .mockRejectedValueOnce(new Error('Insights are down'))
+      .mockResolvedValue(insights({ PENDING: 1 }))
+
+    renderFor()
+    await settle()
+    fireEvent.click(within(gridOf().parentElement as HTMLElement).getByRole('button', { name: 'Try again' }))
+    await settle()
+
+    expect(getInsights).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('link', { name: 'New 1' })).toBeTruthy()
+  })
 })
 
 function size(skuId: string, productId: string | null): VendorSize {
@@ -409,6 +500,21 @@ describe('VendorOverviewPage product count', () => {
     await settle()
 
     expect(screen.getByRole('link', { name: 'Products —' })).toBeTruthy()
+  })
+
+  it('holds the Products cell with a placeholder while the catalog loads', async () => {
+    stubQueue([])
+    stubInsights({})
+    vi.spyOn(vendorProductsService, 'listSizes').mockReturnValue(new Promise(() => {}))
+
+    renderFor()
+    await settle()
+
+    const grid = screen.getByRole('link', { name: 'New 0' }).parentElement as HTMLElement
+    expect(screen.queryByRole('link', { name: /^Products/ })).toBeNull()
+    expect(grid.children).toHaveLength(WORK_QUEUE_STATUSES.length + 1)
+    expect(within(grid.lastElementChild as HTMLElement).getByRole('status', { name: 'Loading your product count' })).toBeTruthy()
+    expect(grid.textContent).not.toContain('…')
   })
 })
 
@@ -454,5 +560,112 @@ describe('VendorOverviewPage under StrictMode', () => {
     expect(list).toHaveBeenCalledTimes(1)
     expect(listSizes).toHaveBeenCalledTimes(1)
     expect(listSizes.mock.calls[0][1]?.aborted).toBe(false)
+  })
+})
+
+describe('VendorOverviewPage minimal rows', () => {
+  beforeEach(() => {
+    orderDetails.forced = undefined
+  })
+
+  afterEach(() => {
+    orderDetails.forced = true
+  })
+
+  const latestPanel = () =>
+    screen.getByRole('heading', { name: 'Latest orders' }).closest('[data-slot="card"]') as HTMLElement
+
+  it('lists the latest orders with no window, status or queue filtering', async () => {
+    const list = stubQueue([
+      order('4021', 'PENDING', '2026-09-06'),
+      order('4010', 'DELIVERED', '2026-09-02'),
+    ])
+    const getInsights = stubInsights({ PENDING: 4 })
+
+    renderFor()
+    await settle()
+
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(list).toHaveBeenCalledWith('vendor-1', { page: 0 })
+    // A finished order is not dropped: with no status shown, nothing tells it apart.
+    expect(within(latestPanel()).getByRole('link', { name: 'Order #4021' })).toBeTruthy()
+    expect(within(latestPanel()).getByRole('link', { name: 'Order #4010' })).toBeTruthy()
+    expect(within(latestPanel()).getAllByText(formatCurrency(320))).toHaveLength(2)
+    expect(within(latestPanel()).queryByText('New')).toBeNull()
+    expect(within(latestPanel()).getByRole('link', { name: 'See all' }).getAttribute('href')).toBe('/vendor/orders')
+    expect(screen.queryByRole('heading', { name: 'What needs doing' })).toBeNull()
+    expect(screen.queryByText(/Deliveries due/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull()
+    expect(getInsights).not.toHaveBeenCalled()
+  })
+
+  it('shows the order total from the same read, beside Products and no status tile', async () => {
+    const list = vi.spyOn(vendorOrdersService, 'list').mockResolvedValue({
+      ...pageOf([order('4021', 'PENDING', '2026-09-06')], false),
+      totalElements: 37,
+    })
+
+    renderFor()
+    await settle()
+
+    expect(list).toHaveBeenCalledTimes(1)
+    const tile = screen.getByRole('link', { name: 'Orders 37' })
+    expect(tile.getAttribute('href')).toBe('/vendor/orders')
+    const names = Array.from((tile.parentElement as HTMLElement).querySelectorAll('a')).map((a) => a.textContent)
+    expect(names).toEqual(['Orders 37', 'Products 0'])
+    expect(screen.queryByRole('link', { name: /^New/ })).toBeNull()
+  })
+
+  it('holds the Orders tile with a placeholder while the read is pending', async () => {
+    vi.spyOn(vendorOrdersService, 'list').mockReturnValue(new Promise(() => {}))
+
+    renderFor()
+    await settle()
+
+    const grid = screen.getByRole('link', { name: /^Products/ }).parentElement as HTMLElement
+    expect(grid.children).toHaveLength(2)
+    expect(grid.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
+    expect(screen.getByRole('status', { name: 'Loading latest orders' })).toBeTruthy()
+  })
+
+  it('shows a dash on the tile and an error in the panel when the read fails, and retries once', async () => {
+    const list = vi.spyOn(vendorOrdersService, 'list')
+      .mockRejectedValueOnce(new Error('Orders are down'))
+      .mockResolvedValue(pageOf([order('4021', 'PENDING', '2026-09-06')]))
+
+    renderFor()
+    await settle()
+
+    expect(screen.getByRole('link', { name: 'Orders —' })).toBeTruthy()
+    fireEvent.click(within(latestPanel()).getByRole('button', { name: 'Try again' }))
+    await settle()
+
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('link', { name: 'Orders 1' })).toBeTruthy()
+    expect(within(latestPanel()).getByRole('link', { name: 'Order #4021' })).toBeTruthy()
+  })
+
+  it('says there are no orders yet, and keeps the way to Orders', async () => {
+    stubQueue([])
+
+    renderFor()
+    await settle()
+
+    expect(within(latestPanel()).getByText('No orders yet.')).toBeTruthy()
+    expect(within(latestPanel()).getByRole('link', { name: 'See all' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Orders 0' })).toBeTruthy()
+  })
+
+  it('reads the orders and the catalog once each under StrictMode', async () => {
+    const list = stubQueue([])
+    const getInsights = stubInsights({})
+    const listSizes = vi.spyOn(vendorProductsService, 'listSizes').mockResolvedValue([])
+
+    renderFor('OPEN', true)
+    await settle()
+
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(listSizes).toHaveBeenCalledTimes(1)
+    expect(getInsights).not.toHaveBeenCalled()
   })
 })

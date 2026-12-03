@@ -11,7 +11,7 @@ import {
   type VendorOnboardingDraftV1,
 } from '../types/onboarding'
 import type { MeasurementCatalog } from './onboarding-measurement'
-import { additiveCatalogIssues, readinessIssues, validateStep } from './onboarding-validation'
+import { approvedSizeIssues, readinessIssues, validateStep } from './onboarding-validation'
 
 function product(id: number, name: string): SelectedProduct {
   return {
@@ -454,6 +454,53 @@ describe('validateStep rejects an over-limit projected account total', () => {
   })
 })
 
+describe('validateStep — step 5 needs a product in every chosen category', () => {
+  function category(id: number): VendorOnboardingDraftV1['categories'][number] {
+    return { id, name: `Category ${id}`, businessTypeId: 1, description: null, imageUrl: null, displayOrder: null }
+  }
+
+  function productIn(id: number, categoryId: number): SelectedProduct {
+    return { ...product(id, `Product ${id}`), categoryId }
+  }
+
+  it('blocks Continue when a chosen category has no product', () => {
+    const draft = {
+      ...createEmptyOnboardingDraft(),
+      categories: [category(10), category(20)],
+      products: [productIn(1, 10), productIn(2, 10)],
+    }
+    expect(validateStep(5, draft, runtime)).toEqual([
+      { step: 5, field: 'category-products-20', message: 'Choose at least one product in Category 20.' },
+    ])
+  })
+
+  it('names every empty category, not just the first', () => {
+    const draft = {
+      ...createEmptyOnboardingDraft(),
+      categories: [category(10), category(20), category(30)],
+      products: [productIn(1, 10)],
+    }
+    expect(validateStep(5, draft, runtime).map((item) => item.field)).toEqual([
+      'category-products-20',
+      'category-products-30',
+    ])
+  })
+
+  it('keeps the single prompt when no product is chosen at all', () => {
+    const draft = { ...createEmptyOnboardingDraft(), categories: [category(10), category(20)] }
+    expect(validateStep(5, draft, runtime).map((item) => item.field)).toEqual(['products'])
+  })
+
+  it('allows Continue when every chosen category has a product', () => {
+    const draft = {
+      ...createEmptyOnboardingDraft(),
+      categories: [category(10), category(20)],
+      products: [productIn(1, 10), productIn(2, 20)],
+    }
+    expect(validateStep(5, draft, runtime)).toEqual([])
+  })
+})
+
 describe('validateStep — step 6 measurement guard', () => {
   // A size's measurement is its product's measurement. Step 6 no longer lets a vendor
   // change it, but a stale draft, a restored draft, or a direct store write could still
@@ -520,49 +567,13 @@ describe('isAdditiveCatalogStep', () => {
   })
 })
 
-describe('additiveCatalogIssues — a submitted store only validates the delta', () => {
-  function category(id: number): VendorOnboardingDraftV1['categories'][number] {
-    return { id, name: `Category ${id}`, businessTypeId: 1, description: null, imageUrl: null, displayOrder: null }
-  }
-
-  it('does not require a category the way validateStep does', () => {
-    // The account still holds its categories; adding none is allowed for a submitted store.
-    const draft = createEmptyOnboardingDraft()
-    const enforcement = { account: { categoryIds: [11, 12], productIds: [], skuIds: [] } }
-    expect(additiveCatalogIssues(4, draft, 2, enforcement)).toEqual([])
-    // validateStep, by contrast, would demand at least one category.
-    expect(validateStep(4, draft, runtime, 2, [], enforcement).some((item) => item.field === 'categories')).toBe(true)
-  })
-
-  it('still rejects categories past the plan limit', () => {
-    const draft = { ...createEmptyOnboardingDraft(), categories: [category(21)] }
-    expect(additiveCatalogIssues(4, draft, 2, {
-      account: { categoryIds: [11, 12], productIds: [], skuIds: [] },
-    }).some((item) => item.field === 'categories')).toBe(true)
-  })
-
-  it('does not require a product or flag whole-store readiness on step 5', () => {
-    const draft = createEmptyOnboardingDraft()
-    expect(additiveCatalogIssues(5, draft, undefined, {
-      maxProducts: 3,
-      account: { categoryIds: [], productIds: [31], skuIds: [] },
-    })).toEqual([])
-  })
-
-  it('still rejects products past the plan limit', () => {
-    const draft = draftWith([product(41, 'New')], [])
-    expect(additiveCatalogIssues(5, draft, undefined, {
-      maxProducts: 3,
-      account: { categoryIds: [], productIds: [31, 32, 33], skuIds: [] },
-    }).some((item) => item.field === 'products')).toBe(true)
-  })
-
+describe('approvedSizeIssues — an approved store keeps setup\'s size rules', () => {
   it('rejects new sizes with missing prices and a total past the plan limit', () => {
     const draft = draftWith(
       [product(41, 'Juice')],
       [sku({ id: 'draft-sku-41-1', productId: 41, name: 'Large', listPrice: null, salePrice: null })],
     )
-    const issues = additiveCatalogIssues(6, draft, undefined, {
+    const issues = approvedSizeIssues(draft, {
       maxSkus: 3,
       account: { categoryIds: [], productIds: [], skuIds: [4001, 4002, 4003] },
     })
@@ -570,15 +581,25 @@ describe('additiveCatalogIssues — a submitted store only validates the delta',
     expect(issues.some((item) => item.field === 'sku-draft-sku-41-1-list-price')).toBe(true)
   })
 
-  it('allows an approved size addition without requiring every saved product to be priced', () => {
+  it('allows an approved size addition within the plan limit', () => {
     const draft = draftWith(
-      [product(41, 'Juice'), product(42, 'Unpriced product')],
+      [product(41, 'Juice')],
       [sku({ id: 'sku-4001', productId: 41 }), sku({ id: 'draft-sku-41-1', productId: 41, quantity: 2 })],
     )
-    expect(additiveCatalogIssues(6, draft, undefined, {
+    expect(approvedSizeIssues(draft, {
       maxSkus: 2,
       account: { categoryIds: [], productIds: [], skuIds: [4001] },
     })).toEqual([])
+  })
+
+  it('requires a size for every product, saved products included, as in setup', () => {
+    const draft = draftWith(
+      [product(41, 'Juice'), product(42, 'Unpriced product')],
+      [sku({ id: 'sku-4001', productId: 41 })],
+    )
+    expect(approvedSizeIssues(draft)).toEqual([
+      { step: 6, field: 'product-42', message: 'Add a size for Unpriced product.' },
+    ])
   })
 
   it('checks new sizes for duplicates against saved sizes', () => {
@@ -586,7 +607,7 @@ describe('additiveCatalogIssues — a submitted store only validates the delta',
       [product(41, 'Juice')],
       [sku({ id: 'sku-4001', productId: 41 }), sku({ id: 'draft-sku-41-1', productId: 41 })],
     )
-    expect(additiveCatalogIssues(6, draft).length).toBeGreaterThan(0)
+    expect(approvedSizeIssues(draft).length).toBeGreaterThan(0)
   })
 
   it('validates edits to saved sizes, duplicates among them included', () => {
@@ -594,7 +615,7 @@ describe('additiveCatalogIssues — a submitted store only validates the delta',
       [product(41, 'Juice')],
       [sku({ id: 'sku-4001', productId: 41, salePrice: 999 }), sku({ id: 'sku-4002', productId: 41 })],
     )
-    expect(additiveCatalogIssues(6, draft)).toEqual(expect.arrayContaining([
+    expect(approvedSizeIssues(draft)).toEqual(expect.arrayContaining([
       { step: 6, field: 'sku-sku-4001-sale-price', message: 'Discounted price cannot exceed MRP.' },
       { step: 6, field: 'sku-sku-4002-quantity', message: 'Each size needs a unique quantity and unit.' },
     ]))
@@ -605,15 +626,16 @@ describe('additiveCatalogIssues — a submitted store only validates the delta',
       [product(41, 'Juice'), product(42, 'Unpriced product')],
       [sku({ id: 'sku-4001', productId: 41, active: false }), sku({ id: 'sku-4002', productId: 41, quantity: 2, active: false })],
     )
-    expect(additiveCatalogIssues(6, allOff)).toEqual([
+    expect(approvedSizeIssues(allOff)).toEqual([
       { step: 6, field: 'product-41', message: 'Turn on at least one size for Juice.' },
+      { step: 6, field: 'product-42', message: 'Add a size for Unpriced product.' },
     ])
 
     const oneOn = draftWith(
       [product(41, 'Juice')],
       [sku({ id: 'sku-4001', productId: 41, active: false }), sku({ id: 'draft-sku-41-1', productId: 41, quantity: 2 })],
     )
-    expect(additiveCatalogIssues(6, oneOn)).toEqual([])
+    expect(approvedSizeIssues(oneOn)).toEqual([])
   })
 
   it('blocks removing the only switched-on size while the remaining one is off', () => {
@@ -621,7 +643,7 @@ describe('additiveCatalogIssues — a submitted store only validates the delta',
       [product(41, 'Juice')],
       [sku({ id: 'sku-4002', productId: 41, quantity: 2, active: false })],
     )
-    expect(additiveCatalogIssues(6, removedActive)).toEqual([
+    expect(approvedSizeIssues(removedActive)).toEqual([
       { step: 6, field: 'product-41', message: 'Turn on at least one size for Juice.' },
     ])
   })
@@ -629,7 +651,7 @@ describe('additiveCatalogIssues — a submitted store only validates the delta',
   it('rejects additions past the limit when inactive account sizes are not listed', () => {
     const draft = draftWith([product(41, 'Juice')], [sku({ id: 'draft-sku-41-1', productId: 41 })])
     const account = { categoryIds: [], productIds: [], skuIds: [4001], unlistedSkuCount: 1 }
-    expect(additiveCatalogIssues(6, draft, undefined, { maxSkus: 2, account })
+    expect(approvedSizeIssues(draft, { maxSkus: 2, account })
       .some((item) => item.field === 'skus')).toBe(true)
   })
 })
@@ -681,5 +703,270 @@ describe('validateStep — step 9 WhatsApp numbers', () => {
 
   it('rejects an invalid support number when one is provided', () => {
     expect(supportIssue('12345')).toBe(true)
+  })
+})
+
+describe('validateStep — step 4 leaves room for a product in every category', () => {
+  function category(id: number): VendorOnboardingDraftV1['categories'][number] {
+    return { id, name: `Category ${id}`, businessTypeId: 1, description: null, imageUrl: null, displayOrder: null }
+  }
+
+  // Step 5 needs a product in every chosen category and an assigned category cannot be
+  // removed, so a category added with no product slot left would trap the vendor.
+  it('rejects a new category when the product allowance is already used up', () => {
+    const draft = {
+      ...createEmptyOnboardingDraft(),
+      categories: [category(10), category(20)],
+      products: [{ ...product(1, 'Milk'), categoryId: 10 }],
+    }
+    const issues = validateStep(4, draft, runtime, 5, [], { maxProducts: 1 })
+    expect(issues).toEqual([expect.objectContaining({ step: 4, field: 'categories' })])
+    expect(issues[0].message).toMatch(/product/i)
+  })
+
+  it('counts products already on the account against the remaining room', () => {
+    const draft = {
+      ...createEmptyOnboardingDraft(),
+      categories: [category(10), category(20), category(30)],
+      products: [{ ...product(1, 'Milk'), categoryId: 10 }],
+    }
+    const account = { categoryIds: [10], productIds: [1, 2], skuIds: [] }
+    expect(validateStep(4, draft, runtime, 5, [], { maxProducts: 3, account })).toHaveLength(1)
+    expect(validateStep(4, draft, runtime, 5, [], { maxProducts: 4, account })).toEqual([])
+  })
+
+  it('accepts categories that already hold a product even at the product limit', () => {
+    const draft = {
+      ...createEmptyOnboardingDraft(),
+      categories: [category(10), category(20)],
+      products: [{ ...product(1, 'Milk'), categoryId: 10 }, { ...product(2, 'Rice'), categoryId: 20 }],
+    }
+    expect(validateStep(4, draft, runtime, 5, [], { maxProducts: 2 })).toEqual([])
+  })
+})
+
+describe('validateStep — step 5 coverage edge cases', () => {
+  function category(id: number): VendorOnboardingDraftV1['categories'][number] {
+    return { id, name: `Category ${id}`, businessTypeId: 1, description: null, imageUrl: null, displayOrder: null }
+  }
+
+  it('does not let a product outside the chosen categories cover an empty one', () => {
+    const draft = {
+      ...createEmptyOnboardingDraft(),
+      categories: [category(10), category(20)],
+      products: [{ ...product(1, 'Milk'), categoryId: 10 }, { ...product(2, 'Stray'), categoryId: 99 }],
+    }
+    expect(validateStep(5, draft, runtime).map((item) => item.field)).toEqual(['category-products-20'])
+  })
+
+  it('reports an empty category before the product limit', () => {
+    const draft = {
+      ...createEmptyOnboardingDraft(),
+      categories: [category(10), category(20)],
+      products: [{ ...product(1, 'Milk'), categoryId: 10 }, { ...product(2, 'Curd'), categoryId: 10 }],
+    }
+    expect(validateStep(5, draft, runtime, 5, [], { maxProducts: 1 }).map((item) => item.field)).toEqual([
+      'category-products-20',
+      'products',
+    ])
+  })
+
+  it('surfaces an empty category again in the Step 10 readiness pass', () => {
+    const draft = {
+      ...createEmptyOnboardingDraft(),
+      categories: [category(10), category(20)],
+      products: [{ ...product(1, 'Milk'), categoryId: 10 }],
+    }
+    expect(readinessIssues(draft, runtime).some((item) => item.field === 'category-products-20')).toBe(true)
+  })
+})
+
+describe('validateStep — step 7 counts are whole numbers and charges are money', () => {
+  type Delivery = VendorOnboardingDraftV1['delivery']
+
+  function deliveryIssues(patch: (delivery: Delivery) => Delivery): string[] {
+    const draft = createEmptyOnboardingDraft()
+    return validateStep(7, { ...draft, delivery: patch(draft.delivery) }, runtime).map((item) => item.field)
+  }
+
+  it('accepts the default delivery settings', () => {
+    expect(deliveryIssues((delivery) => delivery)).toEqual([])
+  })
+
+  it('rejects a fractional delivery-day range', () => {
+    expect(deliveryIssues((delivery) => ({ ...delivery, fixedWindow: { minDeliveryDays: 1.5, maxDeliveryDays: 3 } }))).toEqual(['fixed-window'])
+    expect(deliveryIssues((delivery) => ({ ...delivery, fixedWindow: { minDeliveryDays: 1, maxDeliveryDays: 2.5 } }))).toEqual(['fixed-window'])
+  })
+
+  it('rejects fractional advance-booking days', () => {
+    expect(deliveryIssues((delivery) => ({
+      ...delivery,
+      schedulingStrategy: 'CUSTOMER_SELECT_DATE',
+      customerSelectDate: { ...delivery.customerSelectDate, minAdvanceBookingDays: 0.5 },
+    }))).toEqual(['customer-date-range'])
+  })
+
+  it('rejects a fractional maximum orders per day', () => {
+    expect(deliveryIssues((delivery) => ({
+      ...delivery,
+      schedulingStrategy: 'PREDEFINED_DAYS',
+      predefinedDays: { days: ['MONDAY'], maxOrdersPerDay: 2.5 },
+    }))).toEqual(['max-orders'])
+  })
+
+  it('rejects fractional preparation minutes', () => {
+    expect(deliveryIssues((delivery) => ({
+      ...delivery,
+      schedulingStrategy: 'INSTANT',
+      instant: { ...delivery.instant, minPrepTimeMinutes: 10.5 },
+    }))).toEqual(['prep-range'])
+  })
+
+  it('rejects a delivery charge or free-delivery threshold with more than two decimals', () => {
+    expect(deliveryIssues((delivery) => ({ ...delivery, shipping: { ...delivery.shipping, charge: 30.555 } }))).toEqual(['shipping-charge'])
+    expect(deliveryIssues((delivery) => ({
+      ...delivery,
+      shippingStrategy: 'ORDER_AMOUNT_THRESHOLD',
+      shipping: { ...delivery.shipping, freeDeliveryThreshold: 299.999 },
+    }))).toEqual(['free-threshold'])
+  })
+
+  it('accepts a zero delivery charge and two-decimal amounts', () => {
+    expect(deliveryIssues((delivery) => ({
+      ...delivery,
+      shippingStrategy: 'ORDER_AMOUNT_THRESHOLD',
+      shipping: { charge: 0, freeDeliveryThreshold: 299.5 },
+    }))).toEqual([])
+    expect(deliveryIssues((delivery) => ({ ...delivery, shipping: { ...delivery.shipping, charge: 29.99 } }))).toEqual([])
+  })
+
+  it('rejects a cleared maximum (read as 0) and a maximum below the minimum', () => {
+    expect(deliveryIssues((delivery) => ({ ...delivery, fixedWindow: { minDeliveryDays: 1, maxDeliveryDays: 0 } }))).toEqual(['fixed-window'])
+    expect(deliveryIssues((delivery) => ({ ...delivery, fixedWindow: { minDeliveryDays: 4, maxDeliveryDays: 3 } }))).toEqual(['fixed-window'])
+  })
+
+  it('skips every home-delivery rule for store pickup', () => {
+    expect(deliveryIssues((delivery) => ({
+      ...delivery,
+      fulfillmentType: 'STORE_PICKUP',
+      fixedWindow: { minDeliveryDays: 1.5, maxDeliveryDays: 0 },
+      shipping: { charge: -1, freeDeliveryThreshold: 0 },
+      slots: [{ id: 'draft-slot-1', startTime: '12:00', endTime: '09:00' }],
+    }))).toEqual([])
+  })
+
+  it('rejects a slot ending before it starts and an exact duplicate slot', () => {
+    expect(deliveryIssues((delivery) => ({
+      ...delivery,
+      slots: [
+        { id: 'draft-slot-1', startTime: '09:00', endTime: '12:00' },
+        { id: 'draft-slot-2', startTime: '09:00', endTime: '12:00' },
+        { id: 'draft-slot-3', startTime: '18:00', endTime: '17:00' },
+      ],
+    }))).toEqual(['slot-draft-slot-2', 'slot-draft-slot-3'])
+  })
+})
+
+describe('validateStep — step 8 UPI details', () => {
+  function upiIssues(upiId: string): string[] {
+    const draft = createEmptyOnboardingDraft()
+    const payments = draft.payments.map((payment) => ({
+      ...payment,
+      enabled: payment.type === 'PRE_PAID',
+      isDefault: payment.type === 'PRE_PAID',
+    }))
+    const state = {
+      ...createEmptyRuntimeState(),
+      paymentDetails: { ...createEmptyRuntimeState().paymentDetails, upiId, upiAccountHolderName: 'Asha Rao' },
+    }
+    return validateStep(8, { ...draft, payments }, state).map((item) => item.field)
+  }
+
+  it('accepts a UPI ID in the name@bank form', () => {
+    expect(upiIssues('asha.rao-1@okaxis')).toEqual([])
+    expect(upiIssues('  9876543210@ybl ')).toEqual([])
+  })
+
+  it('rejects a UPI ID that is not in the name@bank form', () => {
+    for (const value of ['asharao', 'asha@', '@okaxis', 'asha rao@okaxis', 'asha@ok axis', 'a@b@c']) {
+      expect(upiIssues(value), value).toEqual(['upi-id'])
+    }
+  })
+
+  it('still asks for a missing UPI ID', () => {
+    expect(upiIssues('   ')).toEqual(['upi-id'])
+  })
+})
+
+describe('validateStep — step 9 matches what the account accepts', () => {
+  function validStoreDraft(): VendorOnboardingDraftV1 {
+    const draft = createEmptyOnboardingDraft()
+    return {
+      ...draft,
+      storefront: { ...draft.storefront, storeName: 'Asha Dairy', businessLocation: 'Indiranagar' },
+    }
+  }
+  const storeRuntime = { ...createEmptyRuntimeState(), orderWhatsapp: '9876543210' }
+
+  function storeIssues(patch: Partial<VendorOnboardingDraftV1['storefront']>): string[] {
+    const draft = validStoreDraft()
+    return validateStep(9, { ...draft, storefront: { ...draft.storefront, ...patch } }, storeRuntime).map((item) => item.field)
+  }
+
+  it('accepts a complete storefront', () => {
+    expect(storeIssues({})).toEqual([])
+  })
+
+  // The store name is also saved as the business name, which the account requires to be
+  // at least five characters; a shorter name would save the storefront and then fail.
+  it('rejects a store name shorter than five characters', () => {
+    expect(storeIssues({ storeName: 'Abc' })).toEqual(['store-name'])
+    expect(storeIssues({ storeName: ' Abcd ' })).toEqual(['store-name'])
+    expect(storeIssues({ storeName: 'Abcde' })).toEqual([])
+  })
+
+  it('accepts a store name of exactly 100 characters and rejects 101', () => {
+    expect(storeIssues({ storeName: 'a'.repeat(100) })).toEqual([])
+    expect(storeIssues({ storeName: 'a'.repeat(101) })).toEqual(['store-name'])
+  })
+
+  it('accepts Instagram handles and profile URLs the account accepts', () => {
+    for (const instagram of ['asha.dairy', '@asha_dairy', 'https://instagram.com/asha.dairy', 'https://www.instagram.com/asha_dairy/']) {
+      expect(storeIssues({ instagram }), instagram).toEqual([])
+    }
+  })
+
+  it('rejects Instagram URLs the account refuses', () => {
+    for (const instagram of [
+      'https://instagram.com',
+      'https://www.instagram.com/',
+      'https://www.instagram.com/p/abc123/',
+      'https://m.instagram.com/asha',
+      'https://instagram.com/asha?igsh=x',
+      'http://instagram.com/asha',
+      'https://evil.com/instagram.com/asha',
+    ]) {
+      expect(storeIssues({ instagram }), instagram).toEqual(['instagram'])
+    }
+  })
+
+  it('rejects a whitespace-only store name and location', () => {
+    const draft = validStoreDraft()
+    const blank = {
+      ...draft,
+      storefront: { ...draft.storefront, storeName: '     ', businessLocation: '   ' },
+    }
+    expect(validateStep(9, blank, storeRuntime).map((item) => item.field)).toEqual([
+      'store-name',
+      'business-location',
+    ])
+  })
+})
+
+describe('validateStep — step 1 phone', () => {
+  it('asks for a valid mobile number in plain words', () => {
+    expect(validateStep(1, createEmptyOnboardingDraft(), { ...runtime, phone: '123' })).toEqual([
+      { step: 1, field: 'phone', message: 'Enter a valid mobile number.' },
+    ])
   })
 })

@@ -69,7 +69,7 @@ function holdSetupReads() {
 /** The same reads, answered with an empty account. */
 function answerSetupReads() {
   vi.spyOn(vendorOnboardingService, 'getVendorProfile').mockResolvedValue({
-    businessName: 'Green Bowl Grocers', businessType: null, ownerName: '', contactPerson: '', contactNumber: '',
+    businessName: 'Green Bowl Grocers', businessType: null, businessTypeId: null, contactNumber: '',
   })
   vi.spyOn(vendorOnboardingService, 'getBusinessTypes').mockResolvedValue({
     items: [], pageNumber: 0, pageSize: 100, totalElements: 0, totalPages: 0, lastPage: true,
@@ -131,6 +131,17 @@ afterEach(() => {
 })
 
 describe('MarketingHeader for a signed-in vendor', () => {
+  it('keeps Neighbourhood Market highlighted on the market page', () => {
+    renderHeader('/stores')
+
+    const links = screen.getAllByRole('link', { name: 'Neighbourhood Market' })
+    expect(links.length).toBeGreaterThan(0)
+    for (const link of links) {
+      expect(link.getAttribute('aria-current')).toBe('page')
+      expect(link.className).toContain('text-emerald-700')
+    }
+  })
+
   // The account menu offers Dashboard meanwhile, so the vendor still has a way in.
   it('offers no action before the account has loaded', () => {
     vi.spyOn(vendorOnboardingService, 'getVendorContext').mockReturnValue(neverSettles())

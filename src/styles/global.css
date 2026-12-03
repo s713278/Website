@@ -5,6 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  /* The brand loader's ring: the onboarding wizard's green, which PageLoader matches exactly. */
+  --loader-ring: #4caf50;
   --md-green-50: #ecfdf5;
   --md-green-100: #d1fae5;
   --md-green-500: #10b981;
@@ -993,12 +995,17 @@
 
    Two line weights, and the difference carries meaning: `--vc-edge` is a panel's own outer
    boundary, `--vc-rule` a division between rows inside one. A row rule as dark as a panel
-   edge reads as "next panel" rather than "next row". */
+   edge reads as "next panel" rather than "next row". The rule is still a visible grey, though:
+   the earlier #f3f4f6 sat at about 1.1:1 on white and vanished on most screens, so rows ran
+   together; the edge stays the heavier, green-tinted line. */
+/* `.vendor-portal-scope` carries the same tokens into vendor UI portalled to <body>, outside
+   the console, such as the product details drawer. Tokens only: no console background. */
 .vendor-console,
-.store-share-scope {
+.store-share-scope,
+.vendor-portal-scope {
   --vc-panel: #ffffff;
   --vc-edge: color-mix(in srgb, var(--md-green-500) 12%, var(--md-border));
-  --vc-rule: #f3f4f6;
+  --vc-rule: #e5e7eb;
 
   /* The emerald the console tints with, and the ink that stays readable on it.
 
@@ -1059,6 +1066,18 @@
     --vc-rail: 17rem;
     --vc-gutter: 1.75rem;
   }
+}
+
+/* vaul resizes and lifts the product details sheet by hand as the on-screen keyboard opens and
+   closes (the confirm's focus move closes it), setting `height` and `bottom` inline. Easing them
+   stops the sheet jumping behind the confirm. Unlayered on purpose: vaul's own unlayered
+   `transition` beats any layered utility, and the inline `transition: none` it sets while the
+   sheet is dragged must still win, so no `!important`. */
+.vendor-portal-scope[data-vaul-drawer] {
+  transition:
+    transform 0.5s cubic-bezier(0.32, 0.72, 0, 1),
+    height 0.25s ease-out,
+    bottom 0.25s ease-out;
 }
 
 @layer components {
@@ -1224,31 +1243,52 @@
       border-left: 1px solid var(--ob-line);
     }
   }
-
-  @keyframes md-indeterminate {
-  0%   { transform: translateX(-100%); }
-  100% { transform: translateX(350%); }
 }
 
-.md-indeterminate-bar {
-  position: relative;
-  overflow: hidden;
-  height: 3px;
-  border-radius: 9999px;
-  background: var(--store-theme-muted, rgba(16, 185, 129, 0.22));
-}
-.md-indeterminate-bar::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 30%;
-  border-radius: inherit;
-  background: var(--store-theme, var(--md-green-600, #059669));
-  animation: md-indeterminate 1.2s ease-in-out infinite;
-}
-.md-indeterminate-bar--flush { border-radius: 0; }
+@layer components {
+  /* The PageLoader ring's arc. pathLength=100: dash + gap must stay at 100 as the head extends and the tail catches up. */
+  @keyframes md-loader-dash {
+    0% {
+      stroke-dasharray: 3 97;
+      stroke-dashoffset: 0;
+    }
+    50% {
+      stroke-dasharray: 74 26;
+      stroke-dashoffset: -12;
+    }
+    100% {
+      stroke-dasharray: 3 97;
+      stroke-dashoffset: -100;
+    }
+  }
 
-@media (prefers-reduced-motion: reduce) {
-  .md-indeterminate-bar::after { animation: none; width: 100%; opacity: 0.6; }
-}
+  .md-loader-arc {
+    stroke: var(--loader-ring);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .md-loader-arc {
+      animation: md-loader-dash 2s ease-in-out infinite;
+    }
+  }
+
+  /* Skeleton sweep; reduced motion keeps the static fill only. */
+  @keyframes md-shimmer {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .md-skeleton::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--background) 55%, transparent), transparent);
+      animation: md-shimmer 1.5s ease-in-out infinite;
+    }
+  }
 }

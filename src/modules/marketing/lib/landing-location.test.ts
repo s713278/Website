@@ -109,6 +109,170 @@ describe('landing location conversion', () => {
 })
 
 describe('Photon landing location search', () => {
+  it('keeps a named place with its city, pincode, and coordinates', async () => {
+    const feature = {
+      properties: {
+        osm_type: 'W',
+        osm_id: 1319772336,
+        name: 'Container Corporation of India (CONCOR)',
+        street: 'Near Railway station',
+        city: 'Lahli',
+        county: 'Dera Bassi Tahsil',
+        state: 'Punjab',
+        postcode: '140506',
+        country: 'India',
+        countrycode: 'IN',
+      },
+      geometry: { coordinates: [76.8079118, 30.5168439] },
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ features: [feature] }) }),
+    )
+
+    const search = await createLandingLocationSearch()
+    const [suggestion] = await search.suggestions('lahir')
+
+    expect(suggestion).toMatchObject({
+      label: 'Lahli',
+      secondaryLabel: 'Container Corporation of India (CONCOR), Punjab 140506',
+    })
+    await expect(search.select(suggestion.id)).resolves.toEqual({
+      serviceArea: '140506',
+      latitude: 30.5168439,
+      longitude: 76.8079118,
+      label: 'Container Corporation of India (CONCOR), Lahli, Punjab 140506, India',
+    })
+  })
+
+  it('asks Photon once for the same address text', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        features: [
+          {
+            properties: { ...indianProperties, osm_type: 'N', osm_id: 1 },
+            geometry: { coordinates: [78.4867, 17.385] },
+          },
+        ],
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const search = await createLandingLocationSearch()
+    await search.suggestions('hydraba')
+    await search.suggestions('hydraba')
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const url = fetchMock.mock.calls[0]?.[0] as URL
+    expect(url.searchParams.get('q')).toBe('hydraba, India')
+  })
+
+  it('lists a city once when another result only repeats that city', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          features: [
+            {
+              properties: {
+                name: 'Vadodara',
+                state: 'Gujarat',
+                postcode: '390001',
+                country: 'India',
+                countrycode: 'IN',
+                osm_type: 'N',
+                osm_id: 1,
+              },
+              geometry: { coordinates: [73.1812, 22.3072] },
+            },
+            {
+              properties: {
+                name: 'Vadodara Junction',
+                city: 'Vadodara',
+                state: 'Gujarat',
+                postcode: '390001',
+                country: 'India',
+                countrycode: 'IN',
+                osm_type: 'N',
+                osm_id: 2,
+              },
+              geometry: { coordinates: [73.1818, 22.3107] },
+            },
+            {
+              properties: {
+                name: 'Vadodara Green Airport Harni',
+                state: 'Gujarat',
+                postcode: '390006',
+                country: 'India',
+                countrycode: 'IN',
+                osm_type: 'W',
+                osm_id: 3,
+              },
+              geometry: { coordinates: [73.226, 22.336] },
+            },
+            {
+              properties: {
+                name: 'Vadodara Green Airport Harni',
+                state: 'Gujarat',
+                postcode: '390006',
+                country: 'India',
+                countrycode: 'IN',
+                osm_type: 'R',
+                osm_id: 3,
+              },
+              geometry: { coordinates: [73.226, 22.336] },
+            },
+          ],
+        }),
+      }),
+    )
+
+    const search = await createLandingLocationSearch()
+    const suggestions = await search.suggestions('vadodara')
+
+    expect(suggestions.map((item) => `${item.label} ${item.secondaryLabel ?? ''}`)).toEqual([
+      'Vadodara Gujarat 390001',
+      'Vadodara Green Airport Harni Gujarat 390006',
+    ])
+  })
+
+  it('shows the city and pincode, without the country, in each suggestion', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          features: [
+            {
+              properties: {
+                name: 'ALKAPURI',
+                city: 'Vadodara',
+                county: 'Vadodara Rural Taluka',
+                state: 'Gujarat',
+                postcode: '390007',
+                country: 'India',
+                countrycode: 'IN',
+                osm_type: 'N',
+                osm_id: 1,
+              },
+              geometry: { coordinates: [73.17, 22.31] },
+            },
+          ],
+        }),
+      }),
+    )
+
+    const search = await createLandingLocationSearch()
+    const [suggestion] = await search.suggestions('Alkapuri')
+
+    expect(suggestion).toMatchObject({
+      label: 'Vadodara',
+      secondaryLabel: 'Alkapuri, Gujarat 390007',
+    })
+  })
+
   it('recovers a consistent nearby pincode without changing the selected coordinates', async () => {
     const selectedFeature = {
       properties: {

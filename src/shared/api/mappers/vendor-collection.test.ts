@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mapCategories, mapVendorToStore, vendorCollectionRows } from './vendor'
+import { mapAreaCategories, mapCategories, mapShopDiscoveryStore, mapVendorToStore, vendorCollectionRows } from './vendor'
 
 /**
  * Vendor collection endpoints answer in two different shapes, and the dashboard read the
@@ -64,6 +64,46 @@ describe('mapVendorToStore contact fields', () => {
     expect(store.location).toBe('Hyderabad, Telangana')
     expect(store.phone).toBe('+919912149049')
     expect(store.supportWhatsapp).toBe('+919900000000')
+  })
+})
+
+describe('mapShopDiscoveryStore', () => {
+  it('reads a Find shops row: category list and distance in meters', () => {
+    const store = mapShopDiscoveryStore({
+      id: 91,
+      vendor_id: 91,
+      business_name: 'Mirdoddi Farm Fresh',
+      status: 'ACTIVE',
+      category: ['Vegetables', 'Fruits'],
+      distance_meters: 1842.5,
+      thumbnail_image: 'https://cdn.example/thumb.jpg',
+    })
+    expect(store.id).toBe('91')
+    expect(store.name).toBe('Mirdoddi Farm Fresh')
+    expect(store.category).toBe('Vegetables, Fruits')
+    expect(store.distanceKm).toBeCloseTo(1.8425)
+    expect(store.rating).toBe(0)
+    expect(store.takingOrders).toBeUndefined()
+    expect(store.image).toContain('https://cdn.example/thumb.jpg')
+  })
+})
+
+describe('mapAreaCategories', () => {
+  it('reads the live category row of name and id', () => {
+    expect(mapAreaCategories([{ name: 'Fresh Seafood', id: 3, image_path: 'string' }])).toEqual([
+      { id: 3, label: 'Fresh Seafood' },
+    ])
+  })
+
+  it('reads an area category list and keeps only rows that can filter shops', () => {
+    expect(
+      mapAreaCategories({
+        result: [
+          { category_id: 102, category_name: 'Milk' },
+          { name: 'Missing id' },
+        ],
+      }),
+    ).toEqual([{ id: 102, label: 'Milk' }])
   })
 })
 
