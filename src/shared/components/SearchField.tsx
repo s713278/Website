@@ -13,6 +13,8 @@ type SearchFieldProps = {
   className?: string
   inputClassName?: string
   'aria-label'?: string
+  /** The input's id, for a visible `<label htmlFor>` outside the field. */
+  id?: string
   autoFocus?: boolean
   minChars?: number
 }
@@ -25,6 +27,7 @@ export function SearchField({
   className,
   inputClassName,
   'aria-label': ariaLabel = 'Search',
+  id,
   autoFocus,
   minChars = SEARCH_MIN_CHARS,
 }: SearchFieldProps) {
@@ -42,6 +45,7 @@ export function SearchField({
         <Search className="size-4 shrink-0 text-slate-400" aria-hidden />
         <input
           type="search"
+          id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}

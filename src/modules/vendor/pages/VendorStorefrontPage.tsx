@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
+import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { StoreSharePanels } from '@/modules/vendor/components/StoreSharePanels'
 import { StorefrontPreview } from '@/modules/vendor/components/onboarding/StorefrontPreview'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'

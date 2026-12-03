@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { RowSkeleton } from '@/modules/vendor/components/RowSkeleton'
+import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import { relativeDay } from '@/modules/vendor/lib/billing-prototype-card'
 import { keptLiveHistory, readLiveHistory } from '@/modules/vendor/store/live-billing'
 import { getErrorMessage, mapLiveBillingHistory, type LiveBillingView } from '@/shared/api'

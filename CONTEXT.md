@@ -2,7 +2,7 @@
 
 A hyperlocal marketplace where independent vendors run their own storefront and nearby
 customers order from it. This glossary defines the language of the catalog, vendor setup,
-store discovery, store operations, and vendor platform billing.
+store discovery, store operations, platform administration, and vendor platform billing.
 
 ## Language
 
@@ -26,12 +26,12 @@ gives it at least one size.
 _Avoid_: my product, selected product, assigned product
 
 **Product description**:
-A short text about a vendor product that customers read.
+A short text about a **platform product** or a **vendor product** that customers read.
 _Avoid_: blurb, about text, details
 
 **Product feature**:
-One labelled fact about a vendor product, such as Brand: Nandini. A product's features
-are an ordered set with no repeated labels.
+One labelled fact about a **platform product** or a **vendor product**, such as Brand: Nandini.
+A product's features are an ordered set with no repeated labels.
 _Avoid_: attribute, highlight, spec, fact
 
 **Catalog default**:
@@ -88,6 +88,14 @@ A platform product introduced by a vendor during setup under one of their chosen
 categories because the shared catalog did not have what they sell. It is a pending entry
 until it is created in that category and assigned to the author's store.
 _Avoid_: custom product, private product, vendor product
+
+### Platform administration
+
+**Administrator**:
+A person who maintains the **platform categories** and **platform products** for the whole
+marketplace; their edits to a platform product are its **catalog default**. A person can be an
+administrator and a vendor at once; the two roles never edit each other's records.
+_Avoid_: admin (in prose), superuser, staff, operator
 
 ### Modes
 

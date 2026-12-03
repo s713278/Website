@@ -1,29 +1,43 @@
 import { PlusIcon, Trash2Icon, XIcon } from 'lucide-react'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
+import { useCallback, useEffect, useId, useState } from 'react'
+import { DrawerClose, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { Textarea } from '@/components/ui/textarea'
-import { ConfirmDialog } from '@/modules/vendor/components/ConfirmDialog'
-import { ProductEditorSkeleton } from '@/modules/vendor/components/ProductEditorSkeleton'
-import { ProductPhotoField, type PickedPhoto } from '@/modules/vendor/components/ProductPhoto'
-import { useMediaQuery } from '@/modules/vendor/hooks/use-media-query'
+import { GuardedDrawer } from '@/shared/components/GuardedDrawer'
+import { ProductEditorSkeleton } from '@/shared/components/ProductEditorSkeleton'
+import { ProductPhotoField, type PickedPhoto } from '@/shared/components/ProductPhoto'
 import {
-  DESCRIPTION_HINT,
   EDITOR_BODY,
   EDITOR_HINT,
   EDITOR_TITLE,
   FEATURE_COLUMNS,
   FEATURE_TABLE,
-  FEATURES_HINT,
-} from '@/modules/vendor/lib/product-editor-ui'
-import { checkFeatures, featureLabelKey, type FeatureRowError } from '@/modules/vendor/lib/product-features'
-import type { ProductFeature, VendorProductDetails } from '@/modules/vendor/types/dashboard'
-import { getErrorMessage, vendorImagesService, vendorProductsService } from '@/shared/api'
+  type ProductEditorCopy,
+} from '@/shared/lib/product-editor-ui'
+import { checkFeatures, featureLabelKey, type FeatureRowError } from '@/shared/lib/product-features'
+import { getErrorMessage } from '@/shared/api'
 import { Button, Label, LoadError, ShadcnInput } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
+import type { ProductDetails, ProductDetailsChanges, ProductFeature } from '@/shared/types/product-details'
 
-/** The vendor product being edited, as its list row knows it. */
+export type { ProductEditorCopy }
+
+/**
+ * How the editor reads, uploads the photo for, and saves one product. Each side supplies its
+ * own: the vendor side its vendor-product calls, the admin side its platform-product calls.
+ * Keep one source per product list; a new source reads the open product again.
+ */
+export type ProductDetailsSource = {
+  readDetails: (productId: string, config: { signal: AbortSignal }) => Promise<ProductDetails>
+  /** The product's saved photo URL, or null for none. */
+  readPhoto: (productId: string, config: { signal: AbortSignal }) => Promise<string | null>
+  /** Resolves with the uploaded photo's URL. */
+  uploadPhoto: (productId: string, file: File) => Promise<string>
+  saveDetails: (productId: string, changes: ProductDetailsChanges) => Promise<void>
+}
+
+/** The product being edited, as its list row knows it. */
 export type EditedProduct = {
-  vendorProductId: string
+  productId: string
   name: string
   /** The row's photo once read: a URL, or null for none. Undefined while the row is still reading it. */
   photoUrl: string | null | undefined
@@ -83,11 +97,12 @@ function textParts(description: boolean, features: boolean): string {
 }
 
 /**
- * The product features section: Label/Detail rows in the vendor's order. Each row's problem, once
+ * The product features section: Label/Detail rows in their saved order. Each row's problem, once
  * shown, sits under the row and is tied to the input it names.
  */
 function ProductFeaturesField({
   rows,
+  hint,
   errors,
   tooLong,
   blockedSaves,
@@ -95,6 +110,7 @@ function ProductFeaturesField({
   onChange,
 }: {
   rows: FeatureRow[]
+  hint: string
   /** Per row, its problem to show; empty until a save has been tried. */
   errors: (FeatureRowError | undefined)[]
   /** Shows the size-limit message; false until a save has been tried. */
@@ -150,7 +166,7 @@ function ProductFeaturesField({
           Product features
         </h3>
         <p id={helpId} className={EDITOR_HINT}>
-          {FEATURES_HINT}
+          {hint}
         </p>
       </div>
 
@@ -277,14 +293,15 @@ function ProductFeaturesField({
 type Loaded =
   | { status: 'loading' }
   | { status: 'failed' }
-  | { status: 'ready'; details: VendorProductDetails; photoUrl: string | null }
+  | { status: 'ready'; details: ProductDetails; photoUrl: string | null }
 
 /**
- * The editor for one vendor product: its photo, product description and product features in one form with one
+ * The editor for one product: its photo, product description and product features in one form with one
  * Save. Reads only what it was not given; closing unmounts it, which cancels a read in flight.
  */
 function EditorBody({
-  vendorId,
+  source,
+  copy,
   product,
   cached,
   onLoaded,
@@ -292,17 +309,18 @@ function EditorBody({
   onDirtyChange,
   onSaved,
 }: {
-  vendorId: string
+  source: ProductDetailsSource
+  copy: ProductEditorCopy
   product: EditedProduct
   /** Details read on an earlier open, shown without reading again. */
-  cached: VendorProductDetails | undefined
-  onLoaded: (vendorProductId: string, details: VendorProductDetails) => void
+  cached: ProductDetails | undefined
+  onLoaded: (productId: string, details: ProductDetails) => void
   onSavingChange: (saving: boolean) => void
   /** Whether the editor holds changes not yet saved. */
   onDirtyChange: (dirty: boolean) => void
   onSaved: (result: { textSaved: boolean }) => void
 }) {
-  const { vendorProductId, name, onPhotoSaved } = product
+  const { productId, name, onPhotoSaved } = product
   // Taken once: what this mount was handed. A retry reads everything fresh.
   const [given] = useState(() => ({ details: cached, photoUrl: product.photoUrl }))
   const [loaded, setLoaded] = useState<Loaded>(
@@ -331,16 +349,12 @@ function EditorBody({
     setLoaded({ status: 'loading' })
 
     Promise.all([
-      first && given.details
-        ? given.details
-        : vendorProductsService.getProductDetails(vendorId, vendorProductId, { signal }),
-      first && given.photoUrl !== undefined
-        ? given.photoUrl
-        : vendorImagesService.getProductImage(vendorId, vendorProductId, { signal }),
+      first && given.details ? given.details : source.readDetails(productId, { signal }),
+      first && given.photoUrl !== undefined ? given.photoUrl : source.readPhoto(productId, { signal }),
     ])
       .then(([details, photoUrl]) => {
         if (cancelled) return
-        onLoaded(vendorProductId, details)
+        onLoaded(productId, details)
         setLoaded({ status: 'ready', details, photoUrl })
         setDescription(details.description)
         setFeatures(toRows(details.features))
@@ -353,7 +367,7 @@ function EditorBody({
       cancelled = true
       controller.abort()
     }
-  }, [vendorId, vendorProductId, retryToken, given, onLoaded])
+  }, [source, productId, retryToken, given, onLoaded])
 
   // A picked photo's preview URL is released when it is replaced, undone, saved, or the editor closes.
   useEffect(() => (picked ? () => URL.revokeObjectURL(picked.url) : undefined), [picked])
@@ -361,8 +375,8 @@ function EditorBody({
   useEffect(() => onSavingChange(saving), [saving, onSavingChange])
 
   const ready = loaded.status === 'ready'
-  // Only a changed part is sent: the read may have fallen back to the catalog default, and
-  // sending it back unchanged would make that text the shop's own.
+  // Only a changed part is sent: on the vendor side the read may have fallen back to the catalog
+  // default, and sending it back unchanged would make that text the shop's own.
   const descriptionChanged = ready && description !== loaded.details.description
   // Compared as they would be sent: untouched rows, including list-shaped ones, are never sent,
   // and an empty row or added spaces are no change.
@@ -372,7 +386,7 @@ function EditorBody({
   const changed = descriptionChanged || featuresChanged || picked !== null
   useEffect(() => onDirtyChange(changed), [changed, onDirtyChange])
 
-  // Feature problems show once a save has been tried, then follow the vendor's edits.
+  // Feature problems show once a save has been tried, then follow the edits.
   const featuresBlocked = featuresChanged && !featureCheck.ok
   const showFeatureErrors = blockedSaves > 0 && featuresChanged
   const shownFeatureErrors = showFeatureErrors ? featureCheck.rowErrors : []
@@ -390,7 +404,7 @@ function EditorBody({
 
     if (picked) {
       try {
-        const url = await vendorImagesService.uploadProductImage(vendorId, vendorProductId, picked.file)
+        const url = await source.uploadPhoto(productId, picked.file)
         photoSaved = true
         onPhotoSaved(url)
         // Now the current photo, so a retry after a failed description does not upload it again.
@@ -406,7 +420,7 @@ function EditorBody({
     const textChanged = descriptionChanged || featuresChanged
     if (textChanged) {
       try {
-        await vendorProductsService.updateProductDetails(vendorId, vendorProductId, {
+        await source.saveDetails(productId, {
           ...(descriptionChanged ? { description } : {}),
           ...(featuresChanged ? { features: featureCheck.features } : {}),
         })
@@ -431,6 +445,7 @@ function EditorBody({
           <DrawerDescription className="mt-0.5 text-sm text-[var(--md-muted)]">
             Photo, description and features of this product.
           </DrawerDescription>
+          {copy.overrideNote ? <p className={cn(EDITOR_HINT, 'mt-1.5')}>{copy.overrideNote}</p> : null}
         </div>
         <DrawerClose asChild>
           <Button
@@ -447,7 +462,7 @@ function EditorBody({
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5">
         {loaded.status === 'loading' ? (
-          <ProductEditorSkeleton productName={name} photoUrl={product.photoUrl} />
+          <ProductEditorSkeleton productName={name} photoUrl={product.photoUrl} copy={copy} />
         ) : loaded.status === 'failed' ? (
           <LoadError
             className="my-5"
@@ -465,6 +480,7 @@ function EditorBody({
               disabled={saving}
               onPick={setPicked}
               onUndo={() => setPicked(null)}
+              copy={copy}
             />
 
             <section className="grid gap-3">
@@ -473,7 +489,7 @@ function EditorBody({
                   Product description
                 </Label>
                 <p id={descriptionHelpId} className={EDITOR_HINT}>
-                  {DESCRIPTION_HINT}
+                  {copy.descriptionHint}
                 </p>
               </div>
               <div className="grid gap-1.5">
@@ -485,20 +501,19 @@ function EditorBody({
                   disabled={saving}
                   data-vaul-no-drag
                   aria-describedby={`${descriptionHelpId} ${descriptionNoteId}`}
-                  placeholder="e.g. Fresh stock every week, cleaned and packed in our shop."
+                  placeholder={copy.descriptionPlaceholder}
                   className="field-sizing-content max-h-72 min-h-28 resize-y rounded-lg bg-white px-3.5 py-3 leading-6 md:leading-6"
                   onChange={(event) => setDescription(event.target.value)}
                 />
                 <p id={descriptionNoteId} className="text-xs leading-5 text-[var(--md-muted)]">
-                  {description.trim()
-                    ? 'Clear the box to show the catalog description instead.'
-                    : 'Left empty, your shop shows the catalog description.'}
+                  {description.trim() ? copy.descriptionFilledNote : copy.descriptionEmptyNote}
                 </p>
               </div>
             </section>
 
             <ProductFeaturesField
               rows={features}
+              hint={copy.featuresHint}
               errors={shownFeatureErrors}
               tooLong={showFeatureErrors && featureCheck.tooLong}
               blockedSaves={blockedSaves}
@@ -538,144 +553,64 @@ function EditorBody({
 }
 
 /**
- * One editor for a vendor product's photo, description and features, in a drawer: on a phone it rises
- * from the bottom and can be swiped down to close; from tablet width it slides in from the
- * right, leaving the list in view. It cannot be dismissed while a save runs.
+ * One editor for a product's photo, description and features, shared by the vendor and admin
+ * sides: each supplies how to read, upload and save (`source`) and its own words (`copy`).
+ * It sits in a drawer: on a phone it rises from the bottom and can be swiped down to close; from
+ * tablet width it slides in from the right, leaving the list in view. It cannot be dismissed
+ * while a save runs.
  */
 export function ProductDetailsEditor({
-  vendorId,
+  source,
+  copy,
   product,
   onClose,
   onSaved,
 }: {
-  vendorId: string
+  /** Kept stable across renders: a new source reads the open product again. */
+  source: ProductDetailsSource
+  copy: ProductEditorCopy
   /** The product being edited, or null when the editor is closed. */
   product: EditedProduct | null
   onClose: () => void
   onSaved: (name: string) => void
 }) {
-  const wide = useMediaQuery('(min-width: 640px)')
-  // Details read this page visit, by vendor product id. Saved text drops its entry: a blank
-  // description or an empty feature set shows the catalog default, which only the server knows.
-  const [cache] = useState(() => new Map<string, VendorProductDetails>())
+  // Details read this page visit, by product id. Saved text drops its entry: the server may
+  // answer a blank description or an empty feature set with a fallback only it knows.
+  const [cache] = useState(() => new Map<string, ProductDetails>())
   // The last product stays rendered while the drawer animates closed, so it does not empty first.
   const [shown, setShown] = useState(product)
   if (product && product !== shown) setShown(product)
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const sheet = useRef<HTMLDivElement>(null)
-  // The control that opened the editor, which takes focus back on close. vaul has no trigger to
-  // return it to, since the editor opens from the page's state.
-  const opener = useRef<HTMLElement | null>(null)
-  // What had focus in the editor when a close was asked for, which takes it back if the vendor keeps
-  // editing; the editor itself when nothing inside had it, as after a tap outside.
-  const askedFrom = useRef<HTMLElement | null>(null)
-  const discarding = useRef(false)
   const remember = useCallback(
-    (vendorProductId: string, details: VendorProductDetails) => cache.set(vendorProductId, details),
+    (productId: string, details: ProductDetails) => cache.set(productId, details),
     [cache],
   )
 
-  // Every way of closing lands here: the close button, Cancel, Escape, a tap outside and a swipe.
-  function requestClose() {
-    if (saving) return
-    if (!dirty) {
-      onClose()
-      return
-    }
-    const focused = document.activeElement
-    askedFrom.current = focused instanceof HTMLElement && sheet.current?.contains(focused) ? focused : null
-    setConfirming(true)
-    snapBack()
-  }
-
-  // A swipe that vaul took for a dismissal has moved the sheet and dimmed the overlay by hand;
-  // staying open means undoing that. The sheet's own styles take it back with their transition; the
-  // overlay has none, so it eases back to full instead of jumping there while the confirm rises.
-  function snapBack() {
-    const element = sheet.current
-    if (!element) return
-    element.style.removeProperty('transform')
-    element.style.removeProperty('transition')
-    const overlay = document.querySelector<HTMLElement>('[data-vaul-overlay]')
-    if (!overlay?.style.opacity) return
-    overlay.style.transition = 'opacity 0.3s cubic-bezier(0.32, 0.72, 0, 1)'
-    overlay.style.opacity = '1'
-    overlay.addEventListener(
-      'transitionend',
-      () => {
-        overlay.style.removeProperty('opacity')
-        overlay.style.removeProperty('transition')
-      },
-      { once: true },
-    )
-  }
-
   return (
-    <>
-      <Drawer
-        open={product !== null}
-        direction={wide ? 'right' : 'bottom'}
-        dismissible={!saving}
-        autoFocus
-        onOpenChange={(open) => {
-          if (!open) requestClose()
-        }}
-      >
-        {/* Portalled to <body>, outside `.vendor-console`, so it brings the vendor tokens with it. */}
-        <DrawerContent
-          ref={sheet}
-          className="vendor-portal-scope"
-          onOpenAutoFocus={() => {
-            opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    <GuardedDrawer
+      open={product !== null}
+      busy={saving}
+      dirty={dirty}
+      discardDescription={`Your changes to ${shown?.name ?? 'this product'} are not saved.`}
+      onClose={onClose}
+    >
+      {shown ? (
+        <EditorBody
+          key={shown.productId}
+          source={source}
+          copy={copy}
+          product={shown}
+          cached={cache.get(shown.productId)}
+          onLoaded={remember}
+          onSavingChange={setSaving}
+          onDirtyChange={setDirty}
+          onSaved={({ textSaved }) => {
+            if (textSaved) cache.delete(shown.productId)
+            onSaved(shown.name)
           }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault()
-            if (opener.current?.isConnected) opener.current.focus()
-          }}
-        >
-          {shown ? (
-            <EditorBody
-              key={shown.vendorProductId}
-              vendorId={vendorId}
-              product={shown}
-              cached={cache.get(shown.vendorProductId)}
-              onLoaded={remember}
-              onSavingChange={setSaving}
-              onDirtyChange={setDirty}
-              onSaved={({ textSaved }) => {
-                if (textSaved) cache.delete(shown.vendorProductId)
-                onSaved(shown.name)
-              }}
-            />
-          ) : null}
-        </DrawerContent>
-      </Drawer>
-      <ConfirmDialog
-        open={confirming}
-        title="Discard your changes?"
-        description={`Your changes to ${shown?.name ?? 'this product'} are not saved.`}
-        confirmLabel="Discard"
-        cancelLabel="Keep editing"
-        tone="danger"
-        overSheet
-        onConfirm={() => {
-          discarding.current = true
-          onClose()
-        }}
-        onOpenChange={setConfirming}
-        onCloseAutoFocus={(event) => {
-          // A discard leaves focus to the editor's own close, which returns it to the opener.
-          if (discarding.current) {
-            discarding.current = false
-            return
-          }
-          event.preventDefault()
-          const target = askedFrom.current?.isConnected ? askedFrom.current : sheet.current
-          target?.focus()
-        }}
-      />
-    </>
+        />
+      ) : null}
+    </GuardedDrawer>
   )
 }

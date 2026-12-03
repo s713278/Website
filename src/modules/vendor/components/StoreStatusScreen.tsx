@@ -6,7 +6,7 @@ import {
   storeStateAction,
 } from '@/modules/vendor/lib/store-state'
 import type { StoreState } from '@/modules/vendor/types/dashboard'
-import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
+import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { Button } from '@/shared/components'
 
 /**

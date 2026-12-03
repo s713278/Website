@@ -2,11 +2,12 @@ import { imagesService } from '@mithra/api-client'
 import { demoProductImage, setDemoProductImage } from '../fixtures/demo-state'
 import { mapVendorImageUrl, type VendorImageKind } from '../mappers/vendor-images'
 import { isLiveApi } from '../mode'
+import type { RequestOptions } from '../types'
 import { demoDelay } from './demo-delay'
 
 const IMAGE_TYPES = { logo: 'THUMBNAIL', banner: 'HOMEBANNER' } as const
 
-async function getImage(vendorId: string, kind: VendorImageKind, config: { signal?: AbortSignal } = {}): Promise<string | null> {
+async function getImage(vendorId: string, kind: VendorImageKind, config: RequestOptions = {}): Promise<string | null> {
   if (!isLiveApi()) return null
   return mapVendorImageUrl(await imagesService.list(vendorId, { image_type: IMAGE_TYPES[kind] }, config))
 }
@@ -15,7 +16,7 @@ async function uploadImage(
   vendorId: string,
   kind: VendorImageKind,
   file: File,
-  config: { signal?: AbortSignal } = {},
+  config: RequestOptions = {},
 ): Promise<string> {
   if (!isLiveApi()) throw new Error('Demo images stay in this tab and are not uploaded.')
   const body = new FormData()
@@ -36,7 +37,7 @@ async function uploadImage(
 async function getProductImage(
   vendorId: string,
   productId: string,
-  config: { signal?: AbortSignal } = {},
+  config: RequestOptions = {},
 ): Promise<string | null> {
   if (!isLiveApi()) {
     await demoDelay()
@@ -54,7 +55,7 @@ async function uploadProductImage(
   vendorId: string,
   productId: string,
   file: File,
-  config: { signal?: AbortSignal } = {},
+  config: RequestOptions = {},
 ): Promise<string> {
   if (!isLiveApi()) {
     await demoDelay()

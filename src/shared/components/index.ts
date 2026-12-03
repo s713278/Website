@@ -10,6 +10,7 @@ export {
 } from './ui'
 
 export { PageLoader, PageLoaderScreen } from './PageLoader'
+export { DashboardShell, type DashboardNavItem, type DashboardShellProps } from './DashboardShell'
 export { LoadError } from './LoadError'
 
 export { SearchField } from './SearchField'

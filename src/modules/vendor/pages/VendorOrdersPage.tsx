@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
-import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
+import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { OrderFilterBar } from '@/modules/vendor/components/OrderFilterBar'
 import { OrderLedger } from '@/modules/vendor/components/OrderLedger'
 import { OrdersSectionTabs } from '@/modules/vendor/components/OrdersSectionTabs'
-import { RowSkeleton } from '@/modules/vendor/components/RowSkeleton'
+import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import {
   canRecordPayment,

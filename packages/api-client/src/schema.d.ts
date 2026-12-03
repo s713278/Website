@@ -2071,8 +2071,32 @@ export interface paths {
          *         * vendorId The ID of the vendor whose assigned products are to be fetched. (Example: 91,94,99)
          *         * categoryId (Optional) The category ID to filter products by category.
          *         * descNeeded (Optional) A boolean flag indicating whether descriptions are needed in the response.
+         *         * keyword (Optional) Case-insensitive contains filter on the product name.
+         *         * needs_photo / needs_features / needs_price (Optional) When true, only products missing the
+         *           effective photo / features / a current price are returned. Items carry has_photo,
+         *           features_count and has_price flags computed on effective (vendor -> platform fallback) values.
          */
         get: operations["fetchAssignProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/vendors/{vendor_id}/products/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vendor catalog product stats
+         * @description Counts behind the vendor catalog stats pills: total assigned products, products missing a photo, products missing features (effective = vendor value falling back to the platform product's) and products missing a price (no active SKU with a current `tb_sku_price` row). <b>Access:</b> ADMIN, CUSTOMER_CARE, or a store member with `VIEW` permission.
+         */
+        get: operations["fetchVendorProductStats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2340,7 +2364,8 @@ export interface paths {
          *     <code>longitude</code>. A shop matches when its service polygon covers the point OR
          *     the pincode is in its zipcode list (pincode-only lookups also include global
          *     vendors).<br>
-         *     <b>Filters</b>: <code>category_id</code> / <code>category_name</code> for the chips,
+         *     <b>Filters</b>: <code>category_id</code> for the chips (platform category id from
+         *     <code>GET /v1/vendors/categories</code>),
          *     <code>keyword</code> for the "category or shop name" text box,
          *     <code>taking_orders</code> (ACTIVE vendors only) and <code>delivers_here</code>
          *     (default true; false = browse all shops regardless of location).<br>
@@ -3002,7 +3027,7 @@ export interface paths {
         };
         /**
          * Fetch products by category_id
-         * @description API accessed by Admin/Customer_Care role only. Each returned product now includes the `icon` field.
+         * @description API accessed by Admin/Customer_Care role only. Optional `keyword` (case-insensitive name contains), `needs_photo` and `needs_features` filters drive the admin Products screen. Each item includes `category_name`, `has_photo` and `features_count` so the photo/features chips render without the full features payload.
          */
         get: operations["getProductsByCategory"];
         put?: never;
@@ -3021,6 +3046,26 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getProductsByKeyword"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/categories/products/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Platform catalog product stats
+         * @description Counts behind the admin Products stats pills: total products, products missing a photo (blank `image_path`) and products missing features (`features` NULL / `{}` / `[]`). `category_id` is optional — omit for catalog-wide counts. API accessed by Admin/Customer_Care role only.
+         */
+        get: operations["getCatalogProductStats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9805,6 +9850,14 @@ export interface operations {
             query?: {
                 category_id?: number;
                 desc_needed?: boolean;
+                /** @description Optional case-insensitive product name contains filter */
+                keyword?: string;
+                /** @description When `true`, only products missing an effective photo are returned */
+                needs_photo?: boolean;
+                /** @description When `true`, only products missing effective features (vendor value falling back to the platform product's) are returned */
+                needs_features?: boolean;
+                /** @description When `true`, only products with no active SKU carrying a current price are returned */
+                needs_price?: boolean;
             };
             header?: never;
             path: {
@@ -9815,13 +9868,36 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description Assigned products returned successfully */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["APIResponseObject"];
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    fetchVendorProductStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example 91 */
+                vendor_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stats returned successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };
@@ -10201,8 +10277,6 @@ export interface operations {
                 longitude?: number;
                 /** @example 102 */
                 category_id?: number;
-                /** @example Dairy */
-                category_name?: string;
                 /** @example Milk */
                 keyword?: string;
                 /** @example true */
@@ -11268,6 +11342,12 @@ export interface operations {
     getProductsByCategory: {
         parameters: {
             query?: {
+                /** @description Optional case-insensitive product name contains filter, e.g. `tomato` */
+                keyword?: string;
+                /** @description When `true`, only products missing a photo (blank `image_path`) are returned */
+                needs_photo?: boolean;
+                /** @description When `true`, only products missing features (`features` NULL / `{}` / `[]`) are returned */
+                needs_features?: boolean;
                 pageNumber?: number;
                 pageSize?: number;
                 sortBy?: string;
@@ -11314,6 +11394,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["APIResponseObject"];
+                };
+            };
+        };
+    };
+    getCatalogProductStats: {
+        parameters: {
+            query?: {
+                /** @description Optional category to scope the counts to */
+                category_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stats returned successfully */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };

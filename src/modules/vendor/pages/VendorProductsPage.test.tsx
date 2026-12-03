@@ -5,8 +5,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router-dom'
 import { vendorImagesService, vendorProductsService } from '@/shared/api'
 import { VendorAccountContext, type VendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
-import { MAX_PRODUCT_PHOTO_BYTES } from '@/modules/vendor/lib/product-photo'
-import type { VendorProductDetails, VendorSize } from '@/modules/vendor/types/dashboard'
+import { MAX_PRODUCT_PHOTO_BYTES } from '@/shared/lib/product-photo'
+import type { VendorSize } from '@/modules/vendor/types/dashboard'
+import type { ProductDetails } from '@/shared/types/product-details'
 import { VendorProductsPage } from './VendorProductsPage'
 
 /**
@@ -399,7 +400,7 @@ describe('VendorProductsPage', () => {
 
 describe('vendor product details editor', () => {
   /** `details` is what the read answers: a value, a promise this test settles, or an error. */
-  async function openEditorFor(name: string, details: VendorProductDetails | Promise<VendorProductDetails> | Error) {
+  async function openEditorFor(name: string, details: ProductDetails | Promise<ProductDetails> | Error) {
     vi.spyOn(vendorProductsService, 'listSizes').mockResolvedValue([size(name)])
     const read = vi.spyOn(vendorProductsService, 'getProductDetails')
     if (details instanceof Error) read.mockRejectedValueOnce(details)
@@ -420,7 +421,7 @@ describe('vendor product details editor', () => {
   }
 
   it('opens for the right vendor product, loading first and then prefilled', async () => {
-    const pending = deferred<VendorProductDetails>()
+    const pending = deferred<ProductDetails>()
     const read = await openEditorFor('Milk', pending.promise)
 
     const editor = screen.getByRole('dialog', { name: 'Milk' })
@@ -439,7 +440,7 @@ describe('vendor product details editor', () => {
 
   it('shows the photo its row already read while the details are still loading', async () => {
     vi.mocked(vendorImagesService.getProductImage).mockResolvedValue('https://images.example.test/milk.webp')
-    await openEditorFor('Milk', deferred<VendorProductDetails>().promise)
+    await openEditorFor('Milk', deferred<ProductDetails>().promise)
 
     const editor = screen.getByRole('dialog', { name: 'Milk' })
     expect(within(editor).getByRole('status', { name: 'Loading product details' })).toBeTruthy()
@@ -464,7 +465,7 @@ describe('vendor product details editor', () => {
   })
 
   it('cancels the read when the editor closes before it lands', async () => {
-    const read = await openEditorFor('Milk', deferred<VendorProductDetails>().promise)
+    const read = await openEditorFor('Milk', deferred<ProductDetails>().promise)
     const signal = read.mock.calls[0][2]?.signal
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))

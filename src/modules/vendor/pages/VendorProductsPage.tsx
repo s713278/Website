@@ -1,18 +1,21 @@
 import { ChevronDownIcon, PencilIcon } from 'lucide-react'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { createToastManager, Toaster } from '@/components/ui/toast'
-import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
-import { ProductDetailsEditor, type EditedProduct } from '@/modules/vendor/components/ProductDetailsEditor'
-import { ProductPhotoThumb } from '@/modules/vendor/components/ProductPhoto'
-import { RowSkeleton } from '@/modules/vendor/components/RowSkeleton'
+import { DashboardPanel } from '@/shared/components/DashboardPanel'
+import { PagingFooter } from '@/shared/components/PagingFooter'
+import { ProductDetailsEditor, type EditedProduct } from '@/shared/components/ProductDetailsEditor'
+import { ProductPhotoThumb } from '@/shared/components/ProductPhoto'
+import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import { SizePriceRow } from '@/modules/vendor/components/SizePriceRow'
 import { useProductPhoto } from '@/modules/vendor/hooks/use-product-photo'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import { groupByProduct } from '@/modules/vendor/lib/product-groups'
+import { VENDOR_PRODUCT_EDITOR_COPY, vendorProductDetailsSource } from '@/modules/vendor/lib/vendor-product-editor'
 import type { VendorSize } from '@/modules/vendor/types/dashboard'
 import { getErrorMessage, vendorProductsService } from '@/shared/api'
 import { Badge, Button, LoadError, Spinner } from '@/shared/components'
+import { LIST_ROW_HOVER } from '@/shared/lib/list-row-ui'
 import { cn, formatCurrency } from '@/shared/lib/utils'
 
 /**
@@ -69,7 +72,7 @@ function ProductGroup({
   function editDetails() {
     if (!productId) return
     onEditDetails({
-      vendorProductId: productId,
+      productId,
       name,
       photoUrl: photo.status === 'ready' ? photo.url : undefined,
       onPhotoSaved: showUploaded,
@@ -86,7 +89,7 @@ function ProductGroup({
         The sizes toggle stretches over this whole block, so a press anywhere on it opens the
         sizes. The photo and Edit details sit above that.
       */}
-      <div className="relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4 sm:py-3.5">
+      <div className={cn(LIST_ROW_HOVER, 'relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4 sm:py-3.5')}>
         {/* Details are addressed to the vendor product id; a size without one has nothing to edit. */}
         {productId ? (
           <button
@@ -123,7 +126,8 @@ function ProductGroup({
             </Button>
           ) : null}
           {/* A fixed width from `sm`, so "1 size" and "12 sizes" leave the buttons in line
-              down the list. */}
+              down the list. Its press area is the whole row, so the row's hover is its hover:
+              it stays white on that green, and open shows only in its border, text and chevron. */}
           <button
             type="button"
             onClick={onToggle}
@@ -131,10 +135,8 @@ function ProductGroup({
             aria-controls={sizesId}
             aria-label={`${name}, ${sizeCount}`}
             className={cn(
-              'vc-num inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full border px-3 text-sm font-medium whitespace-nowrap outline-none transition-colors after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-[var(--md-green-500)] focus-visible:ring-offset-2 motion-reduce:transition-none max-sm:h-11 sm:w-28 sm:flex-none',
-              open
-                ? 'border-[var(--vc-tint-line)] bg-[var(--vc-tint)] text-[var(--vc-tint-ink)]'
-                : 'border-[var(--md-border)] bg-white hover:border-[var(--vc-tint-line)] hover:bg-emerald-50 hover:text-[var(--vc-tint-ink)]',
+              'vc-num inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border bg-white px-3 text-sm font-medium whitespace-nowrap outline-none transition-colors after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-[var(--md-green-500)] focus-visible:ring-offset-2 motion-reduce:transition-none max-sm:h-11 sm:w-28 sm:flex-none',
+              open ? 'border-[var(--vc-tint-line)] text-[var(--vc-tint-ink)]' : 'border-[var(--md-border)]',
             )}
           >
             {sizeCount}
@@ -173,6 +175,7 @@ export function VendorProductsPage() {
   const [openProductId, setOpenProductId] = useState<string | null>(null)
   const [page, setPage] = useState(0)
   const [editing, setEditing] = useState<EditedProduct | null>(null)
+  const editorSource = useMemo(() => vendorProductDetailsSource(vendorId), [vendorId])
   const [toasts] = useState(() => createToastManager())
 
   const reload = useCallback(() => setReloadToken((token) => token + 1), [])
@@ -268,35 +271,14 @@ export function VendorProductsPage() {
             </div>
 
             {totalPages > 1 ? (
-              <div className="mt-3.5 flex items-center justify-between border-t border-[var(--vc-edge)] pt-3.5">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="rounded-full bg-white max-sm:h-11"
-                  disabled={currentPage === 0}
-                  onClick={() => setPage(currentPage - 1)}
-                >
-                  Previous
-                </Button>
-                <span className="vc-num text-sm text-[var(--md-muted)]">
-                  Page {currentPage + 1} of {totalPages}
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="rounded-full bg-white max-sm:h-11"
-                  disabled={currentPage >= totalPages - 1}
-                  onClick={() => setPage(currentPage + 1)}
-                >
-                  Next
-                </Button>
-              </div>
+              <PagingFooter page={currentPage} totalPages={totalPages} onPage={setPage} />
             ) : null}
           </>
         )}
       </DashboardPanel>
       <ProductDetailsEditor
-        vendorId={vendorId}
+        source={editorSource}
+        copy={VENDOR_PRODUCT_EDITOR_COPY}
         product={editing}
         onClose={() => setEditing(null)}
         onSaved={(name) => {
