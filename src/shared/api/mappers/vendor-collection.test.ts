@@ -77,8 +77,10 @@ describe('mapShopDiscoveryStore', () => {
       category: ['Vegetables', 'Fruits'],
       distance_meters: 1842.5,
       thumbnail_image: 'https://cdn.example/thumb.jpg',
+      slug_name: 'mithra-test-store-394',
     })
     expect(store.id).toBe('91')
+    expect(store.slug).toBe('mithra-test-store-394')
     expect(store.name).toBe('Mirdoddi Farm Fresh')
     expect(store.category).toBe('Vegetables, Fruits')
     expect(store.distanceKm).toBeCloseTo(1.8425)
@@ -92,6 +94,18 @@ describe('mapAreaCategories', () => {
   it('reads the live category row of name and id', () => {
     expect(mapAreaCategories([{ name: 'Fresh Seafood', id: 3, image_path: 'string' }])).toEqual([
       { id: 3, label: 'Fresh Seafood' },
+    ])
+    expect(
+      mapAreaCategories([
+        {
+          name: 'Fresh Milk',
+          id: 117,
+          image_path: 'string',
+          icon: 'https://api.iconify.design/mdi/bottle-tonic.svg',
+        },
+      ]),
+    ).toEqual([
+      { id: 117, label: 'Fresh Milk', icon: 'https://api.iconify.design/mdi/bottle-tonic.svg' },
     ])
   })
 

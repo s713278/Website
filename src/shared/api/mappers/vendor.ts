@@ -142,13 +142,16 @@ function categoryRows(raw: unknown): unknown[] {
   return Array.isArray(list) ? list : []
 }
 
+export type AreaCategory = { id: number; label: string; icon?: string }
+
 /** Categories served by shops in one area. Rows without a numeric id cannot filter shops. */
-export function mapAreaCategories(raw: unknown): { id: number; label: string }[] {
+export function mapAreaCategories(raw: unknown): AreaCategory[] {
   return (mapCategories(categoryRows(raw)) ?? [])
     .filter((item): item is StoreCategory & { categoryId: number } => item.categoryId != null)
     .map((item) => ({
       id: item.categoryId,
       label: item.label,
+      ...(item.icon ? { icon: item.icon } : {}),
     }))
 }
 
@@ -219,6 +222,7 @@ export function mapShopDiscoveryStore(raw: Record<string, unknown>): Store {
     typeof raw.distance_meters === 'number' && Number.isFinite(raw.distance_meters)
       ? raw.distance_meters
       : undefined
+  const slug = trimmedOrUndefined(raw.slug_name)
   const store = mapVendorToStore({
     ...raw,
     category,
@@ -226,6 +230,7 @@ export function mapShopDiscoveryStore(raw: Record<string, unknown>): Store {
   })
   return {
     ...store,
+    ...(slug ? { slug } : {}),
     ...(meters == null ? { distanceKm: 0 } : {}),
     ...(raw.rating == null ? { rating: 0 } : {}),
     ...(typeof raw.taking_orders === 'boolean' ? { takingOrders: raw.taking_orders } : {}),

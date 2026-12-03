@@ -720,8 +720,10 @@ shape from `STORES` without calling Photon or the backend.
 (`service_area`, `latitude`, `longitude`), a keyword of at least two characters, `category_id`
 or `category_name`, `taking_orders`, `delivers_here`, and `sort` (`distance` or `name`).
 Top rated stays on the client because that sort value is not in the contract. Category chips
-still come from `GET /v1/vendors/categories` when that call succeeds. `mapShopDiscoveryStore`
-joins the category list and converts `distance_meters` to kilometres. `GET /v1/home` is unchanged
+still come from `GET /v1/vendors/categories` when that call succeeds, and each chip shows that
+row's `icon` when it is an http address. `mapShopDiscoveryStore` joins the category list,
+converts `distance_meters` to kilometres, and keeps `slug_name` for the shop link. The public
+storefront accepts that slug in place of the numeric vendor id. `GET /v1/home` is unchanged
 and remains the landing `new_vendors` feed. Demo mode still filters the local `STORES` list.
 
 The landing-only adapter at `modules/marketing/lib/landing-location.ts` uses Photon's public `/api/`
