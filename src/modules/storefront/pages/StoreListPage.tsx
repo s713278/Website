@@ -8,9 +8,11 @@ import {
   createLandingLocationSearch,
   type LandingLocationSuggestion,
 } from '@/modules/marketing/lib/landing-location'
+import { storePath } from '@/modules/storefront/lib/store-paths'
 import { LoadError } from '@/shared/components'
 import { isSearchApiReady, searchUiMinChars } from '@/shared/lib/search-query'
 import { Skeleton } from '@/components/ui/skeleton'
+import imagePlaceholder from '@/assets/image-placeholder.svg'
 import {
   filterMarketShops,
   sortMarketShops,
@@ -27,8 +29,25 @@ import '@/styles/market.css'
 
 function shopPhoto(store: Store): string | undefined {
   if (store.heroImage && /^https?:\/\//.test(store.heroImage)) return store.heroImage
+  const painted = store.image.match(/url\("?(https?:\/\/[^")]+)"?\)/)
+  if (painted) return painted[1]
   if (/^https?:\/\//.test(store.image)) return store.image
   return undefined
+}
+
+function FallbackImage({ src, className }: { src?: string; className?: string }) {
+  const [failed, setFailed] = useState(false)
+  const shown = !failed && src ? src : imagePlaceholder
+  return (
+    <img
+      src={shown}
+      alt=""
+      className={[className, shown === imagePlaceholder ? 'is-fallback' : ''].filter(Boolean).join(' ')}
+      onError={() => {
+        if (shown !== imagePlaceholder) setFailed(true)
+      }}
+    />
+  )
 }
 
 function savedZip(): CustomerLocation | null {
@@ -43,6 +62,23 @@ function shortPlace(location: CustomerLocation): string {
     .map((part) => part.trim())
     .find((part) => part && part !== 'India' && !/\d{6}/.test(part) && !/taluka|district/i.test(part))
   return city || 'This area'
+}
+
+/** The address box shows the suggestion line that matches what was typed. */
+function addressFromSuggestion(typed: string, item: LandingLocationSuggestion): string {
+  const query = typed.trim().toLowerCase()
+  const detail = item.secondaryLabel?.split(',')[0]?.trim()
+  const labelMatches = item.label.toLowerCase().includes(query)
+  const detailMatches = Boolean(detail && detail.toLowerCase().includes(query))
+  if (detail && detailMatches && !labelMatches) return detail
+  return item.label
+}
+
+function withShownPlace(location: CustomerLocation, shown: string): CustomerLocation {
+  const parts = location.label.split(',').map((part) => part.trim()).filter(Boolean)
+  if (parts[0]?.toLowerCase() === shown.toLowerCase()) return location
+  const rest = parts.filter((part) => part.toLowerCase() !== shown.toLowerCase())
+  return { ...location, label: [shown, ...rest].join(', ') }
 }
 
 type ShopSearch = { location: CustomerLocation; keyword: string }
@@ -66,7 +102,7 @@ export function StoreListPage() {
   const [error, setError] = useState('')
   const [areaError, setAreaError] = useState('')
   const [categoryId, setCategoryId] = useState<number | 'all'>('all')
-  const [areaCategories, setAreaCategories] = useState<{ id: number; label: string }[]>([])
+  const [areaCategories, setAreaCategories] = useState<{ id: number; label: string; icon?: string }[]>([])
   const [takingOrders, setTakingOrders] = useState(() => readMarketListFilters().takingOrders)
   const [deliversHere, setDeliversHere] = useState(() => readMarketListFilters().deliversHere)
   const [sort, setSort] = useState<MarketSort>(() => readMarketListFilters().sort)
@@ -260,7 +296,7 @@ export function StoreListPage() {
       searchRef.current ??= createLandingLocationSearch()
       const next = await (await searchRef.current).select(item.id)
       setActiveSuggestion(-1)
-      rememberPlace(next)
+      rememberPlace(withShownPlace(next, addressFromSuggestion(areaInput, item)))
     } catch (err) {
       setAreaError(getErrorMessage(err, 'Choose your address from the suggestions.'))
     } finally {
@@ -474,6 +510,7 @@ export function StoreListPage() {
                   onClick={() => selectCategory(item.id)}
                   className={categoryId === item.id ? 'market-cat is-active' : 'market-cat'}
                 >
+                  <FallbackImage src={item.icon} className="market-cat-icon" />
                   {item.label}
                 </button>
               ))}
@@ -565,12 +602,12 @@ export function StoreListPage() {
               return (
                 <Link
                   key={store.id}
-                  to={`/stores/${store.id}`}
+                  to={storePath(store.slug || store.id)}
                   state={{ storeName: store.name }}
                   className="market-card"
                 >
-                  <div className="market-card-media" style={photo ? undefined : { background: store.image || undefined }}>
-                    {photo ? <img src={photo} alt="" /> : null}
+                  <div className="market-card-media">
+                    <FallbackImage src={photo} />
                     <span className="market-card-badge">Local owner</span>
                     {store.takingOrders === true ? <span className="market-card-status">Taking orders</span> : null}
                   </div>

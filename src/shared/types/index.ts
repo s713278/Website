@@ -1,4 +1,7 @@
-export type UserRole = 'customer' | 'vendor'
+export type UserRole = 'customer' | 'vendor' | 'admin'
+
+/** The audience a sign-in screen asks for. Nobody signs in *as* an administrator; see SESSION.md. */
+export type SignInScreenRole = Exclude<UserRole, 'admin'>
 
 /** One vendor the backend reported for this identity in the verify-otp `vendors` array. */
 export type VendorMembership = {
@@ -14,7 +17,7 @@ export type User = {
   phone?: string
   /**
    * Active audience for this session. Always one of `roles` — the role requested on the
-   * login screen is never enough on its own.
+   * login screen is never enough on its own. `admin` whenever the verified roles hold it.
    */
   role: UserRole
   /** Every role the backend verified for this identity. */

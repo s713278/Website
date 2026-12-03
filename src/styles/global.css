@@ -1016,6 +1016,9 @@
   --vc-tint: rgba(16, 185, 129, 0.14);
   --vc-tint-line: color-mix(in srgb, var(--md-green-500) 45%, #fff);
   --vc-tint-ink: var(--md-green-700);
+  /* A list row under the pointer: the brand green, deep enough to read as a hover against
+     the white panel, still light enough for the 700 ink and the warning badges on it. */
+  --vc-row-hover: color-mix(in srgb, var(--md-green-600) 18%, #fff);
 
   /* Uppercase micro-type: table heads, metric labels, settings terms. The reference's
      #9ca3af is 2.5:1 on white; slate-500 reads the same at a glance and passes. */

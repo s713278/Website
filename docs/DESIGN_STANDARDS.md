@@ -10,6 +10,10 @@ design reference.
   variables defined in `src/styles/global.css`.
 - Prefer established variables and shared UI over per-screen styling.
 - For small-vendor workflows, keep one primary job per screen and make the next action obvious.
+- The vendor and admin dashboards share their patterns: a list row that opens something takes
+  `LIST_ROW_HOVER` (pointer, `--vc-row-hover` brand-green background); an editor's photo or image
+  says "Change …" on the photo and "Choose …" when empty; an editor's skeleton shows its real
+  headings and hints and any image the row already holds.
 
 ## Alert colors
 
@@ -71,7 +75,8 @@ design reference.
   outside `.vendor-console`, so every `--vc-*` token is undefined there: borders fall back to
   `currentColor` and tints vanish with no error. Put `vendor-portal-scope` on the portalled
   content element (see `ProductDetailsEditor`'s `DrawerContent`); it carries the tokens without
-  the console background.
+  the console background. The admin dashboard shares the shell (`DashboardShell`) and its
+  `.vendor-console` tokens, so its drawers, such as `CategoryEditor`, need the same scope.
 - **Animate both sides of a dialog.** Content and backdrop fade in and out together. Content with
   no exit animation vanishes in one frame while its backdrop is still fading, which reads as a
   flicker. Reduced-motion classes need `!` to beat the `data-[state]` animation utilities.
@@ -99,7 +104,7 @@ design reference.
 |-----------|--------|-------|
 | `PageLoader`, `PageLoaderScreen` | `@/shared/components` | [PageLoader.tsx](../src/shared/components/PageLoader.tsx). Logo mark in a ring; only prop is the screen-reader `label`. `PageLoaderScreen` fills the viewport. The ring uses `--loader-ring` (`#4caf50`, the logo green, not `--primary`) and the logo is inlined so it draws with the ring. The show delay counts from the start of a chain of loaders, so a cold start shows one continuous loader. |
 | `Skeleton` | `@/shared/components` | [skeleton.tsx](../src/components/ui/skeleton.tsx). `aria-hidden`; shimmer from `.md-skeleton` in `global.css`. |
-| `RowSkeleton` (vendor) | `@/modules/vendor/components/RowSkeleton` | [RowSkeleton.tsx](../src/modules/vendor/components/RowSkeleton.tsx). Row placeholders under one status label; screen skeletons such as [PlanSkeleton.tsx](../src/modules/vendor/components/PlanSkeleton.tsx) follow the same pattern. |
+| `RowSkeleton` | `@/shared/components/RowSkeleton` | [RowSkeleton.tsx](../src/shared/components/RowSkeleton.tsx). Row placeholders under one status label; screen skeletons such as [PlanSkeleton.tsx](../src/modules/vendor/components/PlanSkeleton.tsx) follow the same pattern. |
 | `Spinner`, `Button` `pending` | `@/shared/components` | [ui/index.tsx](../src/shared/components/ui/index.tsx). `pending` disables the button, sets `aria-busy` and adds a decorative spinner before the label. |
 | `LoadError` | `@/shared/components` | [LoadError.tsx](../src/shared/components/LoadError.tsx). `role="alert"`; defaults to "Something went wrong" and **Try again** (`onRetry`). `message` and `retryLabel` allow contextual failures/retries, such as optional onboarding images; extra actions go in `children`. |
 | `RouteErrorBoundary` | `@/app/router/RouteErrorBoundary` | [RouteErrorBoundary.tsx](../src/app/router/RouteErrorBoundary.tsx). Wraps the routes in [router/index.tsx](../src/app/router/index.tsx); a render error or failed route chunk shows `LoadError`, and Try again reloads the page. |
@@ -118,5 +123,9 @@ design reference.
 - Late secondary UI, such as the vendor shell's plan chip and the marketing header's vendor actions,
   intentionally has no placeholder ([SESSION.md](./SESSION.md#temporary-vendor-header-hint--tempvendor-header-hint)).
 - A failed read shows `LoadError`. Billing messages that explain a real state stay as they are.
+  Exception: a secondary read beside content that did load (the admin Overview tiles, the admin
+  Products counts, the admin Categories business types) shows a short inline "unavailable" note
+  with a text **Retry** (`RetryButton` in `src/modules/admin/components/`) that repeats only that
+  read. A figure the backend did not send is "Unavailable" without Retry, never 0.
 - A spinner inside a button carries no status role. A button that already has a pending label, such
   as "Saving…", keeps it.

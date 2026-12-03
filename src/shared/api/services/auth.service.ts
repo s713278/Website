@@ -5,7 +5,7 @@ import {
   unwrapData,
   verifyOtp as apiVerifyOtp,
 } from '@mithra/api-client'
-import type { User, UserRole, VendorMembership } from '@/shared/types'
+import type { SignInScreenRole, User, UserRole, VendorMembership } from '@/shared/types'
 import {
   DEMO_CREDENTIALS,
   demoLogin,
@@ -42,6 +42,14 @@ export const OTP_RESEND_SECONDS = 30
 export const DEMO_OTP = '1234'
 const DEMO_VENDOR_ID = 'r1'
 
+/**
+ * The demo administrator's number, accepted on the vendor screen in demo mode only.
+ *
+ * It starts with 5, which no Indian mobile number does, so it can never be someone's real
+ * number, and `isValidMobile` refuses it against the live API.
+ */
+export const DEMO_ADMIN_PHONE = '5550000000'
+
 function demoDelay(ms = 400) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
@@ -49,15 +57,17 @@ function demoDelay(ms = 400) {
 function demoSession(input: OtpVerifyInput): AuthSession {
   const mobile = digitsPhone(input.phone)
   const isVendor = input.role === 'vendor'
+  const roles: UserRole[] = isVendor && mobile === DEMO_ADMIN_PHONE ? ['vendor', 'admin'] : [input.role]
+  const role = signInRole(roles, input.role) ?? input.role
   return {
     token: `demo-token-${mobile}`,
     refreshToken: null,
     user: {
       id: `u-${mobile}`,
-      name: sessionDisplayName(input.role),
+      name: sessionDisplayName(role),
       email: `${mobile}@mithra.local`,
-      role: input.role,
-      roles: [input.role],
+      role,
+      roles,
       vendors: isVendor ? [{ vendorId: DEMO_VENDOR_ID, name: 'Demo Store' }] : [],
       vendorId: isVendor ? DEMO_VENDOR_ID : undefined,
     },
@@ -66,14 +76,14 @@ function demoSession(input: OtpVerifyInput): AuthSession {
 
 export type OtpRequestInput = {
   phone: string
-  role: UserRole
+  role: SignInScreenRole
   countryCode?: string
 }
 
 export type OtpVerifyInput = {
   phone: string
   otp: string
-  role: UserRole
+  role: SignInScreenRole
   countryCode?: string
 }
 
@@ -160,16 +170,27 @@ export function digitsPhone(phone: string) {
 }
 
 export function isValidMobile(phone: string) {
-  return /^[6-9]\d{9}$/.test(digitsPhone(phone))
+  const mobile = digitsPhone(phone)
+  return /^[6-9]\d{9}$/.test(mobile) || (mobile === DEMO_ADMIN_PHONE && !isLiveApi())
 }
 
-function apiRole(role: UserRole) {
+/** The screen's own audience; the app never requests ADMIN. */
+function apiRole(role: SignInScreenRole) {
   return role === 'vendor' ? 'VENDOR' : 'USER'
 }
 
 /**
- * Map the backend's authority strings onto app roles. Unknown authorities (ADMIN,
- * CUSTOMER_CARE) are dropped rather than granted, and a `ROLE_` prefix is tolerated.
+ * The active role a sign-in on `screen` gets from the verified `roles`, or `null` when it is
+ * refused. An administrator is accepted on either screen and is always active as the admin.
+ */
+export function signInRole(roles: readonly UserRole[], screen: SignInScreenRole): UserRole | null {
+  if (roles.includes('admin')) return 'admin'
+  return roles.includes(screen) ? screen : null
+}
+
+/**
+ * Map the backend's authority strings onto app roles. ADMIN is kept; unknown authorities
+ * (CUSTOMER_CARE) are dropped rather than granted, and a `ROLE_` prefix is tolerated.
  */
 function mapVerifiedRoles(raw: unknown): UserRole[] {
   if (!Array.isArray(raw)) return []
@@ -181,6 +202,7 @@ function mapVerifiedRoles(raw: unknown): UserRole[] {
       .replace(/^ROLE_/, '')
     if (value === 'USER' || value === 'CUSTOMER') roles.add('customer')
     else if (value === 'VENDOR') roles.add('vendor')
+    else if (value === 'ADMIN') roles.add('admin')
   }
   return [...roles]
 }
@@ -211,7 +233,7 @@ function isPhoneLikeName(value: string) {
 export function sessionDisplayName(role: UserRole, apiName?: string | null) {
   const trimmed = String(apiName || '').trim()
   if (trimmed && !isPhoneLikeName(trimmed)) return trimmed
-  return role === 'vendor' ? 'Vendor' : 'User'
+  return role === 'vendor' ? 'Vendor' : role === 'admin' ? 'Admin' : 'User'
 }
 
 /**
@@ -222,16 +244,17 @@ export function sessionDisplayName(role: UserRole, apiName?: string | null) {
 function mapSessionUser(
   data: VerifyOtpData,
   input: OtpVerifyInput,
+  role: UserRole,
   roles: UserRole[],
   vendors: VendorSignInMembership[],
 ): User {
   const mobile = digitsPhone(input.phone)
   return {
     id: String(data.user_id ?? `u-${mobile}`),
-    name: sessionDisplayName(input.role, data.name),
+    name: sessionDisplayName(role, data.name),
     email: `${mobile}@mithra.local`,
     phone: mobile,
-    role: input.role,
+    role,
     roles,
     vendors: vendors.map(({ vendorId, name }) => ({ vendorId, name })),
     // Memberships come from the backend, so an unambiguous single store is resolved
@@ -309,9 +332,11 @@ export async function verifyOtp(input: OtpVerifyInput): Promise<OtpAuthSession> 
       )
     }
 
-    // The role chosen on the login screen is a request, not a grant.
+    // The role chosen on the login screen is a request, not a grant. An administrator is
+    // accepted on either screen.
     const roles = mapVerifiedRoles(data.roles)
-    if (!roles.includes(input.role)) {
+    const role = signInRole(roles, input.role)
+    if (!role) {
       throw new AuthSessionError(
         'role-not-granted',
         input.role === 'vendor'
@@ -324,7 +349,7 @@ export async function verifyOtp(input: OtpVerifyInput): Promise<OtpAuthSession> 
     return {
       token: parsed.accessToken,
       refreshToken: parsed.refreshToken,
-      user: mapSessionUser(data, input, roles, vendors),
+      user: mapSessionUser(data, input, role, roles, vendors),
       signInVendors: vendors,
     }
   } catch (error) {

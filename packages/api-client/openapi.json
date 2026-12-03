@@ -8418,7 +8418,7 @@
           "02. Vendors Discovery and Products Listing API"
         ],
         "summary": "Fetch vendor assigned products",
-        "description": "  This API endpoint retrieves a list of products assigned to a specific vendor.\n   The response includes an array of products, each with its id, name, category_id,\n   and measurement_id. Optionally, descriptions can be included in the response.\n    * vendorId The ID of the vendor whose assigned products are to be fetched. (Example: 91,94,99)\n    * categoryId (Optional) The category ID to filter products by category.\n    * descNeeded (Optional) A boolean flag indicating whether descriptions are needed in the response.\n",
+        "description": "  This API endpoint retrieves a list of products assigned to a specific vendor.\n   The response includes an array of products, each with its id, name, category_id,\n   and measurement_id. Optionally, descriptions can be included in the response.\n    * vendorId The ID of the vendor whose assigned products are to be fetched. (Example: 91,94,99)\n    * categoryId (Optional) The category ID to filter products by category.\n    * descNeeded (Optional) A boolean flag indicating whether descriptions are needed in the response.\n    * keyword (Optional) Case-insensitive contains filter on the product name.\n    * needs_photo / needs_features / needs_price (Optional) When true, only products missing the\n      effective photo / features / a current price are returned. Items carry has_photo,\n      features_count and has_price flags computed on effective (vendor -> platform fallback) values.\n",
         "operationId": "fetchAssignProducts",
         "parameters": [
           {
@@ -8448,20 +8448,100 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "description": "Optional case-insensitive product name contains filter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "needs_photo",
+            "in": "query",
+            "description": "When `true`, only products missing an effective photo are returned",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "needs_features",
+            "in": "query",
+            "description": "When `true`, only products missing effective features (vendor value falling back to the platform product's) are returned",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "needs_price",
+            "in": "query",
+            "description": "When `true`, only products with no active SKU carrying a current price are returned",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Assigned products returned successfully",
             "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/APIResponseObject"
+              "application/json": {
+                "examples": {
+                  "Assigned products": {
+                    "$ref": "#/components/examples/Resp_Vendor_Assigned_Products_Success"
+                  }
                 }
               }
             }
           }
         }
+      }
+    },
+    "/v1/vendors/{vendor_id}/products/stats": {
+      "get": {
+        "tags": [
+          "02. Vendors Discovery and Products Listing API"
+        ],
+        "summary": "Vendor catalog product stats",
+        "description": "Counts behind the vendor catalog stats pills: total assigned products, products missing a photo, products missing features (effective = vendor value falling back to the platform product's) and products missing a price (no active SKU with a current `tb_sku_price` row). <b>Access:</b> ADMIN, CUSTOMER_CARE, or a store member with `VIEW` permission.",
+        "operationId": "fetchVendorProductStats",
+        "parameters": [
+          {
+            "name": "vendor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "example": 91
+            },
+            "example": 91
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stats returned successfully",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "Vendor product stats": {
+                    "$ref": "#/components/examples/Resp_Vendor_Product_Stats"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "E-Commerce Application": []
+          }
+        ]
       }
     },
     "/v1/vendors/{vendor_id}/products/skus": {
@@ -9167,7 +9247,7 @@
           "02. Vendors Discovery and Products Listing API"
         ],
         "summary": "Find shops for a location (unified discovery)",
-        "description": "Single endpoint powering the storefront \"Find shops\" listing.<br>\n<b>Location</b>: <code>service_area</code> (pincode) and/or <code>latitude</code> +\n<code>longitude</code>. A shop matches when its service polygon covers the point OR\nthe pincode is in its zipcode list (pincode-only lookups also include global\nvendors).<br>\n<b>Filters</b>: <code>category_id</code> / <code>category_name</code> for the chips,\n<code>keyword</code> for the \"category or shop name\" text box,\n<code>taking_orders</code> (ACTIVE vendors only) and <code>delivers_here</code>\n(default true; false = browse all shops regardless of location).<br>\n<b>Sort</b>: <code>sort</code> = distance | name | newest (default distance when\ncoordinates are supplied, else name). Each shop returns\n<code>distance_meters</code> when coordinates are known.<br>\n<b>Public endpoint</b> — no bearer token required. The <code>X-API-Key</code>\nheader is optional; when sent it must be valid, otherwise <code>401</code> is\nreturned.<br>\nResults are cached (~30 min); <code>page_size</code> is capped at 50.<br>\nTest data: service_area:502103, latitude:18.100525, longitude:78.848279.\n",
+        "description": "Single endpoint powering the storefront \"Find shops\" listing.<br>\n<b>Location</b>: <code>service_area</code> (pincode) and/or <code>latitude</code> +\n<code>longitude</code>. A shop matches when its service polygon covers the point OR\nthe pincode is in its zipcode list (pincode-only lookups also include global\nvendors).<br>\n<b>Filters</b>: <code>category_id</code> for the chips (platform category id from\n<code>GET /v1/vendors/categories</code>),\n<code>keyword</code> for the \"category or shop name\" text box,\n<code>taking_orders</code> (ACTIVE vendors only) and <code>delivers_here</code>\n(default true; false = browse all shops regardless of location).<br>\n<b>Sort</b>: <code>sort</code> = distance | name | newest (default distance when\ncoordinates are supplied, else name). Each shop returns\n<code>distance_meters</code> when coordinates are known.<br>\n<b>Public endpoint</b> — no bearer token required. The <code>X-API-Key</code>\nheader is optional; when sent it must be valid, otherwise <code>401</code> is\nreturned.<br>\nResults are cached (~30 min); <code>page_size</code> is capped at 50.<br>\nTest data: service_area:502103, latitude:18.100525, longitude:78.848279.\n",
         "operationId": "searchShops",
         "parameters": [
           {
@@ -9220,16 +9300,6 @@
               "example": 102
             },
             "example": 102
-          },
-          {
-            "name": "category_name",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "example": "Dairy"
-            },
-            "example": "Dairy"
           },
           {
             "name": "keyword",
@@ -11305,7 +11375,7 @@
           "11. Platform APIs - Product Catalog"
         ],
         "summary": "Fetch products by category_id",
-        "description": "API accessed by Admin/Customer_Care role only. Each returned product now includes the `icon` field.",
+        "description": "API accessed by Admin/Customer_Care role only. Optional `keyword` (case-insensitive name contains), `needs_photo` and `needs_features` filters drive the admin Products screen. Each item includes `category_name`, `has_photo` and `features_count` so the photo/features chips render without the full features payload.",
         "operationId": "getProductsByCategory",
         "parameters": [
           {
@@ -11315,6 +11385,33 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "description": "Optional case-insensitive product name contains filter, e.g. `tomato`",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "needs_photo",
+            "in": "query",
+            "description": "When `true`, only products missing a photo (blank `image_path`) are returned",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "needs_features",
+            "in": "query",
+            "description": "When `true`, only products missing features (`features` NULL / `{}` / `[]`) are returned",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -11363,6 +11460,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaginationResponse"
+                },
+                "examples": {
+                  "Category products": {
+                    "$ref": "#/components/examples/Resp_Category_Products_Success"
+                  }
                 }
               }
             }
@@ -11431,6 +11533,47 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/APIResponseObject"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "E-Commerce Application": []
+          }
+        ]
+      }
+    },
+    "/v1/categories/products/stats": {
+      "get": {
+        "tags": [
+          "11. Platform APIs - Product Catalog"
+        ],
+        "summary": "Platform catalog product stats",
+        "description": "Counts behind the admin Products stats pills: total products, products missing a photo (blank `image_path`) and products missing features (`features` NULL / `{}` / `[]`). `category_id` is optional — omit for catalog-wide counts. API accessed by Admin/Customer_Care role only.",
+        "operationId": "getCatalogProductStats",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "query",
+            "description": "Optional category to scope the counts to",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stats returned successfully",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "Product stats": {
+                    "$ref": "#/components/examples/Resp_Catalog_Product_Stats"
+                  }
                 }
               }
             }
@@ -16760,6 +16903,19 @@
           "api_details": []
         }
       },
+      "Resp_Vendor_Product_Stats": {
+        "value": {
+          "timestamp": "2026-11-23T10:00:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "total_products": 12,
+            "needs_photo": 4,
+            "needs_features": 5,
+            "needs_price": 3
+          }
+        }
+      },
       "Res_Sub_OneTime_With_Fixed_Failed_3": {
         "value": {
           "success": false,
@@ -16904,6 +17060,7 @@
                 "id": 91,
                 "vendor_id": 91,
                 "business_name": "Mirdoddi Farm Fresh",
+                "slug_name": "mirdoddi-farm-fresh-91",
                 "banner_image": "https://imagedelivery.net/acct-hash/vendor-91-banner/banner",
                 "thumbnail_image": "https://imagedelivery.net/acct-hash/vendor-91-thumb/thumbnail",
                 "status": "ACTIVE",
@@ -16921,6 +17078,7 @@
                 "id": 94,
                 "vendor_id": 94,
                 "business_name": "Pasha Natural Foods",
+                "slug_name": "pasha-natural-foods-94",
                 "status": "INACTIVE",
                 "category": [
                   "Dairy"
@@ -16992,6 +17150,44 @@
               "external_plan_id": "plan_Qk0example2"
             }
           ]
+        }
+      },
+      "Resp_Category_Products_Success": {
+        "value": {
+          "timestamp": "2026-11-23T10:00:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "result": [
+              {
+                "id": 1003,
+                "name": "Whole Milk 1L",
+                "image_path": "https://mithradirect.com/cdn-cgi/image/width=400,quality=80,format=auto,fit=cover,onerror=redirect/https://mithradirect-s3-ap-south-2.s3.ap-south-2.amazonaws.com/platform/products/1003/milk.webp",
+                "description": "Fresh whole milk",
+                "measurement_id": 4,
+                "measurement_name": "VOLUME with L",
+                "category_id": 12,
+                "category_name": "Dairy",
+                "has_photo": true,
+                "features_count": 3
+              },
+              {
+                "id": 1004,
+                "name": "A2 Ghee 500ml",
+                "measurement_id": 3,
+                "measurement_name": "WEIGHT with g",
+                "category_id": 12,
+                "category_name": "Dairy",
+                "has_photo": false,
+                "features_count": 0
+              }
+            ],
+            "page_number": 0,
+            "page_size": 10,
+            "total_elements": 18,
+            "total_pages": 2,
+            "last_page": false
+          }
         }
       },
       "Res_Create_Subscription": {
@@ -17129,6 +17325,47 @@
           }
         }
       },
+      "Resp_Vendor_Assigned_Products_Success": {
+        "value": {
+          "timestamp": "2026-11-23T10:00:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": [
+            {
+              "id": 501,
+              "ref_id": 1003,
+              "name": "Whole Milk 1L",
+              "image_path": "https://mithradirect.com/cdn-cgi/image/width=400,quality=80,format=auto,fit=cover,onerror=redirect/https://mithradirect-s3-ap-south-2.s3.ap-south-2.amazonaws.com/vendors/91/products/milk.webp",
+              "measurement_id": 4,
+              "measurement_name": "VOLUME with L",
+              "category_id": 12,
+              "category_name": "Dairy",
+              "features_map": {
+                "Brand": "SRK",
+                "Shelf Life": "3 days"
+              },
+              "features_type": "map",
+              "has_photo": true,
+              "features_count": 2,
+              "has_price": true,
+              "vendor_id": "91"
+            },
+            {
+              "id": 502,
+              "ref_id": 1004,
+              "name": "A2 Ghee 500ml",
+              "measurement_id": 3,
+              "measurement_name": "WEIGHT with g",
+              "category_id": 12,
+              "category_name": "Dairy",
+              "has_photo": false,
+              "features_count": 0,
+              "has_price": false,
+              "vendor_id": "91"
+            }
+          ]
+        }
+      },
       "Resp_Create_Product_Duplicate": {
         "value": {
           "success": false,
@@ -17149,6 +17386,18 @@
             "image_url": "https://mithradirect.com/cdn-cgi/image/width=200,quality=80,format=auto,fit=cover,onerror=redirect/https://mithradirect-s3-ap-south-2.s3.ap-south-2.amazonaws.com/platform/categories/12/dairy_3f9a1c2e.webp",
             "image_type": "CATEGORY",
             "reference_id": 12
+          }
+        }
+      },
+      "Resp_Catalog_Product_Stats": {
+        "value": {
+          "timestamp": "2026-11-23T10:00:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "total_products": 18,
+            "needs_photo": 6,
+            "needs_features": 6
           }
         }
       },
