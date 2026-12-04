@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom'
 import { configureApiClient } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import type { User } from '@/shared/types'
@@ -22,6 +22,22 @@ function renderHeader() {
   return render(
     <MemoryRouter initialEntries={['/stores/test-store']}>
       <StorefrontHeader storeId="test-store" storeName="Green Bowl Grocers" cartCount={2} />
+    </MemoryRouter>,
+  )
+}
+
+/** Shows the navigation MemoryRouter applied. It does not build a Node request, which CI's Node rejects. */
+function BackResult() {
+  const location = useLocation()
+  const action = useNavigationType()
+  return <p data-testid="back-result">{`${action} ${location.pathname}`}</p>
+}
+
+function renderBack(entries: string[], index: number | undefined, storeId: string, storeName: string) {
+  return render(
+    <MemoryRouter initialEntries={entries} initialIndex={index} useTransitions={false}>
+      <StorefrontHeader storeId={storeId} storeName={storeName} />
+      <BackResult />
     </MemoryRouter>,
   )
 }
@@ -89,8 +105,19 @@ describe('StorefrontHeader actions', () => {
 
   it('leads from the shop home back to the store directory', () => {
     setMode(false)
-    renderHeader()
+    renderBack(['/stores/test-store'], undefined, 'test-store', 'Green Bowl Grocers')
 
-    expect(screen.getByRole('link', { name: 'Go back' }).getAttribute('href')).toBe('/stores')
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+    expect(screen.getByTestId('back-result').textContent).toBe('REPLACE /stores')
+    expect(screen.queryByRole('link', { name: 'Neighbourhood Market' })).toBeNull()
+  })
+
+  it('returns to the list already behind the shop, so the next back does not reopen it', () => {
+    setMode(false)
+    renderBack(['/stores', '/stores/273'], 1, '273', 'DXN')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+    expect(screen.getByTestId('back-result').textContent).toBe('POP /stores')
+    expect(screen.queryByRole('button', { name: 'Go back' })).toBeNull()
   })
 })

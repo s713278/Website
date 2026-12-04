@@ -8,10 +8,13 @@ export function VendorLoginPage() {
   // Only a vendor already signed in on arrival is redirected from here. A sign-in on this page
   // is left to the form, which routes from the `verify-otp` snapshot; swapping it for the
   // redirect would discard that and wait on the vendor context instead.
-  const [signedInOnArrival] = useState(() => user?.role === 'vendor')
+  const [signedInOnArrival] = useState(() => user?.role === 'vendor' || user?.role === 'admin')
 
-  // A vendor who already finished setup belongs on their dashboard, not back in it.
-  if (signedInOnArrival && user?.role === 'vendor') return <VendorLandingRedirect user={user} />
+  // A vendor who already finished setup belongs on their dashboard, not back in it; an
+  // administrator belongs in the admin dashboard.
+  if (signedInOnArrival && (user?.role === 'vendor' || user?.role === 'admin')) {
+    return <VendorLandingRedirect user={user} />
+  }
 
   return <OtpLoginForm role="vendor" />
 }

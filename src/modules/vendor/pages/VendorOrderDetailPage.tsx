@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { CustomerContact } from '@/modules/vendor/components/CustomerContact'
-import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
+import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import {
   canCancel,

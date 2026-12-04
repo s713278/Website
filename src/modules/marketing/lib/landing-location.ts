@@ -82,12 +82,12 @@ function unique(values: Array<string | undefined>) {
 }
 
 function locationParts(properties: PhotonProperties) {
-  const name = nonEmpty(properties.name) ?? nonEmpty(properties.street)
   const locality =
     nonEmpty(properties.city) ??
     nonEmpty(properties.locality) ??
     nonEmpty(properties.district) ??
     nonEmpty(properties.county)
+  const name = nonEmpty(properties.name) ?? nonEmpty(properties.street)
   const state = nonEmpty(properties.state)
   const postcode = nonEmpty(properties.postcode)
   const region = [state, postcode].filter(Boolean).join(' ') || undefined
@@ -258,9 +258,50 @@ async function reversePhoton(
   return candidates[0].feature
 }
 
+function readablePlace(value: string) {
+  if (value.length > 3 && value === value.toUpperCase() && /[A-Z]/.test(value)) {
+    return value.toLowerCase().replace(/(^|[\s-])([a-z])/g, (_match, sep: string, letter: string) => sep + letter.toUpperCase())
+  }
+  return value
+}
+
+function isAdministrativeArea(value: string) {
+  return /taluka|district/i.test(value)
+}
+
+function repeatsPlace(value: string, label: string) {
+  const place = value.trim().toLowerCase()
+  const title = label.trim().toLowerCase()
+  return place === title || place.startsWith(`${title} `) || place.startsWith(`${title},`)
+}
+
+/** City or place name, plus state and pincode. Taluka names and the country are left off. */
 function suggestionText(properties: PhotonProperties) {
-  const parts = locationParts(properties)
-  return { label: parts[0] ?? 'Location', secondaryLabel: parts.slice(1).join(', ') || undefined }
+  const named = [
+    nonEmpty(properties.city),
+    nonEmpty(properties.locality),
+    nonEmpty(properties.name),
+    nonEmpty(properties.street),
+  ].find((value): value is string => {
+    if (!value) return false
+    return !isAdministrativeArea(value)
+  })
+  const state = nonEmpty(properties.state)
+  const postcode = nonEmpty(properties.postcode)
+  const pin = postcode && POSTAL_CODE.test(postcode) ? postcode : undefined
+  const label = readablePlace(named ?? 'Location')
+  const area = nonEmpty(properties.name)
+  const readableArea = area ? readablePlace(area) : undefined
+  const areaDetail =
+    readableArea && !isAdministrativeArea(readableArea) && !repeatsPlace(readableArea, label)
+      ? readableArea
+      : undefined
+  const region = [state, pin].filter(Boolean).join(' ') || undefined
+  return { label, secondaryLabel: unique([areaDetail, region]).join(', ') || undefined }
+}
+
+function suggestionKey(item: { label: string; secondaryLabel?: string }) {
+  return `${item.label} ${item.secondaryLabel ?? ''}`.replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
 function suggestionId(feature: PhotonFeature, index: number) {
@@ -273,6 +314,8 @@ export async function createLandingLocationSearch(): Promise<LandingLocationSear
   let latestPredictions = new Map<string, PhotonFeature>()
   let selectablePredictions = new Map<string, PhotonFeature>()
   let controller: AbortController | null = null
+  let cachedQuery = ''
+  let cachedSuggestions: LandingLocationSuggestion[] = []
 
   function abortRequest() {
     controller?.abort()
@@ -283,16 +326,19 @@ export async function createLandingLocationSearch(): Promise<LandingLocationSear
     abortRequest()
     latestPredictions = new Map()
     selectablePredictions = new Map()
+    cachedQuery = ''
+    cachedSuggestions = []
   }
 
   return {
     async suggestions(input) {
       const query = input.trim()
-      abortRequest()
       if (!query) {
         reset()
         return []
       }
+      if (query === cachedQuery) return cachedSuggestions
+      abortRequest()
 
       const searchController = new AbortController()
       controller = searchController
@@ -308,6 +354,7 @@ export async function createLandingLocationSearch(): Promise<LandingLocationSear
       }
 
       const nextPredictions = new Map<string, PhotonFeature>()
+      const seen = new Set<string>()
       const suggestions = features.flatMap((feature, index) => {
         const properties = feature.properties ?? {}
         if (
@@ -316,12 +363,18 @@ export async function createLandingLocationSearch(): Promise<LandingLocationSear
         ) {
           return []
         }
+        const text = suggestionText(properties)
+        const key = suggestionKey(text)
+        if (seen.has(key)) return []
+        seen.add(key)
         const id = suggestionId(feature, index)
         nextPredictions.set(id, feature)
-        return [{ id, ...suggestionText(properties) }]
+        return [{ id, ...text }]
       })
       selectablePredictions = new Map([...latestPredictions, ...nextPredictions])
       latestPredictions = nextPredictions
+      cachedQuery = query
+      cachedSuggestions = suggestions
       return suggestions
     },
 

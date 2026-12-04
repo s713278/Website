@@ -1,6 +1,7 @@
 # Session handling (JWT)
 
-Shared lifecycle for **Customer** (storefront) and **Vendor / Owner** (store-setup) roles.
+Shared lifecycle for **Customer** (storefront), **Vendor / Owner** (store-setup) and
+**Administrator** (admin dashboard) roles.
 This describes what is implemented today. The agreed target model and the backend answers it
 still needs are recorded under "Outstanding: the approved target session model" below.
 
@@ -14,17 +15,20 @@ still needs are recorded under "Outstanding: the approved target session model" 
 | Session mapping | `src/shared/api/services/auth.service.ts` | Builds the session from the backend's verified identity |
 | Auth UI state | `src/shared/auth/store/auth-store.ts` | Persists the user only; session actions write API credentials |
 | Startup restoration | `AppProviders` → `restoreSession()` | One shot; owns `isHydrated` |
-| Route gates | `ProtectedRoute` | `customer` → `/checkout` and `/orders`; shop-scoped cart, checkout, and orders stay on the store header so **Sign in** can replace account after logout; `vendor` → `/vendor/*` |
+| Route gates | `ProtectedRoute` | `customer` → `/checkout` and `/orders`; shop-scoped cart, checkout, and orders stay on the store header so **Sign in** can replace account after logout; `vendor` → `/vendor/*`; `admin` → `/admin/*` |
 
 ## What the session contains
 
 `verify-otp` is the only source of identity. A session is created **only** when:
 
 - `mobile_verified` is `true`; and
-- the role being signed in as appears in the response `roles`.
+- the role being signed in as appears in the response `roles`, or `roles` hold `ADMIN`.
 
-The role chosen on the login screen is a request, not a grant. Unknown authorities
-(`ADMIN`, `CUSTOMER_CARE`) are dropped rather than mapped.
+The role chosen on the login screen is a request, not a grant. `ADMIN` (with or without the
+`ROLE_` prefix) maps to `admin`; unknown authorities (`CUSTOMER_CARE`) are dropped rather than
+mapped. Request-OTP always sends the screen's own `user_role` (`USER` or `VENDOR`), never
+`ADMIN`: administrators are granted the role by hand in the backend and sign in on either
+existing screen. `signInRole()` in `auth.service.ts` holds the acceptance rule.
 
 **A refused verification clears the tokens.** The package-level `verifyOtp` writes whatever
 credentials come back *before* the app service can check `mobile_verified` or `roles`, so both
@@ -36,7 +40,7 @@ into a session by `applySession()`.
 
 | Field | Meaning |
 |-------|---------|
-| `role` | Active session. The login screen that was used: customer or vendor. Shop cart, orders, and checkout follow this. `/vendor` and onboarding follow this. The other role on the same phone is not entered until that screen is used. |
+| `role` | Active session. `admin` whenever the verified roles hold `admin`, from either screen; otherwise the login screen that was used: customer or vendor. Shop cart, orders, and checkout follow this. `/vendor` and onboarding follow this. The other role on the same phone is not entered until that screen is used, except that the Vendor \| Admin switch moves between `vendor` and `admin` when `roles` hold both (see [Vendor \| Admin switch](#vendor--admin-switch)). |
 | `roles` | Every role the backend verified for the phone. This is not a second login. |
 | `vendors` | Vendor memberships from the response `vendors[]`: ID and name only. Each entry's `status` and `onboarding` are a sign-in snapshot used once for landing (see [Where a session lands](#where-a-session-lands)) and are never stored. |
 | `vendorId` | Set **only** when there is exactly one membership, whichever login form was used — memberships come from the backend, not from the requested role. Several memberships require an explicit `selectVendor()` choice; the first entry is never taken silently. |
@@ -106,6 +110,41 @@ It follows the login screen. A customer OTP stays on the shop (`from`, otherwise
 goes to `/vendor` when setup is already submitted, and to `/onboarding` when it is not. The same
 phone can hold both roles on the server, but one OTP does not open both sides.
 
+An administrator is the exception: whichever screen was used, the active role is `admin` and the
+session lands on `/admin` (which redirects to `/admin/overview`), with no vendor account read. That
+overrides the customer "stay on the shop" and the vendor setup/dashboard landings for that person,
+so an administrator who is also a customer cannot shop with that number while the active role is
+`admin`. `/admin/*` requires `admin` in `roles`; a signed-in customer or vendor without it is sent
+to their own home, and a signed-out visitor to `/vendor/login`. An administrator already signed in
+who opens `/vendor/login` is sent to `/admin`. Customer routes still require an active customer
+sign-in. Sign-out from the admin rail ends the whole session, as on the vendor side.
+
+### Vendor | Admin switch
+
+The vendor and admin sides share one sign-in; the customer side does not. When `roles` hold both
+`vendor` and `admin`, both dashboard rails show a **Vendor | Admin** switch (`SideSwitch`) under
+the brand; anyone else sees none. Choosing a side calls the store's `switchSide()`, which sets the
+active `role` to `vendor` or `admin` and is ignored unless `roles` hold both and the active role is
+not `customer`. The role persists with the user, so a reload, `/vendor/login` and every later landing
+follow the side last chosen. Admin opens `/admin`; Vendor lands through `resolveLandingPath`, exactly
+as a vendor sign-in does: a submitted store goes to `/vendor`, an unsubmitted one to `/onboarding`,
+and several memberships with none chosen to `/onboarding`, which asks which store. In Live API mode
+that can mean one context read, during which the switch is disabled.
+
+Vendor routes accept an active `vendor` role, or an active `admin` role when `roles` also hold
+`vendor`. Arriving at one with `admin` active (a typed URL, a reload, Back) calls
+`switchSide('vendor')` before the page renders, so the vendor side then reads and lands as for any
+vendor and a reload stays there. The vendor gate does this only on arrival, not when the switch sets
+`admin` while the vendor page is still showing, so it never undoes the switch's own navigation. An
+administrator who is not a vendor is sent to `/vendor/login`, which forwards them to `/admin`.
+Explicit sign-out and involuntary session loss clear the one session, so both sides close together.
+
+Demo mode: the reserved number `5550000000`, signed in on the vendor screen, yields roles vendor
+and admin and the demo store, and lands on `/admin`, where the switch reaches the demo vendor side
+(demo mode lands every vendor on `/onboarding`). It begins with 5, so it is no real Indian
+mobile number; `isValidMobile` accepts it only in demo mode. Every other demo number behaves as
+before.
+
 At sign-in the chosen vendor's `verify-otp` `vendors[]` entry decides first, when it carries a
 `status` and onboarding evidence (a usable `next_step`, or a known `onboarding.status`). The same
 `isStoreSubmitted` rule below applies, through `storeSubmittedAtSignIn`; no context is awaited.
@@ -169,9 +208,94 @@ writes until the same vendor verifies again. A draft read under the wrong identi
 disclosure and a write hazard, because Continue would submit the previous vendor's details to the
 account signed in now.
 
+Onboarding image reads and uploads use the same ownership checks. Saved image URLs are held in
+runtime and the vendor-keyed in-memory resource cache; pending files and preview object URLs stay
+in runtime only. A late upload from an ended wizard/session cannot update that cache or the next
+draft, or start a subsequent image/storefront write. Explicit sign-out clears the resource cache.
+Sign-out, session loss and foreign-draft replacement clear runtime and revoke its object URLs. Image save/retry
+behavior lives in [API_ARCHITECTURE.md](./API_ARCHITECTURE.md#vendor-setup-images).
+
+The persisted draft buffers unsaved input only; it never decides setup progress, which every entry
+takes from the account's `next_step`. Each step's saved baseline, including Step 8's private payment
+details, and the step a save returns to are kept in memory only and reset on entry; neither is
+written to the draft. The draft does record, per unsaved field, the safe saved value its edit
+started from ([below](#onboarding-draft-format-and-sync)). See
+[API_ARCHITECTURE.md](./API_ARCHITECTURE.md#vendor-setup-account-hydration).
+
+The saved business type has its own session-owned record, `md-vendor-onboarding-saved-type-v1`,
+separate from the draft so that discarding or replacing a draft never unlocks the type. Per vendor
+id it holds the type the vendor's first category assignment was saved under, written as that
+assignment lands, or that the Others category list alone settled (so that check runs once). It is
+read only once the account holds a category or the store is submitted, so a record an earlier
+Step 3 save wrote is ignored until then. There is no in-flight marker. Reads and writes
+use the signed-in vendor's entry only, an explicit sign-out clears every entry (so a fresh demo
+starts unlocked), and involuntary session loss keeps them. The full rule and its temporary account
+fallbacks are in [API_GAPS.md](./API_GAPS.md#saved-business-type-is-not-readable-or-enforced).
+
+A draft written before the type locked can hold another type than the saved one, with that
+type's catalog picked on top and its progress collapsed. Restoring it repairs it silently, with no
+notice: progress and the open step come from the account as for any draft; once the saved type
+is resolved it replaces the draft's, and once the assigned categories are read too, unsaved
+categories recorded under another type leave the draft with their products and sizes. The same
+repair runs when an open type changed elsewhere. Assigned
+entries and entries with no recorded type stay; an unresolved type changes nothing. Other unsaved
+input is kept. A saved catalog already mixed on the account is never changed; when it is confirmed
+(see the API gap above), catalog steps and submission point the vendor to support.
+
+Completed active stores with granted approval may edit Step 9 in the wizard; pending-review stores
+remain locked. Eligibility uses the verified account context and the existing completion predicate,
+including its legacy ACTIVE fallback when onboarding evidence is absent. A usable unfinished
+backend pointer still wins over activation. Settings hydration and save behavior are owned by
+[API_ARCHITECTURE.md](./API_ARCHITECTURE.md#approved-store-settings-step-9).
+
 The vendor header hint (`md-vendor-header-hint`, below) is also session-owned: an explicit sign-out
 clears it, and the ownership check covers every other path — the header ignores a record whose
 `vendorId` is not the signed-in vendor's.
+
+The onboarding save note (`md-vendor-onboarding-saved-signal-v1`) is not session state: it holds a
+vendor id and a time, is never read back, and only tells this browser's other tabs to re-check the
+account before their next write ([details](./API_ARCHITECTURE.md#vendor-setup-account-hydration)).
+
+### Onboarding draft format and sync
+
+The draft (`md-vendor-onboarding-draft-v3`, envelope version 5) holds, besides the safe draft and its
+owner, `editedSteps` and `edits`: for each unsaved field of Steps 3-9 (a list such as categories, one
+delivery or store-details setting, the business type, or payments) when it was last edited and, when
+the visit knew it, the saved value the edit started from. Step 8's payment details and Step 9's
+WhatsApp numbers are never fields: they stay in memory. Saved catalog values follow the draft's
+asset rules (no local file or object URLs). How entry reads merge these fields with the account is
+in [API_ARCHITECTURE.md](./API_ARCHITECTURE.md#vendor-setup-account-hydration).
+
+- **A page load** (reload, new visit or new tab reading the stored draft) shows saved values, not
+  unsaved edits of them: each edited field of a step the draft records as saved goes back to its
+  recorded saved value, without a notice; a list keeps the categories, products and sizes it added.
+  Input of a step not saved yet, of a field whose saved value is empty, or with no recorded saved
+  value stays. The stored draft still keeps the edits set aside (in memory, `heldEdits`): another
+  tab may have them open, so this tab writes them back unchanged until it edits that field, saves
+  its step, or takes in another tab's draft, and never undoes them there. Within an open page,
+  including a return to the wizard without a reload and drafts taken in from another tab, unsaved
+  edits stay as below.
+
+- **Version 4 drafts** (no recorded saved values) are migrated when read: their edited steps keep
+  their fields, which then only fill what the account has not saved; the saved account value wins
+  everywhere else. Store details the account cannot show before approval keep this browser's copy
+  either way. A draft that lists Step 9 as edited keeps it unsaved, recorded with no known saved
+  value, so Step 10 asks to save or undo it on every load until it is saved. The oldest shape (no
+  edited steps and the legacy flag absent or set) marked every step edited whatever changed, so
+  its store details other than the name count as saved.
+- **An unreadable draft** (damaged, or a version this build cannot read) is discarded without a
+  notice, and the wizard rebuilds from the account.
+- **Other tabs.** A newer revision of the same vendor's draft written by another tab is taken in
+  without a prompt: its unsaved edits are adopted; this tab's edits made since its own last write
+  stay unless the other tab edited the same field later; an edit this tab had already written that
+  the other tab no longer holds (saved or undone there) goes; a field neither tab edited keeps this
+  tab's copy, since account data comes from each tab's own reads. Where each tab is, and its
+  progress, stay its own. If any of this tab's edits survived, it writes the merged draft at once.
+  A draft written for another vendor, or arriving while this tab's draft is parked, is ignored.
+  Edits made in both tabs within the same few milliseconds can still lose one of them. A step the
+  other tab saved counts as unsaved here until this tab next saves that step or submits: switching
+  tabs leaves the page, so that press reads the account again first
+  ([details](./API_ARCHITECTURE.md#vendor-setup-account-hydration)).
 
 ### Temporary: vendor header hint — TEMP(vendor-header-hint)
 
@@ -279,3 +403,7 @@ registration cannot request `ADMIN` or `CUSTOMER_CARE`.
 - [ ] Sign out → tokens gone, protected routes redirect, session-owned local state cleared
 - [ ] Second vendor signs in on the same browser → no first-vendor state survives anywhere
 - [ ] `/stores` public load works without login (`skipAuth`)
+- [ ] Number with ADMIN signs in on either screen → lands on `/admin`; a customer or vendor
+      without ADMIN opening `/admin` is sent to their own home
+- [ ] Vendor and ADMIN on one number → rail switch moves between `/admin` and the vendor landing
+      with no OTP; reload keeps the chosen side; sign-out leaves both; ADMIN alone shows no switch

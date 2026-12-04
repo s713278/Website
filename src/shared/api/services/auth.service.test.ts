@@ -22,6 +22,7 @@ vi.mock('@mithra/api-client', async () => {
       actual.setTokens(ACCESS_TOKEN, REFRESH_TOKEN)
       return verifyOtpResponse
     }),
+    requestOtp: vi.fn(async () => ({ success: true, status: 200, data: {} })),
   }
 })
 
@@ -243,5 +244,111 @@ describe('verifyOtp sign-in snapshot of vendor memberships', () => {
       expect(persisted).not.toContain(leaked)
       expect(JSON.stringify(state)).not.toContain(leaked)
     }
+  })
+})
+
+describe('administrator sign-in', () => {
+  beforeEach(() => {
+    installLocalStorage()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps ADMIN, with or without ROLE_, and still drops CUSTOMER_CARE', async () => {
+    const { authService } = await import('./auth.service')
+    verifyOtpResponse = envelope({ mobile_verified: true, roles: ['ROLE_ADMIN', 'CUSTOMER_CARE', 'VENDOR'], vendors: [{ vendor_id: 42 }] })
+    const prefixed = await authService.verifyOtp({ phone: '9876543210', otp: '1234', role: 'vendor' })
+    expect([...prefixed.user.roles].sort()).toEqual(['admin', 'vendor'])
+
+    verifyOtpResponse = envelope({ mobile_verified: true, roles: ['admin', 'ROLE_CUSTOMER_CARE'] })
+    const bare = await authService.verifyOtp({ phone: '9876543210', otp: '1234', role: 'customer' })
+    expect(bare.user.roles).toEqual(['admin'])
+  })
+
+  it.each(['customer', 'vendor'] as const)('accepts an admin-only identity on the %s screen as the admin', async (screenRole) => {
+    const { authService } = await import('./auth.service')
+    verifyOtpResponse = envelope({ mobile_verified: true, roles: ['ADMIN'] })
+
+    const session = await authService.verifyOtp({ phone: '9876543210', otp: '1234', role: screenRole })
+
+    expect(session.user.role).toBe('admin')
+    expect(session.user.roles).toEqual(['admin'])
+  })
+
+  it('makes a vendor who is also an admin active as the admin, keeping the store', async () => {
+    const { authService } = await import('./auth.service')
+    verifyOtpResponse = envelope({ mobile_verified: true, roles: ['VENDOR', 'ADMIN'], vendors: [{ vendor_id: 42 }] })
+
+    const session = await authService.verifyOtp({ phone: '9876543210', otp: '1234', role: 'vendor' })
+
+    expect(session.user.role).toBe('admin')
+    expect(session.user.vendorId).toBe('42')
+  })
+
+  it('still refuses an admin whose number is not verified', async () => {
+    const { authService } = await import('./auth.service')
+    verifyOtpResponse = envelope({ mobile_verified: false, roles: ['ADMIN'] })
+
+    await expect(
+      authService.verifyOtp({ phone: '9876543210', otp: '1234', role: 'vendor' }),
+    ).rejects.toThrow(/not verified/i)
+  })
+})
+
+describe('signInRole', () => {
+  it('is the screen role when granted, admin when ADMIN is granted, else null', async () => {
+    const { signInRole } = await import('./auth.service')
+    expect(signInRole(['customer', 'vendor'], 'vendor')).toBe('vendor')
+    expect(signInRole(['customer'], 'customer')).toBe('customer')
+    expect(signInRole(['vendor', 'admin'], 'customer')).toBe('admin')
+    expect(signInRole(['customer'], 'vendor')).toBeNull()
+    expect(signInRole([], 'customer')).toBeNull()
+  })
+})
+
+describe('requestOtp', () => {
+  it.each([
+    ['customer', 'USER'],
+    ['vendor', 'VENDOR'],
+  ] as const)('sends the %s screen’s own role, never ADMIN', async (screenRole, wire) => {
+    const api = await import('@mithra/api-client')
+    const { authService } = await import('./auth.service')
+
+    await authService.requestOtp({ phone: '9876543210', role: screenRole })
+
+    expect(api.requestOtp).toHaveBeenLastCalledWith(expect.objectContaining({ user_role: wire }))
+  })
+})
+
+describe('demo administrator', () => {
+  it('signs in the reserved number on the vendor screen as vendor and admin', async () => {
+    vi.resetModules()
+    vi.doMock('../mode', () => ({ isLiveApi: () => false }))
+    try {
+      const { authService, DEMO_ADMIN_PHONE, DEMO_OTP, isValidMobile } = await import('./auth.service')
+      expect(isValidMobile(DEMO_ADMIN_PHONE)).toBe(true)
+
+      const admin = await authService.verifyOtp({ phone: DEMO_ADMIN_PHONE, otp: DEMO_OTP, role: 'vendor' })
+      expect(admin.user.role).toBe('admin')
+      expect([...admin.user.roles].sort()).toEqual(['admin', 'vendor'])
+      expect(admin.user.vendorId).toBeTruthy()
+
+      const vendor = await authService.verifyOtp({ phone: '9876543210', otp: DEMO_OTP, role: 'vendor' })
+      expect(vendor.user.role).toBe('vendor')
+      expect(vendor.user.roles).toEqual(['vendor'])
+
+      const customer = await authService.verifyOtp({ phone: DEMO_ADMIN_PHONE, otp: DEMO_OTP, role: 'customer' })
+      expect(customer.user.roles).toEqual(['customer'])
+    } finally {
+      vi.doMock('../mode', () => ({ isLiveApi: () => true }))
+      vi.resetModules()
+    }
+  }, 10_000)
+
+  it('is not a valid number against the live API', async () => {
+    const { DEMO_ADMIN_PHONE, isValidMobile } = await import('./auth.service')
+    expect(isValidMobile(DEMO_ADMIN_PHONE)).toBe(false)
   })
 })

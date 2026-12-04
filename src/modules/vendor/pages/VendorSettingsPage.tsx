@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { DashboardPanel } from '@/modules/vendor/components/DashboardPanel'
+import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import { useStartedLiveBilling } from '@/modules/vendor/store/live-billing'
 import type { VendorStoreProfile } from '@/modules/vendor/types/dashboard'
@@ -52,7 +52,10 @@ function EditSetupLink() {
  * Until then the panel's one control sends the vendor to the wizard that *can* change these
  * — the same "Edit setup" the shared design puts here.
  */
-function StoreSettings({ profile, planName }: { profile: VendorStoreProfile; planName: ReactNode }) {
+function StoreSettings({ profile, planName }: {
+  profile: VendorStoreProfile
+  planName: ReactNode
+}) {
   return (
     <DashboardPanel title="Store settings" action={<EditSetupLink />}>
       <dl className="grid gap-2.5">
@@ -190,7 +193,10 @@ export function VendorSettingsPage() {
       {loading ? <StoreSettingsSkeleton /> : null}
 
       {!loading && profile ? (
-        <StoreSettings profile={profile} planName={usesLiveBilling() ? <LivePlanName /> : plan.name ?? plan.code ?? 'Not set'} />
+        <StoreSettings
+          profile={profile}
+          planName={usesLiveBilling() ? <LivePlanName /> : plan.name ?? plan.code ?? 'Not set'}
+        />
       ) : null}
 
       {/*

@@ -59,6 +59,22 @@ function shellPage<M>(load: PageChunk<M>, pick: (module: M) => ComponentType) {
   }
 }
 
+const AdminShell = lazy(() =>
+  import('@/modules/admin/components/AdminShell').then((module) => ({ default: module.AdminShell })),
+)
+const AdminProductsPage = lazy(() =>
+  import('@/modules/admin/pages/AdminProductsPage').then((module) => ({ default: module.AdminProductsPage })),
+)
+const AdminCategoriesPage = lazy(() =>
+  import('@/modules/admin/pages/AdminCategoriesPage').then((module) => ({ default: module.AdminCategoriesPage })),
+)
+const AdminOverviewPage = lazy(() =>
+  import('@/modules/admin/pages/AdminOverviewPage').then((module) => ({ default: module.AdminOverviewPage })),
+)
+const AdminVendorsPage = lazy(() =>
+  import('@/modules/admin/pages/AdminVendorsPage').then((module) => ({ default: module.AdminVendorsPage })),
+)
+
 const VendorOverviewPage = shellPage(loadVendorOverviewPage, (module) => module.VendorOverviewPage)
 const VendorOrdersPage = shellPage(loadVendorOrdersPage, (module) => module.VendorOrdersPage)
 const VendorOrderDetailPage = shellPage(loadVendorOrderDetailPage, (module) => module.VendorOrderDetailPage)
@@ -114,9 +130,28 @@ export function AppRouter() {
             </Route>
           </Route>
 
+          {/* Admin dashboard — the shared dashboard chrome with the admin navigation. */}
+          <Route element={<ProtectedRoute roles={['admin']} />}>
+            <Route
+              path="admin"
+              element={
+                <Suspense fallback={<PageLoaderScreen />}>
+                  <AdminShell />
+                </Suspense>
+              }
+            >
+              <Route index element={<Navigate to="overview" replace />} />
+              <Route path="overview" element={<AdminOverviewPage />} />
+              <Route path="categories" element={<AdminCategoriesPage />} />
+              <Route path="products" element={<AdminProductsPage />} />
+              <Route path="vendors" element={<AdminVendorsPage />} />
+            </Route>
+          </Route>
+
           {/* Marketing homepage — own chrome matching brand landing */}
           <Route element={<MarketingLayout />}>
             <Route index element={<MarketingHomePage />} />
+            <Route path="stores" element={<StoreListPage />} />
           </Route>
 
           <Route path="login" element={<LoginPage />} />
@@ -136,7 +171,6 @@ export function AppRouter() {
           </Route>
 
           <Route element={<RootLayout />}>
-            <Route path="stores" element={<StoreListPage />} />
             <Route path="cart" element={<CartPage />} />
             <Route element={<ProtectedRoute roles={['customer']} />}>
               <Route path="checkout" element={<CheckoutPage />} />

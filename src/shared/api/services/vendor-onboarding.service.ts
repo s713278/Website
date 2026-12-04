@@ -3,6 +3,7 @@ import {
   isApiError,
   platformService as apiPlatformService,
   pricesService as apiPricesService,
+  storefrontService as apiStorefrontService,
   vendorsService as apiVendorsService,
   type BusinessTypeQuery,
   type CategoryQuery,
@@ -56,21 +57,19 @@ import {
 import { demoVendorContext } from '../fixtures/vendor-dashboard'
 import { isLiveApi } from '../mode'
 import { demoDelay } from './demo-delay'
-
-export type ReferenceRequestConfig = {
-  signal?: AbortSignal
-}
+import { mapVendorStorefrontSettings } from '../mappers/vendor-storefront-settings'
+import type { RequestOptions } from '../types'
 
 async function getBusinessTypes(
   params: BusinessTypeQuery = {},
-  config: ReferenceRequestConfig = {},
+  config: RequestOptions = {},
 ): Promise<ReferencePage<BusinessTypeReference>> {
   return mapBusinessTypePage(await apiCatalogService.getBusinessTypes(params, config))
 }
 
 async function getCategories(
   params: CategoryQuery = {},
-  config: ReferenceRequestConfig = {},
+  config: RequestOptions = {},
 ): Promise<ReferencePage<CategoryReference>> {
   return mapCategoryPage(await apiCatalogService.getCategories(params, config))
 }
@@ -78,7 +77,7 @@ async function getCategories(
 async function getProductsByCategory(
   categoryId: number,
   params: ProductsByCategoryQuery = {},
-  config: ReferenceRequestConfig = {},
+  config: RequestOptions = {},
 ): Promise<ReferencePage<ProductReference>> {
   if (!Number.isSafeInteger(categoryId) || categoryId <= 0) {
     throw new Error('A live category ID must be a positive integer.')
@@ -104,7 +103,7 @@ export async function settleMeasurementDetails(
  * into the frontend; detail supplies the quantity options omitted by the deployed list response.
  */
 async function getMeasurements(
-  config: ReferenceRequestConfig = {},
+  config: RequestOptions = {},
 ): Promise<MeasurementCatalog> {
   const catalog = mapMeasurementCatalog(await apiPlatformService.listMeasurements(config))
   const details = await settleMeasurementDetails(
@@ -121,7 +120,7 @@ async function getMeasurements(
  */
 async function getVendorContext(
   vendorId: number | string,
-  config: ReferenceRequestConfig = {},
+  config: RequestOptions = {},
 ): Promise<VendorContext> {
   if (!isLiveApi()) {
     await demoDelay()
@@ -157,25 +156,42 @@ async function saveStorefront(
   await apiVendorsService.saveStorefront(vendorId, mapStorefrontConfigRequest(input))
 }
 
+/** Approved-store settings; a failed read must never become a new-store/default config. */
+async function getStorefrontSettings(vendorId: number | string, config: RequestOptions = {}) {
+  return mapVendorStorefrontSettings(await apiStorefrontService.get(vendorId, config), vendorId)
+}
+
+/**
+ * Completed stores must not call the Step 3 business-type PATCH. The deployed profile PUT
+ * merges these fields without assign_categories; see the scoped exception in API_GAPS.md.
+ */
+async function saveStoreProfile(vendorId: number | string, input: {
+  businessName: string
+}): Promise<void> {
+  await apiVendorsService.update(vendorId, {
+    business_name: input.businessName.trim(),
+  })
+}
+
 /* --- Vendor-scoped resource reads ---------------------------------------- */
 
 async function getVendorCategories(
   vendorId: number | string,
-  config: ReferenceRequestConfig = {},
+  config: RequestOptions = {},
 ): Promise<VendorCategoryRef[]> {
   return mapVendorCategories(await apiVendorsService.getCategories(vendorId, config))
 }
 
 async function getVendorProducts(
   vendorId: number | string,
-  config: ReferenceRequestConfig = {},
+  config: RequestOptions = {},
 ): Promise<VendorProductRef[]> {
   return mapVendorProducts(await apiVendorsService.getProducts(vendorId, config))
 }
 
 async function getVendorSkus(
   vendorId: number | string,
-  config: ReferenceRequestConfig = {},
+  config: RequestOptions = {},
 ): Promise<VendorSkuRef[]> {
   const skus = new Map<number, VendorSkuRef>()
   for (let pageNumber = 0; ; pageNumber++) {
@@ -319,7 +335,7 @@ async function saveCheckoutOptions(
  */
 async function getCheckoutOptions(
   vendorId: number | string,
-  config: ReferenceRequestConfig = {},
+  config: RequestOptions = {},
 ): Promise<CheckoutOptionsSnapshot | null> {
   try {
     return mapCheckoutOptionsResponse(await apiVendorsService.getCheckoutOptions(vendorId, config))
@@ -332,7 +348,7 @@ async function getCheckoutOptions(
 /** GET /v1/vendors/{vendor_id} — the only read that exposes the vendor's business type. */
 async function getVendorProfile(
   vendorId: number | string,
-  config: ReferenceRequestConfig = {},
+  config: RequestOptions = {},
 ): Promise<VendorProfile> {
   return mapVendorProfile(await apiVendorsService.getById(vendorId, config))
 }
@@ -351,6 +367,8 @@ export const vendorOnboardingService = {
   saveBusinessType,
   saveCategories,
   saveStorefront,
+  getStorefrontSettings,
+  saveStoreProfile,
   getVendorCategories,
   getVendorProducts,
   getVendorSkus,

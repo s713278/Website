@@ -106,8 +106,10 @@ npm --prefix packages/api-client run typecheck
 ```
 
 Use focused checks while iterating, then run the baseline on the final code change. Build when
-bundling or production behavior is affected; exercise the affected UI flow when static checks cannot
-establish the result. One `npm run test` runs all Vitest tiers; there is no end-to-end runner.
+bundling or production behavior is affected. Visual, motion or gesture changes need the
+[browser checks](./docs/TESTING.md#browser-checks) before you report them. One `npm run test` runs
+all Vitest tiers; there is no end-to-end runner. CI (`.github/workflows/ci.yml`) runs the baseline
+and the package typecheck on every pull request.
 Automated tests must isolate the network through the seams in [docs/TESTING.md](./docs/TESTING.md).
 
 For documentation-only changes, check links, commands and claims against their sources, and run
@@ -159,7 +161,7 @@ or import `@mithra/api-client` directly.
 
 ## Application architecture
 
-Product modules are `src/modules/{marketing,storefront,vendor}`; shared app code is in `src/shared`.
+Product modules are `src/modules/{marketing,storefront,vendor,admin}`; shared app code is in `src/shared`.
 There is no `apps/web` package or `src/features/*` layout.
 
 | Adding | Location |
@@ -189,7 +191,8 @@ WhatsApp OTP is wired at `/login` and `/vendor/login`, including a demo path. Th
 uses Bearer access tokens and keeps both tokens in `localStorage`; the approved cookie-based target
 has not shipped. [docs/SESSION.md](./docs/SESSION.md) owns lifecycle details and limitations.
 
-- Route token/user changes through `applySession()` and `clearSession()` in `auth-store.ts`.
+- Route token/user changes through `applySession()` and `clearSession()` in `auth-store.ts`; the
+  only other user change is `switchSide()`, which moves the active role between sides `roles` hold.
 - Build sessions from verified backend roles and phone verification. `role` is the active audience;
   `roles` governs route access. Multiple vendor memberships require an explicit store choice.
 - Keep `onUnauthorized` wired to local session clearing, not server sign-out.
@@ -216,6 +219,14 @@ Update the session document with the implementation, not in advance of it.
   Live API billing reads in memory. A caching-layer migration (e.g. TanStack Query) must first remove
   both, per [docs/SESSION.md](./docs/SESSION.md#temporary-vendor-header-hint--tempvendor-header-hint)
   and [docs/VENDOR_BILLING_READS_TARGET.md](./docs/VENDOR_BILLING_READS_TARGET.md#removal).
+- `TEMP(onboarding-saved-type)`: the business type locks once the account holds an assigned
+  category or the store is submitted; until then Step 3 re-saves a changed type. Fresh reads stand
+  in for backend enforcement (the vendor's categories before a Step 3 type save, the vendor record
+  before the first category save). This browser's record of the first category save and the
+  record's `business_type_id` are the locked type's evidence; the Others category-list check for a
+  locked record reading `"Others"` is temporary until the backend stops reporting unconfigured
+  vendors as `"Others"`, per
+  [API_GAPS.md](./docs/API_GAPS.md#saved-business-type-is-not-readable-or-enforced).
 - `TEMP(vendor-orders-read-only)`: vendor orders are read-only while status handling is decided.
   `VENDOR_ORDER_WRITES_ENABLED` in `src/modules/vendor/lib/order-actions.ts` hides the status,
   cancel and payment-record controls; their handlers, helpers and service writes stay for a likely

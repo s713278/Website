@@ -1,16 +1,6 @@
-import { Suspense, useEffect, useState, type ReactNode } from 'react'
-import {
-  ClipboardList,
-  Gauge,
-  LayoutDashboard,
-  Menu,
-  Package,
-  Settings,
-  Share2,
-  X,
-} from 'lucide-react'
-import { NavLink, Link, Outlet, useLocation } from 'react-router-dom'
-import logoDarkMd from '@/assets/logo_dark_md.png'
+import { type ReactNode } from 'react'
+import { ClipboardList, Gauge, LayoutDashboard, Package, Settings, Share2 } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
 import { LiveHeaderButton, LiveShellBanner } from '@/modules/vendor/components/LiveBillingChrome'
 import { VendorAccountProvider } from '@/modules/vendor/components/VendorAccountProvider'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
@@ -18,7 +8,8 @@ import type { PrototypeTone } from '@/modules/vendor/lib/billing-prototype-card'
 import { liveBillingWording } from '@/modules/vendor/lib/live-billing-wording'
 import { useStartedLiveBilling } from '@/modules/vendor/store/live-billing'
 import { usesLiveBilling } from '@/shared/api'
-import { Button, HeaderButton, PageLoader } from '@/shared/components'
+import { SideSwitch } from '@/shared/auth/components/SideSwitch'
+import { Button, DashboardShell, HeaderButton, type DashboardNavItem } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
 
 /**
@@ -32,7 +23,7 @@ import { cn } from '@/shared/lib/utils'
  * `short` is the bottom bar's label. A tab strip four across on a 390px screen has room
  * for one word.
  */
-const NAV = [
+const NAV: DashboardNavItem[] = [
   { to: '/vendor', label: 'Overview', short: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/vendor/orders', label: 'Orders', short: 'Orders', icon: ClipboardList, end: false },
   { to: '/vendor/products', label: 'Products', short: 'Products', icon: Package, end: false },
@@ -72,52 +63,6 @@ function pageTitle(pathname: string): string {
   if (pathname.startsWith('/vendor/plan')) return 'Plan'
   if (pathname.startsWith('/vendor/settings')) return 'Settings'
   return 'Overview'
-}
-
-/**
- * The rail's active marker: an emerald wash and a rule down its left edge.
- *
- * The wash is the shared design's, and it replaces the neutral fill an earlier pass used.
- * The ink on it is `--vc-tint-ink` rather than the reference's own darkened brand green —
- * see the token's note in `global.css` for why that shade moved.
- */
-function sidebarLinkClass({ isActive }: { isActive: boolean }) {
-  return cn(
-    'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-semibold transition',
-    isActive
-      ? 'bg-[var(--vc-tint)] text-[var(--vc-tint-ink)] shadow-[inset_3px_0_0_var(--md-green-500)]'
-      : 'text-slate-600 hover:bg-[var(--vc-tint)] hover:text-[var(--vc-tint-ink)]',
-  )
-}
-
-function bottomLinkClass({ isActive }: { isActive: boolean }) {
-  return cn(
-    'flex flex-1 flex-col items-center gap-1 rounded-lg py-2 text-[0.7rem] font-bold transition',
-    isActive ? 'bg-[var(--vc-tint)] text-[var(--vc-tint-ink)]' : 'text-slate-500',
-  )
-}
-
-/**
- * The rail head: the real lockup, the same asset the marketing header uses, and one line
- * saying which of MithraDirect's consoles this is.
- */
-function BrandMark() {
-  return (
-    <div className="px-2 pt-1 pb-2">
-      <Link to="/" aria-label="Mithra Direct home">
-        <img
-          src={logoDarkMd}
-          alt="Mithra Direct — Shop Local, Support Local, Grow Together"
-          // The marketing header's h-11 lockup is ~205px wide, which would fill the ~208px
-          // content box of the 15.5rem rail at `lg`; h-10 (~186px) fits it and the drawer.
-          className="h-10 w-auto"
-        />
-      </Link>
-      <p className="mt-1.5 text-xs font-semibold tracking-wide text-[var(--md-muted)]">
-        Vendor dashboard
-      </p>
-    </div>
-  )
 }
 
 /**
@@ -237,169 +182,56 @@ function ShareLinkBanner({ lead }: { lead?: string }) {
   )
 }
 
-/**
- * The console frame.
- *
- * Full-bleed rather than a centred column: a console occupies the window, and it is the
- * content inside that carries a measure. One 3px emerald rule runs across the head of both
- * columns, and both are sticky, so it stays on screen as the brand's signature on the
- * surface a vendor spends their working day in.
- *
- * The rail becomes an off-canvas drawer below `lg` rather than `md`: at 1024px a
- * 15.5rem rail leaves the orders table under 730px and every cell in it wraps.
- */
+/** The vendor's dashboard: its navigation, title and account context in the shared shell. */
 function VendorChrome() {
   const { context } = useVendorAccount()
   const { pathname } = useLocation()
-  const [navOpen, setNavOpen] = useState(false)
-  const title = pageTitle(pathname)
   const live = usesLiveBilling()
 
-  // Arriving somewhere is what closing the drawer means, so the route is what closes it —
-  // not each link having to remember to.
-  useEffect(() => setNavOpen(false), [pathname])
-
-  useEffect(() => {
-    if (!navOpen) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setNavOpen(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [navOpen])
-
   return (
-    <div className="vendor-console min-h-screen lg:grid lg:grid-cols-[var(--vc-rail)_1fr]">
-      <aside
-        id="vendor-rail"
-        aria-label="Vendor navigation"
-        className={cn(
-          'fixed inset-y-0 left-0 z-40 flex w-[min(17rem,86vw)] flex-col gap-3 border-t-[3px] border-r border-t-[var(--md-green-500)] border-r-[var(--vc-edge)] bg-[var(--vc-rail-bg)] px-3 py-4 shadow-[0_24px_48px_rgba(6,78,59,0.14)] transition-transform duration-200 motion-reduce:transition-none',
-          navOpen ? 'translate-x-0' : '-translate-x-[105%]',
-          'lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-auto lg:translate-x-0 lg:shadow-none',
-        )}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <BrandMark />
-          <button
-            type="button"
-            onClick={() => setNavOpen(false)}
-            aria-label="Close menu"
-            className="mt-1 rounded-lg p-1.5 text-slate-500 transition hover:bg-white hover:text-[var(--md-ink)] lg:hidden"
+    <DashboardShell
+      audience="Vendor"
+      nav={NAV}
+      mobileNav={MOBILE_NAV}
+      title={pageTitle(pathname)}
+      subtitle={context.businessName ?? 'Your store'}
+      railHead={<SideSwitch current="vendor" />}
+      railFoot={<RailFoot />}
+      headerActions={
+        <>
+          <Link
+            to="/onboarding"
+            className="hidden text-sm font-semibold text-[var(--vc-tint-ink)] underline decoration-[var(--vc-tint-ink)]/35 underline-offset-4 transition hover:decoration-[var(--vc-tint-ink)] sm:block"
           >
-            <X className="size-5" aria-hidden />
-          </button>
-        </div>
-
-        <nav className="grid gap-1">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end} className={sidebarLinkClass}>
-              <Icon className="size-4 shrink-0 opacity-80" aria-hidden />
-              {label}
-            </NavLink>
-          ))}
-        </nav>
-
-        <RailFoot />
-      </aside>
-
-      {/* Only ever hit-testable while the drawer is open; the rail at `lg` has no overlay. */}
-      {navOpen ? (
-        <button
-          type="button"
-          aria-label="Close menu"
-          onClick={() => setNavOpen(false)}
-          className="fixed inset-0 z-30 bg-slate-900/35 lg:hidden"
-        />
-      ) : null}
-
-      <div className="flex min-w-0 flex-col pb-24 lg:pb-8">
-        <header className="sticky top-0 z-20 flex items-center gap-3 border-t-[3px] border-b border-t-[var(--md-green-500)] border-b-[var(--vc-edge)] bg-[var(--vc-bar-bg)] px-[var(--vc-gutter)] py-3 backdrop-blur">
-          {/* Left, unlike the marketing and general headers' right-hand menu: this opens the
-              side rail, which slides in from the left, not a menu of header actions. */}
-          <button
-            type="button"
-            onClick={() => setNavOpen(true)}
-            aria-label="Open menu"
-            aria-expanded={navOpen}
-            aria-controls="vendor-rail"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full border border-[var(--vc-edge)] bg-white text-[var(--md-ink)] transition hover:bg-slate-50 lg:hidden"
-          >
-            <Menu className="size-5" aria-hidden />
-          </button>
-
-          <div className="min-w-0 flex-1">
-            {/*
-              The one `h1` on every console screen. A page that set its own would compete
-              with this for the document outline, so the surfaces below carry `h2`s.
-            */}
-            <h1 className="font-display truncate text-xl font-bold">{title}</h1>
-            <p className="truncate text-xs text-[var(--md-muted)]">
-              {context.businessName ?? 'Your store'}
-            </p>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-3">
-            <Link
-              to="/onboarding"
-              className="hidden text-sm font-semibold text-[var(--vc-tint-ink)] underline decoration-[var(--vc-tint-ink)]/35 underline-offset-4 transition hover:decoration-[var(--vc-tint-ink)] sm:block"
-            >
-              Setup
-            </Link>
-            {/*
-              The reference's top-right pill points at marketing pricing and says "Upgrade".
-              Neither is available here: `GET /v1/api/subscription-plans` answers 403 on a
-              vendor token and pricing is undecided, so every tier but the current one would
-              be invented. The pill keeps its place and says where it actually goes. With the
-              live API it names the billing state's next step instead, and still links to Plan.
-            */}
-            {live ? (
-              <LiveHeaderButton />
-            ) : (
-              <HeaderButton to="/vendor/plan" emphasis="primary">
-                Your plan
-              </HeaderButton>
-            )}
-          </div>
-        </header>
-
-        {live ? (
+            Setup
+          </Link>
+          {/*
+            The reference's top-right pill points at marketing pricing and says "Upgrade".
+            Neither is available here: `GET /v1/api/subscription-plans` answers 403 on a
+            vendor token and pricing is undecided, so every tier but the current one would
+            be invented. The pill keeps its place and says where it actually goes. With the
+            live API it names the billing state's next step instead, and still links to Plan.
+          */}
+          {live ? (
+            <LiveHeaderButton />
+          ) : (
+            <HeaderButton to="/vendor/plan" emphasis="primary">
+              Your plan
+            </HeaderButton>
+          )}
+        </>
+      }
+      banners={
+        live ? (
           <>
             <LiveShellBanner />
             <LivePlanBanner />
           </>
         ) : (
           <PlanBanner />
-        )}
-
-        <main className="flex-1 px-[var(--vc-gutter)] pt-4 pb-6">
-          {/* A page chunk still downloading loads here, with the chrome around it. */}
-          <Suspense fallback={<PageLoader />}>
-            <Outlet />
-          </Suspense>
-        </main>
-      </div>
-
-      {/* Bottom bar on small screens: a vendor working the counter is on a phone. */}
-      {/*
-        Below the backdrop, not beside it. At the same stacking level the later element in
-        the DOM wins, which left this bar bright and tappable over a dimmed page whenever
-        the drawer was open.
-
-        The bottom inset keeps the four labels clear of a home indicator.
-      */}
-      <nav
-        aria-label="Vendor sections"
-        className="fixed inset-x-0 bottom-0 z-20 flex gap-1 border-t border-[var(--vc-edge)] bg-white/95 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
-      >
-        {MOBILE_NAV.map(({ to, short, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className={bottomLinkClass}>
-            <Icon className="size-5" aria-hidden />
-            {short}
-          </NavLink>
-        ))}
-      </nav>
-    </div>
+        )
+      }
+    />
   )
 }
 

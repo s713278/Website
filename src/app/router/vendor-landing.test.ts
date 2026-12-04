@@ -78,6 +78,36 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+describe('administrator landing', () => {
+  const admin: User = { ...vendor, role: 'admin', roles: ['vendor', 'admin'] }
+
+  it('lands an administrator on /admin without reading the vendor account, whatever the screen asked for', async () => {
+    const getContext = vi.spyOn(vendorOnboardingService, 'getVendorContext')
+
+    expect(landingPathIfKnown(admin, '/checkout')).toBe('/admin')
+    await expect(resolveLandingPath(admin, '/stores/demo', [])).resolves.toBe('/admin')
+    expect(resumePathAfterLogin({ ...admin, roles: ['admin'], vendors: [], vendorId: undefined })).toBe('/admin')
+    expect(getContext).not.toHaveBeenCalled()
+  })
+
+  it('lands an administrator switched to the vendor side exactly as a vendor', async () => {
+    const onVendorSide: User = { ...admin, role: 'vendor' }
+    holdSetupReads()
+    const getContext = vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValueOnce(SUBMITTED)
+    await expect(resolveLandingPath(onVendorSide)).resolves.toBe('/vendor')
+
+    invalidateAll()
+    getContext.mockResolvedValueOnce(SETTING_UP)
+    await expect(resolveLandingPath(onVendorSide)).resolves.toBe('/onboarding')
+
+    // Several stores and none chosen: setup asks which one, and no account is read first.
+    getContext.mockClear()
+    const severalStores: User = { ...onVendorSide, vendors: [{ vendorId: 'a' }, { vendorId: 'b' }], vendorId: undefined }
+    expect(landingPathIfKnown(severalStores)).toBe('/onboarding')
+    expect(getContext).not.toHaveBeenCalled()
+  })
+})
+
 describe('resolveLandingPath', () => {
   it('sends a submitted store to the dashboard on the context alone', async () => {
     const getContext = vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(SUBMITTED)
@@ -100,15 +130,15 @@ describe('resolveLandingPath', () => {
     const getContext = vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(SETTING_UP)
     const [getProfile, getBusinessTypes, getCategories, getProducts, getSkus, getCheckout, getMeasurements] = holdSetupReads()
     getProfile.mockResolvedValue({
-      businessName: 'Store', businessType: 'Beverages', ownerName: '', contactPerson: '', contactNumber: '',
+      businessName: 'Store', businessType: 'Beverages', businessTypeId: 7, contactNumber: '',
     })
 
     await resolveLandingPath(vendor)
     await new Promise((resolve) => setTimeout(resolve, 0))
 
-    // Pointer 5: profile, business types, categories and products; no sizes, checkout or units.
-    for (const read of [getProfile, getBusinessTypes, getCategories, getProducts]) expect(read).toHaveBeenCalledTimes(1)
-    for (const read of [getSkus, getCheckout, getMeasurements]) expect(read).not.toHaveBeenCalled()
+    // Pointer 5: profile, categories and products; no business types, sizes, checkout or units.
+    for (const read of [getProfile, getCategories, getProducts]) expect(read).toHaveBeenCalledTimes(1)
+    for (const read of [getBusinessTypes, getSkus, getCheckout, getMeasurements]) expect(read).not.toHaveBeenCalled()
     expect(getContext).toHaveBeenCalledTimes(1)
   })
 

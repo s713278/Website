@@ -23,15 +23,16 @@ tree. See [API_ARCHITECTURE.md](./API_ARCHITECTURE.md) for how the API layer is 
 Wrapped in `@mithra/api-client` as `storefrontService.get` / `checkDeliveryEligibility`, plus the
 flat `getVendorStorefront`, `loadVendorStorefront`, `getVendorProductSkus` in `services/legacy.ts`.
 
-> **The richer storefront payload is not called from `src/` yet.** The package wrappers are aligned,
-> but the customer storefront still renders from the older catalog service (`/v1/vendors/…`). The
-> onboarding preview renders its private same-browser draft; it does not pretend to be this
-> public backend response.
+> The customer storefront still renders from the older catalog service (`/v1/vendors/…`). Approved
+> onboarding Step 9 now reads the richer storefront to restore its editable settings. The onboarding
+> preview remains a draft preview, not a claim that unsaved edits are public.
 
 ## Still open
 
 | Gap | Needed for | Interim workaround |
 |-----|------------|--------------------|
+| Find shops | Neighbourhood Market listing | QA `GET /v1/vendors/shops` (`searchShops`) is the public listing. It takes `service_area`, `latitude`, `longitude`, `category_id` or `category_name`, `keyword`, `taking_orders`, `delivers_here`, and `sort` (`distance`, `name`, `newest`). The page calls it with `skipAuth` and no `X-API-Key`. `GET /v1/home` stays the landing `new_vendors` feed. The deprecated aliases `GET /v1/vendors/search/{service_area}` and `GET /v1/vendors/search/keyword` are no longer used by the market page. The checked-in `openapi.json` does not list `/v1/vendors/shops` yet. |
+| `GET /v1/vendors/categories` was not public on QA | Neighbourhood Market chips | QA OpenAPI now describes this as public, with optional `X-API-Key`. The page still calls it with `skipAuth` and no key. On 17 November 2026 QA returned `401` with no token. On failure, the chips are the categories on the shops loaded for that area. A numeric chip sends `category_id` on `GET /v1/vendors/shops`; a name chip sends `category_name`. |
 | Public storefront shop-plan status | Hiding a lapsed vendor's customer shop by the [MFPS-66 rules](./VENDOR_BILLING_BACKEND_BRIEF.md#mfps-66-shop-enforcement-is-not-built--blocker): hidden after `trial_ends_at` unpaid, after a halted collection, and while an early ₹399 is unconfirmed after `trial_ends_at`; open while a renewal is collected and until `current_period_end`, even when `CANCELLED` | `GET /v1/vendors/{identifier}/storefront` does not document `subscription.status` / `subscription_status`, and on 30 September it still served a lapsed shop in full. The React shop reads either field when present and hides the shop on `HALTED`, `CANCELLED` or `EXPIRED`, which would hide a paid shop early ([gap H](#billing-gaps-al)); otherwise it shows the normal store. Backend should enforce visibility and expose the result on this public payload. |
 | `GET /v1/vendors/{id}/storefront/products` | Paginated public product grid (`page_number`, `page_size`, `result[]`, `last_page`) | Call the live path from `storefrontService.listProducts` + `mapStorefrontProductPage`. Chip labels may append price until names exist. Frontend maps name→numeric id from products when possible; otherwise filters client-side by category name. |
 | `GET /v1/vendors/{identifier}/storefront/products/{product_id}` | Product detail with every variant in one object | Called from `storefrontService.getProduct` + `mapStorefrontProductDetail`. Public (`skipAuth`), so a 401 is not refreshed or retried. 404 is an unavailable product. The checked-in OpenAPI snapshot does not list this path yet. |
@@ -47,11 +48,12 @@ flat `getVendorStorefront`, `loadVendorStorefront`, `getVendorProductSkus` in `s
 | Approval reset during go-live | Keeping an approved vendor able to add sizes after completing setup | A September 2026 test report describes an already `APPROVED` account returning to `approval_status: PENDING` after Step 10 called `POST /v1/vendors/{vendor_id}/go-live`. This transition still needs backend review, including how existing approval should be preserved and the intended status after onboarding. The frontend requires an approved status for submitted size additions (`APPROVED`, plus the current `ACTIVE` compatibility value). The completed-and-approved UI flow passes with simulated responses; a live check of that combined state awaits an approved account. |
 | Approval status vocabulary | Identifying approved vendors consistently | The documented contract and existing fixtures use `approval_status: APPROVED`, while a current supplied vendor context reports `approval_status: ACTIVE`. The frontend treats both as approved at its status boundary; the backend should publish one canonical enum and clarify whether `ACTIVE` belongs to `vendor_status` only. |
 | ~~QR sharing~~ **closed 21 Sep 2026** | The ticket's offline-friendly QR requirement | The dashboard and approved setup Step 10 generate the QR in-browser from the canonical storefront URL. Vendors can save the PNG, and the native file-share action appears only when the device supports sharing that file. |
-| Readable storefront before approval | Restoring Step 9 branding when a vendor resumes | `GET /{identifier}/storefront` is the only read carrying theme, tagline, badges and welcome message, and it `404`s until `approval_status: APPROVED` — exactly the vendor who needs it cannot use it. Resume repopulates name and contacts from the vendor record and leaves branding at defaults. |
+| Readable storefront before approval | Restoring Step 9 branding when a vendor resumes | `GET /{identifier}/storefront` is the only read carrying theme, tagline, badges and welcome message, and it `404`s until `approval_status: APPROVED` — exactly the vendor who needs it cannot use it. Resume repopulates the store name from the vendor record and keeps this owner's local copy of the other Step 9 fields. On another device or after the local draft is cleared they return to defaults. Logo/banner URLs restore separately through the authenticated images read. |
+| Saved business type is not readable or enforced | Locking the business type once a category is saved | `"Others"` doubles as "not chosen", vendor categories carry no type, and a type PATCH is accepted even after categories (they stay, mismatched). The wizard locks once categories exist, re-reads before type and first-category writes, and for `"Others"` checks the Others list (temporary, `TEMP(onboarding-saved-type)`). See [below](#saved-business-type-is-not-readable-or-enforced). |
 | Per-SKU fulfillment flags | Restoring Step 6 exactly | Neither the SKU list nor `GET /skus/{sku_id}` exposes `home_delivery` / `store_pickup`, though both are writable. A resumed SKU defaults both to true. |
 | Vendor-triggered approval | Testing the approval transition end to end | `PATCH /approval` returns `500` for a vendor token, so vendor credentials cannot exercise the administrator's approval transition. Login and a single active-size create/read-back have been verified with a manually approved live test account; this does not verify the approval transition itself. |
 | Date-scoped vendor revenue | The dashboard's "Today's sales" tile, and any earnings figure a vendor is shown | **No aggregate revenue endpoint exists** — all 117 paths enumerated, zero matches for revenue, sales, earning, payout, settlement, income, transaction, invoice, billing or payment. `GET /v1/users/{user_id}/dashboard` carries `payment_dues.paid_amount`, but it is **cumulative, never date-scoped**, so it cannot answer "today". The only derivation available is paginating `GET /v1/vendors/{id}/orders/?start_date=&end_date=` and summing client-side: both bounds are honoured live and a malformed date returns `417`, so the filter is real, but this spends N requests to produce one number and the per-order amount field is **unconfirmed** — no test vendor has orders yet. Backend should expose a date-scoped vendor revenue aggregate. Until then a vendor-facing revenue figure is either omitted or explicitly labelled cumulative. |
-| Vendor profile is not writable | Editing store name, owner, contact, email or address | **`PUT /v1/vendors/{id}` returns `417` "Could not commit JPA transaction" for every body shape tried** — echoing the record back unchanged, with the vendor's existing category ids, with `category_ids: []`, with `assign_categories` omitted, and with it null. Nothing changed on the record in any attempt. `VendorProfileRequest` also declares `assign_categories` **required**, which would collide with additive-only category assignment even if the write worked. No other endpoint covers these fields, and the wizard never calls this one, which is why the defect went unnoticed. Settings is therefore read-only. |
+| Profile update contract differs from measured behavior | Safely editing an approved store's names | `PUT /v1/vendors/{id}` exists; the earlier universal JPA-failure claim was retracted by the 6 September source correction after successful gone-live and unfinished-vendor tests. The schema still requires `assign_categories` and omits partial-merge semantics. Approved Step 9 uses the [scoped profile exception](#approved-store-profile-updates); dashboard Settings stays read-only. |
 | 14-day trial in production | The agreed 14-day free trial and access enforcement | Go-live now starts a trial (on dev a successful go-live counts as complete and approved; once a vendor verification step exists, the trial must start at approval), and `GET /v1/vendors/{vendor_id}/subscription` carries `trial_started_at` and `trial_ends_at`. Dev deliberately runs a 1-day trial so subscriptions come due quickly; production must give 14 days, a [release blocker](./VENDOR_BILLING_BACKEND_BRIEF.md#5-release-blockers). The app counts days from `trial_ends_at` and assumes no length. |
 | Vendor platform billing | Vendor-to-MithraDirect recurring fees, trial eligibility, verification and store access | The backend published its own billing API, and the Live API reads it. Gaps A–L are summarised [below](#vendor-platform-billing); the [backend billing brief](./VENDOR_BILLING_BACKEND_BRIEF.md) owns their detail and the production release blockers. The explicitly labeled [development preview](./VENDOR_BILLING_PREVIEW.md) stays demo-only; it never grants real access. |
 | `eligible_features` is unexplained | Deciding what a plan actually unlocks | Live returns `["DASHBOARD","VIEW","CATALOG"]` where the doc example returns five entries including `ORDERS` and `PRICES`. Nothing documents what the list governs. Mapped but **not** used for gating: gating on it would hide Orders from every FREE-tier vendor, which is currently all of them. |
@@ -69,10 +71,27 @@ flat `getVendorStorefront`, `loadVendorStorefront`, `getVendorProductSkus` in `s
 | No placed date on either order read | The vendor order row's age line ("Today", "2 days ago") and newest-first order lists | Verified 4 Nov 2026 on QA: neither `GET /v1/vendors/{vendor_id}/orders/` rows nor `GET /v1/vendors/{vendor_id}/orders/{order_id}/items` carry a placed or created date. The contract lists `order_date` on `OrderDTO`, but the live items read omits it. The list also has **no sort parameter** (filters are `mobile_no`, `start_date`, `end_date`, `order_status`, `page`, `size`); it comes back by `delivery_date` descending, with order ids mostly but not strictly descending. **Interim:** rows show no age line and keep the API order; the frontend does not sort client-side. Backend should return the placed timestamp on both reads and accept a newest-first sort. |
 | Order list row lacks a customer name and an item preview | A one-line order row: customer name, first item (name, size, quantity) and "+ N more" | Verified 4 Nov 2026 on QA: a list row carries `mobile` but no `customer_name`, no item names and no product-line count. `items_count` is the **total units**, not the line count (e.g. 7 units over 5 lines), so "+ N more" cannot be derived. The items read has all of it (`customer_name`, `order_items[]` with `sku_name`, `size`, `quantity`), one order per request. **Interim:** rows show the customer's mobile and "N items" (units) from `items_count`. The list mapper already reads `customer_name`, so a list row that gains it shows a name with no frontend change. Backend should add `customer_name`, the first line's name, size and quantity, and a line count to the list row. Standby alternative if the team prefers: one `GET …/orders/{order_id}/items` per visible row (5 per page), not built. |
 | Ownership and lifecycle for vendor-authored catalog entries | Letting a vendor control what they add to the shared catalog | Vendor tokens can create categories and products, but the entries are shared immediately and have no vendor ownership, delete-own or moderation lifecycle. Detailed below. |
+| Removing a vendor product photo | A vendor removing their photo, or going back to the platform photo | No delete or clear exists for `image_type=PRODUCT` (or for the platform `CATALOG_PRODUCT` image). `/vendor/products` offers add and replace only. Backend should define an authorized clear that reverts the shop to the platform photo. |
+| Product photo flags on the vendor list | A "need a photo" count and filter across the whole catalog | The ticket (MFPS-175) lists `GET /v1/vendors/{id}/products/stats` with `needs_photo`, and `has_photo` on the product list, but neither is in the 24 November 2026 OpenAPI. `/vendor/products` reads photos only for the products on screen, so it shows a per-row **Needs photo** badge and no catalog-wide count. |
+| Customers cannot see vendor product features | Customers reading the features a vendor saves | `PATCH /v1/vendors/{vendor_id}/products/{product_id}` saves `features`, but `StorefrontProductResponse` (storefront product list and single product) returns `product_description` and no features, so the storefront shows none. Vendor feature editing ships with copy that does not promise customer visibility. Backend should add `features_map` / `features_type` (vendor's own, else the catalog default) to the storefront product payload. |
+| Vendor product text does not say whose it is | Telling a vendor whether a description or features are their own or the catalog default, and offering "reset to catalog default" | `GET /v1/vendors/{vendor_id}/products/{product_id}` returns the vendor's `description` and features, else the platform product's, with no marker. The editor sends only fields the vendor changed, so an unedited catalog default is never copied into the vendor's own. Backend should add a per-field source flag (for example `description_source`, `features_source`: `VENDOR` / `PLATFORM`). |
+| Product thumbnails | Up to five extra square photos per vendor product, as the design reference's product editor shows | Rechecked 25 November 2026: `image_type=PRODUCT` stores one image per vendor product (`tb_product_vendor.image_path`), and each upload replaces it. `THUMBNAIL` is the shop logo, not a product image. No product read returns a list of images. `/vendor/products` offers the main photo only. Backend would need an ordered product gallery: upload, replace and remove by position (max five), returned on the vendor and storefront product reads. |
+| Product Instagram link | A vendor linking an Instagram reel or post to one vendor product, as the design reference's product editor shows | No product-level link exists: `UpdateVendorProductRequest` accepts only `description` and `features` (`image_path` returns 400), and `instagram_url` / social links are per shop. The vendor product editor omits the field. Backend would need an optional, validated `instagram_url` on the vendor product (PATCH and storefront product payload). |
+| Product feature flags on the vendor list | A "No features" badge, count and filter on `/vendor/products` | Features are readable only per product (`GET /v1/vendors/{vendor_id}/products/{product_id}`), so a per-row badge would cost one read per row. The list shows no feature status. Backend should add `features_count` to the vendor product list and `needs_features` to the stats endpoint noted above. |
+| Removing a platform product photo | An administrator removing a wrong catalog default photo from a platform product | `POST /v1/catalog/products/{product_id}/image` adds or replaces it; no endpoint clears `tb_product.image_path`, and the PATCH refuses `image_path` (400). The admin product editor offers add and replace only. Backend should define an ADMIN clear for the platform product image. |
+| Platform product details read is ADMIN only | A Customer Care user editing platform products | `GET /v1/categories/{category_id}/products/{product_id}` is ADMIN only, while the product list, stats and photo upload also allow CUSTOMER_CARE. Customer Care is out of scope for the admin dashboard, so nothing is built around it; if that audience is added, the backend should open the details read to the same roles as the list and upload. |
+| No platform product list across categories | One searchable list of every platform product, and a catalog-wide "needs photo / needs features" list | Products are listed only per category (`GET /v1/categories/{category_id}/products`); only the stats read (`GET /v1/categories/products/stats`) works without a category. The admin Products screen therefore shows one category at a time, with catalog-wide counts but no catalog-wide rows. Backend should add an all-categories product list with the same `keyword`, `needs_photo` and `needs_features` filters and paging. |
+| Removing a platform category image | An administrator clearing a category's image | `POST /v1/catalog/categories/{category_id}/image` replaces the image; no endpoint clears it, and `image_path` is read-only on `CategoryDTO` (400 if sent). `/admin/categories` offers add and replace only. Backend should define an authorized clear for `tb_category.image_path`. |
+| Search, needs filters and counts on the category list | Searching platform categories, the "need an image" and "need a description" counts and filters on `/admin/categories` | `GET /v1/categories/` takes `pageNumber`, `pageSize`, `sortBy`, `sortOrder` and `business_type_id`, but no `keyword`, no needs filters, and no endpoint counts categories missing an image or description. `/admin/categories` reads every category of the chosen business type (100 a page, one read today) and searches, counts, filters and pages in the browser. Backend should add a case-insensitive `keyword`, `needs_image` and `needs_description` filters (as the category products list has `needs_photo` and `needs_features`), and a category stats read, so the screen can page on the server once the catalog grows. |
+| Category update fields marked required | Saving a platform category's description without changing anything else | `PATCH /v1/categories/{category_id}` takes `CategoryDTO`, which requires `business_type_id`. Checked on QA (1 December 2026): the update is partial — a body without `name` or `icon`, and one without `business_type_id`, kept every field it left out. The description save still sends the loaded `name`, `business_type_id` and (when present) `icon` unchanged with the new `description`, as the contract requires, and never `image_path`. Backend should mark the fields optional, as a partial update. |
 | Removing an assigned product | Deselecting a product at Step 5 | `PATCH /v1/vendors/{vendor_id}/delete/products` returns **403 for a vendor** (Admin/Customer_Care only), so assignment is additive. The wizard refuses the deselection and says removal needs support, rather than silently doing nothing. |
 | Removing an assigned category | Deselecting a category at Step 4 | **No endpoint exists at all** — verified by exhaustive enumeration, not by guessing routes. `PATCH /categories` appends and `417`s on an already-assigned id. Same treatment as products: the wizard refuses the deselection. |
 | Keyword search for onboarding catalogs | Searching the whole category and product catalogs at Steps 4 and 5 | No usable vendor keyword filter; see the [backend request](#backend-request-keyword-search-for-onboarding-catalogs). Search filters only the pages already loaded, and while a search is active more pages load only on Show more. |
 | Per-SKU fulfillment updates | Saving legacy drafts with changed delivery/pickup flags | The updated SKU PATCH still omits these flags. Only this legacy case retains delete-then-create; current Step 6 has no per-size fulfillment controls. See [updated SKU contract](#updated-sku-contract). |
+| Untyped platform vendor list | The admin Vendors list and the Overview vendor count | `GET /v1/vendors/` (`getAllVendors`) is documented only as a generic `APIResponseObject` with no example; only its query (`search_key`, `name_only`, `pageNumber`, `pageSize`, `sortBy`, `sortOrder`) is documented. Checked on QA with an admin token (1 December 2026): with `name_only=false` rows carry `vendor_id`, `business_name`, `contact_number`, `status`, `approval_status`, `owner_name`, `business_type`, `zip_codes` and `user_id`, in the usual paging envelope with `total_elements`. It ignores `pageSize` and always answers 100 rows a page, and `search_key` matches the business name only, not the phone number or ID. Backend should document the item schema, honour `pageSize`, and match `search_key` on phone and ID. |
+| Vendor plan and setup progress on the vendor list | The Plan column (Paid, Trial, Lapsed) and a dependable Store state on `/admin/vendors` | `GET /v1/vendors/` rows carry no subscription or plan field and no onboarding progress; plan state is readable only per vendor (`GET /v1/vendors/{vendor_id}/subscription`), and the list always answers 100 rows a page, so filling either column would cost one extra read per row. The list therefore shows Store, Area and Store state only. Store state is derived from `status` and `approval_status` alone: an active store with setup steps left reads by its approval, and a store whose `approval_status` stays `PENDING` after setup reads as under review. Backend should add each vendor's plan state (trial, paid, lapsed, with the period end) and `onboarding.next_step` to the vendor list rows. |
+| Vendor counts by store state | Overview tiles for open stores, stores setting up, stores under review and suspended stores | `GET /v1/vendors/` filters only by `search_key` (no `vendor_status` or `approval_status` filter) and no endpoint counts vendors by state. Counting would mean paging every vendor (100 rows a call) on each Overview visit, and the list's states cannot tell setting up from under review (no setup progress; see the vendor plan row above), so Overview shows only the vendor total. Needs one count read returning the number of stores open, setting up, under review and suspended, or a store-state filter on the list whose `total_elements` gives each count. |
+| Platform orders today | The Overview "Orders today" tile: orders placed today across the platform | Orders are read only per vendor or per customer; `/v1/orders` is create-only and no platform order list or count exists. `GET /v1/users/{user_id}/dashboard` carries an `Admin Response` example, but on QA (1 December 2026) an administrator who is also a vendor got that vendor's own figures, not platform-wide ones, so Overview leaves it out. Needs a platform order count by date, or confirmation that the dashboard read is platform-wide for an admin. |
 | Structured SKU create response | Recording new size IDs without rereading every SKU page after a Step 6 create | `POST /v1/vendors/{vendor_id}/skus` is documented only as a generic `APIResponseObject`, with no response example. On 3 October 2026 dev answered a grouped create with `data: {"id": 3, "message": "[5120, 5121, 5122] SKU(s) created successfully."}`: `id` is the count of sizes created, the SKU IDs appear only inside the message text, and no `price_id` is returned. The frontend does not parse that message. Step 6 rereads `GET /v1/vendors/{vendor_id}/products/skus` after any create to recover SKU and price IDs. The backend should return the created SKUs as structured data (`sku_id`, `price_id`, `quantity_value`, `unit` per size) and document it in the contract. |
 | Creating a SKU while under review | Adding a size to a product after a store is submitted | `POST /v1/vendors/{vendor_id}/skus` has returned **`417`** while approval is `PENDING`. Step 6 stays read-only for submitted pending vendors; real `approval_status: APPROVED` reopens size additions within plan limits. Categories/products remain additive in either case. The dashboard's temporary approval coercion is not used here. See [Step 6 behavior](./API_ARCHITECTURE.md#vendor-setup-sizes-step-6). |
 | Activation inconsistent with onboarding | Resuming an account activated or approved before setup finishes | A September 2026 supplied context reports `ACTIVE`/`APPROVED` with `IN_PROGRESS` and `next_step: 7` after manual database changes. The frontend honors explicit onboarding progress; activation and approval cannot skip remaining steps. Backend writes should preserve that invariant and document the precedence for conflicting fields. See [entry routing](./SESSION.md#where-a-session-lands). |
@@ -264,6 +283,102 @@ migrated by this work. Reconciling those stored units requires a separate backen
 or an explicit update contract; the frontend must not claim that replacing its picker also
 changed existing account data.
 
+### Approved-store profile updates
+
+Checked against current QA OpenAPI on 9 November 2026. Image POST permits a vendor's own ID;
+storefront PUT saves branding; general profile PUT permits Vendor/Admin/Customer_Care after login.
+None documents an active/approved-store prohibition. This contract inspection made no authenticated
+writes and does not establish preservation of completed onboarding or approval on current QA.
+
+The existing Step 9 business-type PATCH is unsuitable for completed-store editing: it explicitly
+sets `onboarding_step` to `STEP_3_COMPLETED`, and QA (10 November 2026) moved `next_step` back to 4
+from any later step. It also requires `business_type` (`400` without it). Setup Step 9 therefore
+never sends it: the storefront PUT alone saves the store name. The storefront PUT rejects
+unknown fields (`400`, e.g. `owner_name`). Step 9 no longer collects owner name or contact person.
+Approved Step 9 instead uses general
+profile PUT for `business_name` only, without status, approval, address, category, business-type
+or onboarding fields. It never invokes go-live to recover from an edit failure.
+
+**Approved temporary exception:** send that nonblank profile field without
+`assign_categories`. The source correction of 6 September (commit `a59bf1959fc101ee4a4d855cf395e35b6a68f2cf`)
+reports successful writes on gone-live and unfinished stores, a partial merge, ignored nulls, and
+unenforced `assign_categories`; the older JPA error came from a malformed request. This historical
+measurement is not a new live verification. Do not send empty category lists to satisfy the schema.
+Remove this exception when the backend publishes an accurate partial-update contract with category
+assignment optional/separate, and reverify the mapped request against it.
+
+Before release, verify a dedicated eligible test vendor through read → save → read-back → reload,
+including unchanged vendor/approval/completion status, image replacement and partial failures.
+Storefront blank-field clearing remains unverified: its current mapper omits blank optional text,
+and profile PUT historically ignores null. No clearing capability is promised here.
+
+### Saved business type is not readable or enforced
+
+Product rule: one vendor has one business type, and its catalog belongs to it. It is fixed once the
+account holds a category; only support may change it afterwards. The contract supports neither half:
+
+MFPS-172 (QA, 16 November 2026): `GET /v1/vendors/{vendor_id}` now returns `business_type_id` (ids
+as in `GET /v1/business-types/`; omitted when the type matches no entry) and reflects a
+business-type PATCH immediately. Untested: whether the PATCH accepts the id; `/context` did not
+return it on two vendors. Still open:
+
+- **No enforcement.** `PATCH /v1/vendors/{vendor_id}/business-type` accepts a different type at any
+  time. QA, 16 November 2026 (fresh vendor): the PATCH always returns 200; a fresh vendor record
+  reads Others/30 with `next_step` 3; a type PATCH moves `next_step` 3→4, and another type with no
+  categories stays at 4; `PATCH …/categories` moves it to 5; a type PATCH after categories keeps
+  them (now mismatched) and moves `next_step` 5→4; an empty categories PATCH is a 400, so
+  categories cannot be cleared. **Required:** reject a business-type change to another type once
+  the vendor has any assigned category (a distinct error code), still accepting a same-type re-save.
+- **`"Others"` means two things.** A never-configured vendor reports `business_type: "Others"`
+  with Others' `business_type_id` (30 on QA), indistinguishable from a vendor who chose Others.
+  **Required:** omit both until a type is saved.
+- **Categories carry no type.** `GET /v1/vendors/{vendor_id}/categories` returns `id`, `ref_id`,
+  `name`, `image_path`, `icon`. `ref_id` is the platform category id (QA, 12 November 2026: an
+  assigned category 117 from `GET /v1/categories/?business_type_id=1` came back as `ref_id: 117`),
+  but nothing says which type it belongs to, so an already mixed catalog cannot be detected from
+  this read alone. **Required:** return the category's `business_type_id` on this read.
+
+**Current frontend behavior:** the type locks once the store is submitted, the context's
+`next_step` is past 4, or the assigned categories read holds a category (at `next_step` 4 only that
+read tells, since a type PATCH after categories also gives 4). Until then the fresh vendor record is
+the current type (`"Others"` included once Step 3 is saved), another card switches it, dropping
+unsaved Step 4–6 picks silently, and Step 3 re-saves it. One fresh read stands in for enforcement:
+the assigned categories before an unlocked Step 3 type save (a category found there locks the type
+and the save is refused). A type changed on another device between this browser's Step 3 save and
+its first category save is not detected; that accepted race can produce a mixed catalog until the
+backend enforces the lock. A changed Step 3 must be saved
+before the first category save. The browser that lands the first category assignment records its
+type per vendor (cleared on sign-out; see
+[SESSION.md](./SESSION.md#browser-local-state-owned-by-a-session)); the record is consulted only
+once locked, so an older record is ignored until then. Once locked, the wizard takes the type the
+vendor record returns by `business_type_id` and `business_type`, unless it says `"Others"`; then
+this browser's record when it matches the record's id (or the record has none). For `"Others"`
+with an id, it reads that type's category list (`GET /v1/categories/?business_type_id=`) and takes
+Others when it holds every assigned category. That answer is recorded, so the read runs once per
+browser, and its first page stands in for Step 4's own read. With none of these (no id, or a
+category outside the Others list) it never guesses: Steps 3-4 offer **Try again**, then support,
+and submission waits. Only Step 3's picker reads the business-type list, nine at a time.
+
+Before the lock, a vendor could save a second type and assign its categories on top of the first
+type's, so some accounts already hold a mixed catalog. The frontend never removes or reassigns
+assigned entries. It calls the catalog mixed only when the saved type's complete category list
+holds some assigned categories but not all, judging the assigned categories as read on entry
+(never what a save adds during the visit) against a list that visit read anyway: the Others list
+above, or Step 4's first page of the saved type (6 categories) when it is also the last. It
+reads nothing for this check alone and uses no cached list, so a mixed catalog goes undetected when
+the type came from this browser's record or the vendor record and its list runs past one Step 4
+page. When detected, Steps 4-6 and submission point the vendor to support. A category missing from
+its type's list for another reason (unverified whether the list hides an inactive category) would
+read as mixed too. With `business_type_id` on the assigned-categories read, detection needs no list.
+
+**TEMP(onboarding-saved-type), removal condition:** once the vendor record no longer reports
+`"Others"` for a vendor that has not saved a type, delete the Others category-list check and the
+`"Others"` exclusions marked `TEMP(onboarding-saved-type)` in `src/modules/vendor/lib/` and the
+wizard, and resolve from this browser's record and the record's `business_type_id` and name. Once
+the backend rejects a type change after categories, delete the Step 3 guard read (`typeGuardReads`).
+Backend enforcement of the lock is still required either way: the frontend lock does not cover other
+clients.
+
 ### Onboarding continuity a vendor still loses
 
 Symptom-first, because these are what a vendor actually reports. Each is caused by a gap
@@ -271,10 +386,11 @@ above and is **not** a frontend defect — the frontend cannot fix any of them a
 
 | What the vendor sees | Cause | What the backend must provide |
 |----------------------|-------|-------------------------------|
-| "I re-enter my business location every time I come back." | `business_location` lives only on the storefront payload, which `404`s until approval. The vendor record carries a structured `business_address` (measured on vendor 96 — see the corrections section below), but not the storefront's free-text `business_location`, so the wizard's location field still has nothing to resume from. | Either a vendor-readable storefront before approval, or `business_location` on `GET /v1/vendors/{id}`. |
+| "I re-enter my WhatsApp numbers after every reload, or I can't submit." | The storefront PUT saves `order_whatsapp_number` and `support_whatsapp_number`, but before approval no read returns them: the storefront read `404`s, and `GET /v1/vendors/{id}`, `/context` and a fresh `verify-otp` carry neither (QA, 12 Nov 2026). The frontend keeps both numbers in memory only, never in the draft, so after a reload Step 9 and Step 10 ask for them again. Order WhatsApp may show the login phone (`contact_number`), and support WhatsApp is empty. The Step 9 save sends both numbers, so a later Step 9 save needs them re-entered. No frontend workaround by decision. | Return both numbers before approval: a storefront read the vendor may call on their own unapproved store, or both fields on `GET /v1/vendors/{id}`. A partial storefront update that leaves omitted fields unchanged would also stop a later Step 9 save needing them. |
 | "My theme, tagline, welcome message and badges reset to defaults on every resume." | Same 404. `GET /{identifier}/storefront` is the only read carrying them, by `store_identifier` **and** by `vendor_id` — both verified `404` on a live `PENDING` vendor. | A read a vendor may call on their own unapproved store. |
 | "A SKU I set to pickup-only comes back as delivery + pickup." | The SKU read omits `home_delivery` and `store_pickup` entirely (verified: the row returns `vendor_product_id, sku_id, sku_name, image_path, sku_size, sku_type, is_active, valid_days, price_id, list_price, sale_price, effective_date, eligible_subscription_details, discount, on_sale, description`). Both are writable but unreadable, so resume defaults them to `true`. | Return the two flags on the SKU read. |
 | "I can't remove a category or product I picked by mistake." | 403 / no endpoint, above. | A vendor-callable un-assign for both. |
+| "A change I saved on my phone was undone when I saved on my laptop." | No onboarding read carries a version or `ETag`, and no write accepts `If-Match`; checkout and storefront writes replace the whole resource, and Step 6 reconciles every size. The frontend reads again before a write once its tab was hidden for 15 minutes or another tab of the browser saved, and merges silently ([details](./API_ARCHITECTURE.md#vendor-setup-account-hydration)), but cannot guarantee cross-device atomicity: a save from another device followed within 15 minutes by one here, or saves crossing in flight, can still overwrite each other. | A version (or `ETag`) on each onboarding resource read, and `If-Match` on its write answered with `409`/`412` when the resource changed since. |
 | "A product I don't want to sell blocks go-live." | Follows from the above: the product cannot be un-assigned, and Step 6 requires every assigned product to carry at least one *active* valid SKU. So a mistakenly assigned product must be priced and sold. | Same un-assign. Until then the only escape is support. |
 
 Normal size and price edits now preserve `sku_id`. The remaining legacy fulfillment-only
@@ -417,12 +533,15 @@ the frontend works around it with an inline comment at the call site.
   `customer_consent_text`. Anyone reading the document would conclude payments cannot be read back
   and rebuild them from scratch; they round-trip fine. Verified on a configured vendor.
 - **`GET /v1/vendors/{id}` is the only read for `business_type`** — while typed as a bare
-  `APIResponseObject` with no example. It also returns `owner_name`, `contact_person`,
+  `APIResponseObject` with no example. It also returns `business_type_id`, `owner_name`, `contact_person`,
   `contact_number`, `description`, `communication_email`, `business_address`, `banner_image`,
   `user_id`, `vendor_status` and `approval_status`; an earlier entry here claimed the record
   held the first few "and nothing else", which direct measurement disproved (see corrections).
   A never-configured vendor reports `business_type: "Others"`, which is indistinguishable from a
-  vendor who genuinely chose Others; the frontend treats it as unset and re-asks.
+  vendor who genuinely chose Others; see
+  [saved business type](#saved-business-type-is-not-readable-or-enforced) for how the wizard tells
+  them apart. Since MFPS-172, the business-type PATCH, the storefront `business_name` and a logo
+  upload are reflected on the next vendor-record read (QA, 16 November 2026).
 - **A vendor can only remove SKUs. Categories and products are additive for this role,
   permanently.** Verified live against the dev API with a `VENDOR` token:
 
@@ -497,9 +616,7 @@ bare `APIResponseObject` says nothing about what it actually returns, and operat
   `contact_number` and nothing else"** — it returns considerably more. Measured on vendor 96:
   `description`, `communication_email`, a full `business_address` object (country, state, district,
   city, address1, address2, zipCode), `banner_image`, `user_id`, `created_date`, `vendor_status`,
-  `approval_status` and `langauage` [sic]. This weakens the recorded "I re-enter my business
-  location every time I come back" symptom: `business_location` is missing from the *storefront*
-  read, but a business address is on the vendor record and is readable before approval.
+  `approval_status` and `langauage` [sic].
 - **"`GET /v1/vendors/{id}/products` returns `{id, ref_id}`"** — it also returns `name`,
   `category_id` and `measurement_id`. It carries no price and no size, which is the real reason the
   old products page rendered every row at ₹0; the dashboard reads `/products/skus` instead.
@@ -516,3 +633,40 @@ bare `APIResponseObject` says nothing about what it actually returns, and operat
   and returns it in `vendors[]`.
 - **"`VENDOR` may not be granted at verification"** — it is. A first-time vendor's `verify-otp`
   returns `roles: ["VENDOR", "USER"]`.
+
+
+## Vendor onboarding images (MFPS-166)
+
+Checked 9 November 2026 against the current QA `/api/v3/api-docs`: the image GET/POST contract
+matches the checked-in OpenAPI. The wizard sends `image_type` in the query and `file` in the
+multipart body, and uses the returned `image_url`. This contract check does not verify a live
+upload or authorize treating S3/Cloudflare delivery as production-ready.
+
+- **Fresh-vendor image reads (MFPS-173, resolved on QA 16 November 2026):** a fresh vendor's
+  THUMBNAIL and HOMEBANNER reads used to return `success: false`, `status: "404"`,
+  `failure_reason: "Vendor #<id> not found"` before any upload (reported 9 November, still on QA
+  11 November 2026). On QA, 16 November 2026, a fresh vendor's two reads both returned `200` with
+  `image_url: null`, and a read after an upload returned the uploaded URL. The frontend skips
+  restoration for initial setup using the agreed progress rule in
+  [vendor setup images](./API_ARCHITECTURE.md#vendor-setup-images), reads each image
+  independently, keeps optional read failures nonblocking with per-image Retry, and omits
+  untouched unknown URL fields on save. Still open: recovery after a browser reload following a
+  partial upload with an unchanged Step 9 pointer, and live verification that omitted existing
+  image fields are preserved; revisit the initial-setup assumption when partial-save re-entry
+  recovery is implemented.
+- **Nullable image read:** GET prose permits `image_url: null` before upload, but
+  `ImageUploadResponse.image_url` is an optional, non-nullable string in the schema. Backend
+  should publish a nullable response property. The mapper accepts the explicitly documented null;
+  missing/malformed fields remain errors. Remove this discrepancy note after regeneration includes
+  the corrected schema.
+- **Upload and delivery guarantees unverified:** the contract does not specify PNG/JPEG/GIF,
+  5 MB limits, precise validation errors, optimized Cloudflare URLs, immediate replacement/cache
+  invalidation or origin restrictions. Backend should document these ticket requirements and verify
+  them with a dedicated test vendor, including permissions, replacement and a failed transformation.
+  The frontend enforces the agreed selection rules and displays server errors; it does not build
+  CDN URLs or claim to clear server caches.
+- **No saved-image removal:** there is no DELETE/clear operation. The wizard offers replacement
+  only and lets a vendor discard an unsaved selection. Backend must define an authorized clear
+  contract before permanent removal can be offered.
+- **Display scope:** the wizard uses the written 3:1 banner guidance. The public storefront still
+  uses 16:9 and is explicitly outside this change; its different crop remains unresolved.

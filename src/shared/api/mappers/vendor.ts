@@ -115,7 +115,7 @@ export function mapProducts(raw: unknown, vendorId: string): Product[] {
 }
 
 function mapCategory(raw: Record<string, unknown>): StoreCategory | null {
-  const label = String(raw.name ?? raw.label ?? '').trim()
+  const label = String(raw.name ?? raw.category_name ?? raw.label ?? '').trim()
   if (!label) return null
   const categoryId = asNumber(raw.id ?? raw.category_id)
   const icon = httpUrl(raw.icon)
@@ -132,6 +132,27 @@ function asNumber(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) return value
   if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value)
   return undefined
+}
+
+function categoryRows(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) return raw
+  if (!raw || typeof raw !== 'object') return []
+  const record = raw as Record<string, unknown>
+  const list = record.result ?? record.categories ?? record.items
+  return Array.isArray(list) ? list : []
+}
+
+export type AreaCategory = { id: number; label: string; icon?: string }
+
+/** Categories served by shops in one area. Rows without a numeric id cannot filter shops. */
+export function mapAreaCategories(raw: unknown): AreaCategory[] {
+  return (mapCategories(categoryRows(raw)) ?? [])
+    .filter((item): item is StoreCategory & { categoryId: number } => item.categoryId != null)
+    .map((item) => ({
+      id: item.categoryId,
+      label: item.label,
+      ...(item.icon ? { icon: item.icon } : {}),
+    }))
 }
 
 export function mapCategories(raw: unknown): StoreCategory[] | undefined {
@@ -187,6 +208,33 @@ function mapHeroBadges(raw: unknown): string[] | undefined {
     .map((b) => b.trim())
     .filter(Boolean)
   return badges.length ? badges : undefined
+}
+
+/**
+ * One row from `GET /v1/vendors/shops`.
+ * `category` is a string list, and distance arrives as `distance_meters`.
+ */
+export function mapShopDiscoveryStore(raw: Record<string, unknown>): Store {
+  const category = Array.isArray(raw.category)
+    ? raw.category.filter((item): item is string => typeof item === 'string' && item.trim() !== '').join(', ')
+    : raw.category
+  const meters =
+    typeof raw.distance_meters === 'number' && Number.isFinite(raw.distance_meters)
+      ? raw.distance_meters
+      : undefined
+  const slug = trimmedOrUndefined(raw.slug_name)
+  const store = mapVendorToStore({
+    ...raw,
+    category,
+    ...(meters != null ? { distance_km: meters / 1000 } : {}),
+  })
+  return {
+    ...store,
+    ...(slug ? { slug } : {}),
+    ...(meters == null ? { distanceKm: 0 } : {}),
+    ...(raw.rating == null ? { rating: 0 } : {}),
+    ...(typeof raw.taking_orders === 'boolean' ? { takingOrders: raw.taking_orders } : {}),
+  }
 }
 
 export function mapVendorToStore(raw: Record<string, unknown>): Store {

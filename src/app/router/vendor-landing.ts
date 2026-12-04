@@ -8,7 +8,7 @@ import { preloadVendorDashboard } from './vendor-dashboard-chunks'
 
 /** Whether this session's destination depends on reading a vendor account at all. */
 function needsAccountRead(user: User): user is User & { vendorId: string } {
-  return isLiveApi() && user.roles.includes('vendor') && Boolean(user.vendorId)
+  return isLiveApi() && user.role !== 'admin' && user.roles.includes('vendor') && Boolean(user.vendorId)
 }
 
 /**
