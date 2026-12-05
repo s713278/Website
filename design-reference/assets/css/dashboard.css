@@ -510,6 +510,7 @@
 
 .dash-pager {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
@@ -524,6 +525,19 @@
   font-variant-numeric: tabular-nums;
   color: var(--md-muted);
   text-align: center;
+}
+
+.dash-page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--fs-sm);
+  color: var(--md-muted);
+}
+
+.dash-page-size select {
+  min-height: 2.75rem;
+  width: auto;
 }
 
 .dash-pager .btn {
@@ -1840,6 +1854,34 @@ body.dash-pay-open {
   font-size: var(--fs-sm);
   font-weight: 600;
   color: #374151;
+}
+
+/* Store name on Admin → Vendors. It opens that shop. */
+.role-store-link {
+  font-weight: 600;
+  text-align: left;
+}
+
+/* Customers: the number calls. WhatsApp is the one extra action. */
+.role-customer-reach {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+}
+
+.role-customer-call {
+  font-weight: 600;
+  color: var(--md-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+}
+
+.role-customer-wa {
+  min-height: 2.75rem;
 }
 
 .role-uploads {

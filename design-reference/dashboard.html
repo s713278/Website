@@ -164,7 +164,7 @@
                     </div>
                 </section>
 
-                <!-- Orders -->
+                <!-- Orders — list shape matches GET /v1/vendors/{id}/orders/ (page_number, page_size, …) -->
                 <section class="dash-view" id="view-orders" data-view-panel="orders" hidden>
                     <div class="dash-panel">
                         <div class="dash-panel-head">
@@ -179,12 +179,14 @@
                             <button type="button" class="dash-chip" data-order-filter="delivered">Delivered</button>
                             <button type="button" class="dash-chip" data-order-filter="cancelled">Cancelled</button>
                         </div>
+                        <p class="dash-muted" id="orders-total" hidden></p>
                         <div class="dash-table-wrap">
                             <table class="dash-table" id="orders-table">
                                 <thead>
                                     <tr>
                                         <th>Order</th>
                                         <th>Customer</th>
+                                        <th>Delivery</th>
                                         <th>Amount</th>
                                         <th>Status</th>
                                         <th>Next</th>
@@ -197,6 +199,14 @@
                         <nav class="dash-pager" id="orders-pager" aria-label="Order pages" hidden>
                             <button type="button" class="btn btn-secondary btn-sm" id="orders-page-prev">Previous</button>
                             <p class="dash-pager-status" id="orders-page-status" aria-live="polite"></p>
+                            <label class="dash-page-size" for="orders-page-size">
+                                Rows per page
+                                <select id="orders-page-size" class="field" aria-label="Rows per page">
+                                    <option value="3">3</option>
+                                    <option value="5" selected>5</option>
+                                    <option value="10">10</option>
+                                </select>
+                            </label>
                             <button type="button" class="btn btn-secondary btn-sm" id="orders-page-next">Next</button>
                         </nav>
                     </div>
