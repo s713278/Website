@@ -25,6 +25,10 @@
   var orderPage = 0;
   /** Matches the orders read's page_size; 3 is the measured live sample. */
   var ORDERS_PAGE_SIZE = 5;
+  /** Same query fields as GET …/orders/: mobile_no, start_date, end_date. */
+  var orderMobile = '';
+  var orderStartDate = '';
+  var orderEndDate = '';
   var expandedOrders = {};
   var openOrderId = null;
   var openProductId = null;
@@ -543,10 +547,19 @@
     );
   }
 
+  function orderPhoneDigits(value) {
+    return String(value || '').replace(/\D/g, '');
+  }
+
   function filteredOrders() {
-    if (orderFilter === 'all') return state.orders;
+    var mobile = orderPhoneDigits(orderMobile);
     return state.orders.filter(function (o) {
-      return o.status === orderFilter;
+      if (orderFilter !== 'all' && o.status !== orderFilter) return false;
+      if (mobile && orderPhoneDigits(o.phone).indexOf(mobile) === -1) return false;
+      var day = o.deliveryDate || '';
+      if (orderStartDate && (!day || day < orderStartDate)) return false;
+      if (orderEndDate && (!day || day > orderEndDate)) return false;
+      return true;
     });
   }
 
@@ -616,7 +629,13 @@
         return orderRowHtml(o, true);
       }).join('');
     }
-    if (empty) empty.hidden = list.length > 0;
+    if (empty) {
+      empty.hidden = list.length > 0;
+      var narrowed = !!(orderMobile || orderStartDate || orderEndDate || orderFilter !== 'all');
+      empty.textContent = narrowed
+        ? 'Nothing matches these filters. Widen the delivery dates or clear the status and mobile number.'
+        : 'No orders in this filter.';
+    }
     renderOrderPager(list);
 
     if (overviewBody) {
@@ -1957,6 +1976,30 @@
     if (orderPageSize) {
       orderPageSize.addEventListener('change', function () {
         ORDERS_PAGE_SIZE = Number(orderPageSize.value) || 5;
+        orderPage = 0;
+        renderOrders();
+      });
+    }
+    var ordersMobile = qs('orders-mobile');
+    if (ordersMobile) {
+      ordersMobile.addEventListener('input', function () {
+        orderMobile = ordersMobile.value;
+        orderPage = 0;
+        renderOrders();
+      });
+    }
+    var ordersStart = qs('orders-start');
+    if (ordersStart) {
+      ordersStart.addEventListener('change', function () {
+        orderStartDate = ordersStart.value;
+        orderPage = 0;
+        renderOrders();
+      });
+    }
+    var ordersEnd = qs('orders-end');
+    if (ordersEnd) {
+      ordersEnd.addEventListener('change', function () {
+        orderEndDate = ordersEnd.value;
         orderPage = 0;
         renderOrders();
       });

@@ -171,6 +171,21 @@
                             <h3>All orders</h3>
                             <p class="dash-muted" id="orders-demo-note">Demo sample data</p>
                         </div>
+                        <!-- Query shape: mobile_no, start_date, end_date, order_status, page, size -->
+                        <div class="dash-order-query" id="orders-query">
+                            <div>
+                                <label class="md-field-label" for="orders-mobile">Mobile number</label>
+                                <input id="orders-mobile" class="field" type="search" inputmode="numeric" autocomplete="off" placeholder="9912149047" value="">
+                            </div>
+                            <div>
+                                <label class="md-field-label" for="orders-start">Delivery date from</label>
+                                <input id="orders-start" class="field" type="date" value="">
+                            </div>
+                            <div>
+                                <label class="md-field-label" for="orders-end">Delivery date to</label>
+                                <input id="orders-end" class="field" type="date" value="">
+                            </div>
+                        </div>
                         <div class="dash-filters" role="tablist" aria-label="Order status filter">
                             <button type="button" class="dash-chip is-active" data-order-filter="all">All</button>
                             <button type="button" class="dash-chip" data-order-filter="new">New</button>

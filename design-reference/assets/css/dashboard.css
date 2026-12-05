@@ -551,6 +551,22 @@
   box-shadow: none;
 }
 
+/* Orders list query inputs: mobile_no, start_date, end_date. */
+.dash-order-query {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+}
+
+.dash-order-query .md-field-label {
+  margin-bottom: 0.3rem;
+}
+
+.dash-order-query .field {
+  min-height: 2.75rem;
+}
+
 .dash-filters {
   display: flex;
   flex-wrap: wrap;
@@ -1997,6 +2013,16 @@ button.role-catalog-stat {
 .role-catalog-filters {
   display: grid;
   gap: 0.65rem;
+}
+
+/* Orders list query: mobile_no, start_date, end_date, order_status. */
+.role-order-filters {
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  margin-bottom: 0.85rem;
+}
+
+.role-order-filters .field {
+  min-height: 2.75rem;
 }
 
 #catalog-list {

@@ -88,8 +88,8 @@
                         id: 'orders',
                         icon: '☰',
                         label: 'Orders',
-                        blurb: 'Orders for this store, newest delivery first. Status, delivery window, amount, and how the customer said they would pay. The list is paged.',
-                        owner: 'This vendor. A list row is the measured summary: order_id, mobile, delivery_date, items_count, amount, order_status, payment_status, delivery_method, gross_amount, discount, delivery_charges, payment_method, order_timing_type, delivery_window_start, delivery_window_end. Pages use page_number from 0, page_size, total_elements, total_pages, and last_page. The live example uses page_size 3.',
+                        blurb: 'Orders for this store, newest delivery first. Filter by mobile number, delivery dates, and status. Status, delivery window, amount, and how the customer said they would pay. The list is paged.',
+                        owner: 'This vendor. List query: mobile_no, start_date, end_date, order_status, page, size. A list row is the measured summary: order_id, mobile, delivery_date, items_count, amount, order_status, payment_status, delivery_method, gross_amount, discount, delivery_charges, payment_method, order_timing_type, delivery_window_start, delivery_window_end. Pages use page_number from 0, page_size, total_elements, total_pages, and last_page. The live example uses page_size 3.',
                         workspace: 'orders'
                     },
                     {
@@ -1074,8 +1074,21 @@
                 order_timing_type: 'CUSTOMER_SELECT_DATE', delivery_window_start: null, delivery_window_end: null
             }
         ];
-        /* page is page_number: 0-based. 3 matches the measured sample so page 1 of 3 is visible. */
-        var orderState = { page: 0, pageSize: 3 };
+        /*
+         * Same query as GET /v1/vendors/{vendor_id}/orders/:
+         * mobile_no, start_date, end_date, order_status, page, size.
+         * page is page_number: 0-based. size 3 matches the measured sample.
+         */
+        var orderState = {
+            mobile: '',
+            startDate: '',
+            endDate: '',
+            status: '',
+            page: 0,
+            pageSize: 3,
+            restoreFocus: '',
+            restoreCaret: null
+        };
 
         var state = { role: 'admin', view: 'overview', managing: null };
         var startingBanner = document.getElementById('role-banner').innerHTML;
@@ -1564,22 +1577,66 @@
                 '" target="_blank" rel="noopener" aria-label="WhatsApp ' + esc(dial) + '">WhatsApp</a></div>';
         }
 
+        function orderDigits(value) {
+            return String(value || '').replace(/\D/g, '');
+        }
+
+        function orderMatches(order) {
+            var mobile = orderDigits(orderState.mobile);
+            if (mobile && String(order.mobile).indexOf(mobile) === -1) return false;
+            if (orderState.status && order.order_status !== orderState.status) return false;
+            var day = order.delivery_date || '';
+            if (orderState.startDate && (!day || day < orderState.startDate)) return false;
+            if (orderState.endDate && (!day || day > orderState.endDate)) return false;
+            return true;
+        }
+
         function orderView() {
-            var pages = Math.max(1, Math.ceil(ORDERS.length / orderState.pageSize) || 1);
+            var matches = ORDERS.filter(orderMatches);
+            var pages = Math.max(1, Math.ceil(matches.length / orderState.pageSize) || 1);
             if (orderState.page > pages - 1) orderState.page = pages - 1;
             if (orderState.page < 0) orderState.page = 0;
             var start = orderState.page * orderState.pageSize;
             return {
+                matches: matches,
                 pages: pages,
                 start: start,
-                rows: ORDERS.slice(start, start + orderState.pageSize),
+                rows: matches.slice(start, start + orderState.pageSize),
                 last: orderState.page >= pages - 1,
-                total: ORDERS.length
+                total: matches.length
             };
+        }
+
+        function orderStatusOptions() {
+            return [
+                { value: '', label: 'All statuses' },
+                { value: 'SCHEDULED', label: 'New (SCHEDULED)' },
+                { value: 'IN_PROCESS', label: 'Confirmed (IN_PROCESS)' },
+                { value: 'SHIPPED', label: 'Out for delivery (SHIPPED)' },
+                { value: 'DELIVERED', label: 'Delivered' },
+                { value: 'CANCELLED', label: 'Cancelled' }
+            ].map(function (option) {
+                return '<option value="' + esc(option.value) + '"' +
+                    (orderState.status === option.value ? ' selected' : '') + '>' + esc(option.label) + '</option>';
+            }).join('');
         }
 
         function orderHtml() {
             var view = orderView();
+            var filtered = !!(orderState.mobile || orderState.startDate || orderState.endDate || orderState.status);
+            var filters = '<div class="role-catalog-filters role-order-filters">' +
+                '<div><label class="md-field-label" for="order-mobile">Mobile number</label>' +
+                '<input id="order-mobile" class="field" type="search" inputmode="numeric" autocomplete="off" placeholder="9912149047" value="' +
+                esc(orderState.mobile) + '" data-order-field="mobile"></div>' +
+                '<div><label class="md-field-label" for="order-start">Delivery date from</label>' +
+                '<input id="order-start" class="field" type="date" value="' + esc(orderState.startDate) +
+                '" data-order-field="start-date"></div>' +
+                '<div><label class="md-field-label" for="order-end">Delivery date to</label>' +
+                '<input id="order-end" class="field" type="date" value="' + esc(orderState.endDate) +
+                '" data-order-field="end-date"></div>' +
+                '<div><label class="md-field-label" for="order-status">Order status</label>' +
+                '<select id="order-status" class="field" data-order-field="status" aria-label="Order status">' +
+                orderStatusOptions() + '</select></div></div>';
             var body = view.rows.length
                 ? '<div class="dash-table-wrap"><table class="dash-table"><thead><tr><th>Order</th><th>Customer</th><th>Delivery</th><th>Amount</th><th>Status</th></tr></thead><tbody>' +
                     view.rows.map(function (order) {
@@ -1590,7 +1647,11 @@
                             orderStatusClass(order.order_status) + '">' + esc(orderStatusLabel(order.order_status)) +
                             '</span></td></tr>';
                     }).join('') + '</tbody></table></div>'
-                : '<p class="role-catalog-empty">No orders yet.</p>';
+                : '<p class="role-catalog-empty">' +
+                    (filtered
+                        ? 'Nothing matches these filters. Widen the delivery dates or clear the status and mobile number.'
+                        : 'No orders yet.') +
+                    '</p>';
             var sizes = [3, 5, 10].map(function (size) {
                 return '<option value="' + size + '"' + (orderState.pageSize === size ? ' selected' : '') + '>' + size + '</option>';
             }).join('');
@@ -1602,7 +1663,7 @@
                     (orderState.page + 1) + '"' + (view.last ? ' disabled' : '') + '>Next</button></nav>'
                 : '';
             var total = view.total === 1 ? '1 order' : view.total + ' orders';
-            return '<p class="role-owner">' + total + '</p>' + body + pager;
+            return filters + '<p class="role-owner">' + total + '</p>' + body + pager;
         }
 
         function render() {
@@ -1664,6 +1725,7 @@
             closeNav();
             var workState = screen.workspace === 'categories' ? categoryState
                 : screen.workspace === 'customers' ? customerState
+                : screen.workspace === 'orders' ? orderState
                 : catalogState;
             var editorId = screen.workspace === 'categories' ? 'category-editor' : 'catalog-editor';
             if (workState.restoreFocus) {
@@ -1757,6 +1819,14 @@
                 render();
                 return;
             }
+            if (event.target.getAttribute && event.target.getAttribute('data-order-field') === 'mobile') {
+                orderState.mobile = event.target.value;
+                orderState.page = 0;
+                orderState.restoreFocus = 'order-mobile';
+                orderState.restoreCaret = event.target.selectionStart;
+                render();
+                return;
+            }
             if (event.target.getAttribute && event.target.getAttribute('data-category-field')) {
                 onCategoryInput(event);
                 return;
@@ -1784,6 +1854,24 @@
             }
             if (input.getAttribute('data-order-field') === 'page-size') {
                 orderState.pageSize = Number(input.value) || 3;
+                orderState.page = 0;
+                render();
+                return;
+            }
+            if (input.getAttribute('data-order-field') === 'start-date') {
+                orderState.startDate = input.value;
+                orderState.page = 0;
+                render();
+                return;
+            }
+            if (input.getAttribute('data-order-field') === 'end-date') {
+                orderState.endDate = input.value;
+                orderState.page = 0;
+                render();
+                return;
+            }
+            if (input.getAttribute('data-order-field') === 'status') {
+                orderState.status = input.value;
                 orderState.page = 0;
                 render();
                 return;
