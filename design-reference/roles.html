@@ -1584,7 +1584,7 @@
                 ? '<div class="dash-table-wrap"><table class="dash-table"><thead><tr><th>Order</th><th>Customer</th><th>Delivery</th><th>Amount</th><th>Status</th></tr></thead><tbody>' +
                     view.rows.map(function (order) {
                         var units = order.items_count === 1 ? '1 item' : order.items_count + ' items';
-                        return '<tr><td><span class="vc-num">#' + esc(order.order_id) + '</span><div class="dash-muted">' +
+                        return '<tr><td><span>#' + esc(order.order_id) + '</span><div class="dash-muted">' +
                             esc(units) + '</div></td><td>' + orderCustomerCell(order) + '</td><td>' +
                             orderDeliveryCell(order) + '</td><td>' + orderAmountCell(order) + '</td><td><span class="dash-status ' +
                             orderStatusClass(order.order_status) + '">' + esc(orderStatusLabel(order.order_status)) +
