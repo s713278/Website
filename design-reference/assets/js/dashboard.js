@@ -387,12 +387,45 @@
     return Number(parts[2]) + ' ' + months[Number(parts[1]) - 1];
   }
 
+  function todayIso() {
+    return dayOffsetLocal(0);
+  }
+
+  function dayOffsetLocal(days) {
+    var d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + days);
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+
+  function orderIsOpen(status) {
+    return status === 'new' || status === 'confirmed' || status === 'out';
+  }
+
+  function orderIsOverdue(o) {
+    if (!orderIsOpen(o.status)) return false;
+    var end = o.windowEnd || o.deliveryDate || '';
+    return !!(end && end < todayIso());
+  }
+
+  function paymentMethodLabel(method) {
+    if (method === 'CASH_ON_DELIVERY') return 'Cash on delivery';
+    if (!method) return '';
+    return String(method).replace(/_/g, ' ');
+  }
+
   function orderDeliveryHtml(o) {
     var method =
       o.deliveryMethod === 'SELF_PICKUP' || o.deliveryMethod === 'STORE_PICKUP'
         ? 'Store pickup'
         : 'Home delivery';
+    var overdue = orderIsOverdue(o);
     var html = '';
+    if (overdue) {
+      html += '<div class="dash-overdue">Overdue</div>';
+    }
     if (o.timingType === 'FIXED_WINDOW' && o.windowStart && o.windowEnd) {
       html +=
         '<div>' +
@@ -416,10 +449,16 @@
     if (o.deliveryCharges > 0) {
       html += '<div class="dash-muted">' + escapeHtml(formatInr(o.deliveryCharges)) + ' delivery</div>';
     }
-    if (o.paymentMethod === 'CASH_ON_DELIVERY') {
-      html += '<div class="dash-muted">Cash on delivery</div>';
-    }
     return html;
+  }
+
+  function orderMobileHtml(o) {
+    var pay = paymentMethodLabel(o.paymentMethod);
+    var lead = o.customer
+      ? escapeHtml(o.customer) + '<div class="dash-muted">' + escapeHtml(o.phone) + '</div>'
+      : escapeHtml(o.phone);
+    if (pay) lead += '<div class="dash-muted">' + escapeHtml(pay) + '</div>';
+    return lead;
   }
 
   function statusClass(status) {
@@ -497,16 +536,12 @@
   }
 
   function orderRowHtml(o, withAction) {
-    var step = nextStep(o.status);
     var units =
       o.itemsCount != null
         ? o.itemsCount === 1
-          ? '1 item'
-          : o.itemsCount + ' items'
+          ? '1 unit'
+          : o.itemsCount + ' units'
         : o.when;
-    var customerLead = o.customer
-      ? escapeHtml(o.customer) + '<div class="dash-muted">' + escapeHtml(o.phone) + '</div>'
-      : escapeHtml(o.phone);
     return (
       '<tr data-order-id="' +
       escapeHtml(o.id) +
@@ -521,7 +556,7 @@
       (withAction ? '' : itemsSummaryHtml(o, false)) +
       '</td>' +
       '<td>' +
-      customerLead +
+      orderMobileHtml(o) +
       '</td>' +
       (withAction ? '<td>' + orderDeliveryHtml(o) + '</td>' : '') +
       '<td>' +
@@ -532,19 +567,76 @@
       '">' +
       escapeHtml(statusLabel(o.status)) +
       '</span></td>' +
-      (withAction
-        ? '<td>' +
-          (step
-            ? '<button type="button" class="btn btn-secondary btn-sm dash-order-next" data-advance-order="' +
-              escapeHtml(o.id) +
-              '">' +
-              escapeHtml(step.label) +
-              '</button>'
-            : '<span class="dash-muted">—</span>') +
-          '</td>'
-        : '') +
       '</tr>'
     );
+  }
+
+  function deliveryDatesInvalid() {
+    return !!(orderStartDate && orderEndDate && orderStartDate > orderEndDate);
+  }
+
+  function syncOrderDateBounds() {
+    var start = qs('orders-start');
+    var end = qs('orders-end');
+    if (start) {
+      start.max = orderEndDate || '';
+      start.value = orderStartDate;
+    }
+    if (end) {
+      end.min = orderStartDate || '';
+      end.value = orderEndDate;
+    }
+    var err = qs('orders-date-error');
+    if (err) err.hidden = !deliveryDatesInvalid();
+  }
+
+  function orderFiltersActive() {
+    return !!(orderMobile || orderStartDate || orderEndDate || orderFilter !== 'all');
+  }
+
+  function formatFilterDay(iso) {
+    return orderDayLabel(iso) || iso;
+  }
+
+  function renderOrderActiveFilters() {
+    var active = qs('orders-active');
+    var clear = qs('orders-clear');
+    var parts = [];
+    var digits = orderPhoneDigits(orderMobile);
+    if (digits) parts.push('Mobile ' + digits);
+    if (orderStartDate || orderEndDate) {
+      if (orderStartDate && orderEndDate) {
+        parts.push('Delivery ' + formatFilterDay(orderStartDate) + '–' + formatFilterDay(orderEndDate));
+      } else if (orderStartDate) {
+        parts.push('Delivery from ' + formatFilterDay(orderStartDate));
+      } else {
+        parts.push('Delivery to ' + formatFilterDay(orderEndDate));
+      }
+    }
+    if (orderFilter !== 'all') parts.push(statusLabel(orderFilter));
+    var show = parts.length > 0;
+    if (active) {
+      active.hidden = !show;
+      active.textContent = show ? parts.join(' · ') : '';
+    }
+    if (clear) clear.hidden = !show;
+  }
+
+  function clearOrderFilters() {
+    orderMobile = '';
+    orderStartDate = '';
+    orderEndDate = '';
+    orderFilter = 'all';
+    orderPage = 0;
+    var mobile = qs('orders-mobile');
+    if (mobile) mobile.value = '';
+    document.querySelectorAll('[data-order-filter]').forEach(function (chip) {
+      var on = (chip.getAttribute('data-order-filter') || 'all') === 'all';
+      chip.classList.toggle('is-active', on);
+      chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    syncOrderDateBounds();
+    renderOrders();
   }
 
   function orderPhoneDigits(value) {
@@ -552,6 +644,7 @@
   }
 
   function filteredOrders() {
+    if (deliveryDatesInvalid()) return [];
     var mobile = orderPhoneDigits(orderMobile);
     return state.orders.filter(function (o) {
       if (orderFilter !== 'all' && o.status !== orderFilter) return false;
@@ -589,12 +682,14 @@
     var total = qs('orders-total');
     if (!pager) return;
     var pages = Math.max(1, orderPageCount(list));
+    renderOrderActiveFilters();
     if (!list.length) {
       pager.hidden = true;
       if (status) status.textContent = '';
       if (total) {
-        total.hidden = true;
-        total.textContent = '';
+        var narrowedEmpty = orderFiltersActive() || deliveryDatesInvalid();
+        total.hidden = !narrowedEmpty;
+        total.textContent = narrowedEmpty ? '0 orders' : '';
       }
       return;
     }
@@ -631,11 +726,15 @@
     }
     if (empty) {
       empty.hidden = list.length > 0;
-      var narrowed = !!(orderMobile || orderStartDate || orderEndDate || orderFilter !== 'all');
-      empty.textContent = narrowed
-        ? 'Nothing matches these filters. Widen the delivery dates or clear the status and mobile number.'
-        : 'No orders in this filter.';
+      if (deliveryDatesInvalid()) {
+        empty.textContent = 'Last delivery date is before the first one.';
+      } else if (orderFiltersActive()) {
+        empty.textContent = 'Nothing matches these filters. Widen the delivery dates or clear the status and mobile number.';
+      } else {
+        empty.textContent = 'No orders yet.';
+      }
     }
+    syncOrderDateBounds();
     renderOrderPager(list);
 
     if (overviewBody) {
@@ -1954,7 +2053,9 @@
         orderFilter = chip.getAttribute('data-order-filter') || 'all';
         orderPage = 0;
         document.querySelectorAll('[data-order-filter]').forEach(function (c) {
-          c.classList.toggle('is-active', c === chip);
+          var on = c === chip;
+          c.classList.toggle('is-active', on);
+          c.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
         renderOrders();
       });
@@ -1983,7 +2084,8 @@
     var ordersMobile = qs('orders-mobile');
     if (ordersMobile) {
       ordersMobile.addEventListener('input', function () {
-        orderMobile = ordersMobile.value;
+        orderMobile = ordersMobile.value.replace(/\D/g, '').slice(0, 10);
+        ordersMobile.value = orderMobile;
         orderPage = 0;
         renderOrders();
       });
@@ -2004,6 +2106,25 @@
         renderOrders();
       });
     }
+    var ordersClear = qs('orders-clear');
+    if (ordersClear) {
+      ordersClear.addEventListener('click', clearOrderFilters);
+    }
+    document.querySelectorAll('[data-order-preset]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var preset = btn.getAttribute('data-order-preset');
+        if (preset === 'today') {
+          orderStartDate = dayOffsetLocal(0);
+          orderEndDate = dayOffsetLocal(0);
+        } else if (preset === 'next7') {
+          orderStartDate = dayOffsetLocal(0);
+          orderEndDate = dayOffsetLocal(7);
+        }
+        orderPage = 0;
+        syncOrderDateBounds();
+        renderOrders();
+      });
+    });
 
     var menuBtn = qs('dash-menu-btn');
     if (menuBtn) menuBtn.addEventListener('click', openMobileNav);

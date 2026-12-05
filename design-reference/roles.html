@@ -88,8 +88,8 @@
                         id: 'orders',
                         icon: '☰',
                         label: 'Orders',
-                        blurb: 'Orders for this store, newest delivery first. Filter by mobile number, delivery dates, and status. Status, delivery window, amount, and how the customer said they would pay. The list is paged.',
-                        owner: 'This vendor. List query: mobile_no, start_date, end_date, order_status, page, size. A list row is the measured summary: order_id, mobile, delivery_date, items_count, amount, order_status, payment_status, delivery_method, gross_amount, discount, delivery_charges, payment_method, order_timing_type, delivery_window_start, delivery_window_end. Pages use page_number from 0, page_size, total_elements, total_pages, and last_page. The live example uses page_size 3.',
+                        blurb: 'Orders for this store, newest delivery first. Filter by mobile number, delivery dates, and status. Delivery dates map to start_date and end_date. Placed/created date is not on the list contract yet. Status, delivery window, amount, and how the customer said they would pay. Read-only while status handling is decided. The list is paged.',
+                        owner: 'This vendor. List query: mobile_no, start_date, end_date, order_status, page, size. A list row is the measured summary: order_id, mobile, delivery_date, items_count, amount, order_status, payment_status, delivery_method, gross_amount, discount, delivery_charges, payment_method, order_timing_type, delivery_window_start, delivery_window_end. Pages use page_number from 0, page_size, total_elements, total_pages, and last_page. The live example uses page_size 3 (labelled sample in the pager).',
                         workspace: 'orders'
                     },
                     {
@@ -1543,45 +1543,91 @@
             return Number(parts[2]) + ' ' + months[Number(parts[1]) - 1];
         }
 
+        function orderTodayIso() {
+            var d = new Date();
+            d.setHours(0, 0, 0, 0);
+            var m = String(d.getMonth() + 1).padStart(2, '0');
+            var day = String(d.getDate()).padStart(2, '0');
+            return d.getFullYear() + '-' + m + '-' + day;
+        }
+
+        function orderDayOffset(days) {
+            var d = new Date();
+            d.setHours(0, 0, 0, 0);
+            d.setDate(d.getDate() + days);
+            var m = String(d.getMonth() + 1).padStart(2, '0');
+            var day = String(d.getDate()).padStart(2, '0');
+            return d.getFullYear() + '-' + m + '-' + day;
+        }
+
+        function orderIsOpen(status) {
+            return status === 'SCHEDULED' || status === 'PENDING' || status === 'IN_PROCESS' || status === 'SHIPPED';
+        }
+
+        function orderIsOverdue(order) {
+            if (!orderIsOpen(order.order_status)) return false;
+            var end = order.delivery_window_end || order.delivery_date || '';
+            return !!(end && end < orderTodayIso());
+        }
+
+        function orderPaymentLabel(method) {
+            if (method === 'CASH_ON_DELIVERY') return 'Cash on delivery';
+            if (!method) return '';
+            return String(method).replace(/_/g, ' ');
+        }
+
         function orderDeliveryCell(order) {
             var method = order.delivery_method === 'SELF_PICKUP' || order.delivery_method === 'STORE_PICKUP'
                 ? 'Store pickup'
                 : 'Home delivery';
-            var when = '';
+            var html = '';
+            if (orderIsOverdue(order)) html += '<div class="dash-overdue">Overdue</div>';
             if (order.order_timing_type === 'FIXED_WINDOW' && order.delivery_window_start && order.delivery_window_end) {
-                when = orderDay(order.delivery_window_start) + '–' + orderDay(order.delivery_window_end);
-                if (order.delivery_date) when += '<div class="dash-muted">Due ' + esc(orderDay(order.delivery_date)) + '</div>';
+                html += '<div>' + esc(orderDay(order.delivery_window_start) + '–' + orderDay(order.delivery_window_end)) + '</div>';
+                if (order.delivery_date) html += '<div class="dash-muted">Due ' + esc(orderDay(order.delivery_date)) + '</div>';
             } else if (order.delivery_date) {
-                when = orderDay(order.delivery_date);
+                html += '<div>' + esc(orderDay(order.delivery_date)) + '</div>';
             } else {
-                when = 'Not set';
+                html += '<div class="dash-muted">Not set</div>';
             }
-            return when + '<div class="dash-muted">' + esc(method) + '</div>';
+            return html + '<div class="dash-muted">' + esc(method) + '</div>';
         }
 
         function orderAmountCell(order) {
             var html = '<div>' + esc(orderMoney(order.amount)) + '</div>';
             if (order.discount > 0) html += '<div class="dash-muted">' + esc(orderMoney(order.discount)) + ' off</div>';
             if (order.delivery_charges > 0) html += '<div class="dash-muted">' + esc(orderMoney(order.delivery_charges)) + ' delivery</div>';
-            if (order.payment_method === 'CASH_ON_DELIVERY') html += '<div class="dash-muted">Cash on delivery</div>';
-            else if (order.payment_method) html += '<div class="dash-muted">' + esc(order.payment_method.replace(/_/g, ' ')) + '</div>';
             return html;
         }
 
         function orderCustomerCell(order) {
             var dial = String(order.mobile || '').replace(/\D/g, '');
-            if (!dial) return '<span class="dash-muted">No number</span>';
+            var pay = orderPaymentLabel(order.payment_method);
+            if (!dial) {
+                return '<span class="dash-muted">No number</span>' +
+                    (pay ? '<div class="dash-muted">' + esc(pay) + '</div>' : '');
+            }
             return '<div class="role-customer-reach"><a class="role-customer-call" href="tel:+91' + esc(dial) +
                 '" aria-label="Call ' + esc(dial) + '">' + esc(dial) + '</a>' +
                 '<a class="btn btn-secondary btn-sm role-customer-wa" href="https://wa.me/91' + esc(dial) +
-                '" target="_blank" rel="noopener" aria-label="WhatsApp ' + esc(dial) + '">WhatsApp</a></div>';
+                '" target="_blank" rel="noopener" aria-label="WhatsApp ' + esc(dial) + '">WhatsApp</a></div>' +
+                (pay ? '<div class="dash-muted">' + esc(pay) + '</div>' : '');
         }
 
         function orderDigits(value) {
             return String(value || '').replace(/\D/g, '');
         }
 
+        function orderDatesInvalid() {
+            return !!(orderState.startDate && orderState.endDate && orderState.startDate > orderState.endDate);
+        }
+
+        function orderFiltersActive() {
+            return !!(orderState.mobile || orderState.startDate || orderState.endDate || orderState.status);
+        }
+
         function orderMatches(order) {
+            if (orderDatesInvalid()) return false;
             var mobile = orderDigits(orderState.mobile);
             if (mobile && String(order.mobile).indexOf(mobile) === -1) return false;
             if (orderState.status && order.order_status !== orderState.status) return false;
@@ -1607,40 +1653,77 @@
             };
         }
 
-        function orderStatusOptions() {
+        function orderStatusChips() {
             return [
-                { value: '', label: 'All statuses' },
-                { value: 'SCHEDULED', label: 'New (SCHEDULED)' },
-                { value: 'IN_PROCESS', label: 'Confirmed (IN_PROCESS)' },
-                { value: 'SHIPPED', label: 'Out for delivery (SHIPPED)' },
+                { value: '', label: 'All' },
+                { value: 'SCHEDULED', label: 'New' },
+                { value: 'IN_PROCESS', label: 'Confirmed' },
+                { value: 'SHIPPED', label: 'Out for delivery' },
                 { value: 'DELIVERED', label: 'Delivered' },
                 { value: 'CANCELLED', label: 'Cancelled' }
             ].map(function (option) {
-                return '<option value="' + esc(option.value) + '"' +
-                    (orderState.status === option.value ? ' selected' : '') + '>' + esc(option.label) + '</option>';
+                var on = orderState.status === option.value;
+                return '<button type="button" class="dash-chip' + (on ? ' is-active' : '') +
+                    '" data-order-action="status" data-status="' + esc(option.value) +
+                    '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(option.label) + '</button>';
             }).join('');
+        }
+
+        function orderActiveSummary() {
+            var parts = [];
+            var digits = orderDigits(orderState.mobile);
+            if (digits) parts.push('Mobile ' + digits);
+            if (orderState.startDate || orderState.endDate) {
+                if (orderState.startDate && orderState.endDate) {
+                    parts.push('Delivery ' + orderDay(orderState.startDate) + '–' + orderDay(orderState.endDate));
+                } else if (orderState.startDate) {
+                    parts.push('Delivery from ' + orderDay(orderState.startDate));
+                } else {
+                    parts.push('Delivery to ' + orderDay(orderState.endDate));
+                }
+            }
+            if (orderState.status) parts.push(orderStatusLabel(orderState.status));
+            return parts;
         }
 
         function orderHtml() {
             var view = orderView();
-            var filtered = !!(orderState.mobile || orderState.startDate || orderState.endDate || orderState.status);
+            var filtered = orderFiltersActive();
+            var invalid = orderDatesInvalid();
+            var startMax = orderState.endDate ? ' max="' + esc(orderState.endDate) + '"' : '';
+            var endMin = orderState.startDate ? ' min="' + esc(orderState.startDate) + '"' : '';
             var filters = '<div class="role-catalog-filters role-order-filters">' +
                 '<div><label class="md-field-label" for="order-mobile">Mobile number</label>' +
-                '<input id="order-mobile" class="field" type="search" inputmode="numeric" autocomplete="off" placeholder="9912149047" value="' +
-                esc(orderState.mobile) + '" data-order-field="mobile"></div>' +
-                '<div><label class="md-field-label" for="order-start">Delivery date from</label>' +
+                '<input id="order-mobile" class="field" type="search" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="10-digit mobile" value="' +
+                esc(orderState.mobile) + '" data-order-field="mobile" aria-describedby="order-mobile-hint">' +
+                '<p class="dash-field-hint" id="order-mobile-hint">10-digit Indian mobile</p></div>' +
+                '<fieldset class="dash-date-range"><legend class="md-field-label">Delivery dates</legend>' +
+                '<div class="dash-date-range-fields">' +
+                '<div><label class="md-field-label" for="order-start">From</label>' +
                 '<input id="order-start" class="field" type="date" value="' + esc(orderState.startDate) +
-                '" data-order-field="start-date"></div>' +
-                '<div><label class="md-field-label" for="order-end">Delivery date to</label>' +
+                '" data-order-field="start-date"' + startMax + '></div>' +
+                '<div><label class="md-field-label" for="order-end">To</label>' +
                 '<input id="order-end" class="field" type="date" value="' + esc(orderState.endDate) +
-                '" data-order-field="end-date"></div>' +
-                '<div><label class="md-field-label" for="order-status">Order status</label>' +
-                '<select id="order-status" class="field" data-order-field="status" aria-label="Order status">' +
-                orderStatusOptions() + '</select></div></div>';
+                '" data-order-field="end-date"' + endMin + '></div></div>' +
+                '<p class="dash-field-hint">Leave blank for every delivery day. Filters by delivery date (API). Placed/created date is not on the list contract yet.</p>' +
+                '<div class="dash-date-presets" role="group" aria-label="Delivery date presets">' +
+                '<button type="button" class="btn btn-secondary btn-sm" data-order-action="preset" data-preset="today">Today</button>' +
+                '<button type="button" class="btn btn-secondary btn-sm" data-order-action="preset" data-preset="next7">Next 7 days</button></div>' +
+                (invalid ? '<p class="dash-date-error">Last delivery date is before the first one.</p>' : '') +
+                '</fieldset></div>' +
+                '<div class="role-order-status" role="radiogroup" aria-label="Order status">' + orderStatusChips() + '</div>';
+            var activeParts = orderActiveSummary();
+            var meta = '<div class="role-order-meta"><p class="role-owner">' +
+                (view.total === 1 ? '1 order' : view.total + ' orders') + '</p>' +
+                (activeParts.length
+                    ? '<p class="dash-active-filters">' + esc(activeParts.join(' · ')) + '</p>' +
+                      '<button type="button" class="btn btn-secondary btn-sm" data-order-action="clear">Clear filters</button>'
+                    : '') +
+                '</div><p class="dash-muted dash-orders-readonly-note">Read-only while status handling is decided.</p>';
             var body = view.rows.length
-                ? '<div class="dash-table-wrap"><table class="dash-table"><thead><tr><th>Order</th><th>Customer</th><th>Delivery</th><th>Amount</th><th>Status</th></tr></thead><tbody>' +
+                ? '<div class="dash-table-wrap"><table class="dash-table"><thead><tr><th>Order</th><th>Mobile</th><th>Delivery</th><th>Amount</th><th>Status</th></tr></thead><tbody>' +
                     view.rows.map(function (order) {
-                        var units = order.items_count === 1 ? '1 item' : order.items_count + ' items';
+                        var units = order.items_count === 1 ? '1 unit' : order.items_count + ' units';
                         return '<tr><td><span>#' + esc(order.order_id) + '</span><div class="dash-muted">' +
                             esc(units) + '</div></td><td>' + orderCustomerCell(order) + '</td><td>' +
                             orderDeliveryCell(order) + '</td><td>' + orderAmountCell(order) + '</td><td><span class="dash-status ' +
@@ -1648,12 +1731,19 @@
                             '</span></td></tr>';
                     }).join('') + '</tbody></table></div>'
                 : '<p class="role-catalog-empty">' +
-                    (filtered
+                    (invalid
+                        ? 'Last delivery date is before the first one.'
+                        : filtered
                         ? 'Nothing matches these filters. Widen the delivery dates or clear the status and mobile number.'
                         : 'No orders yet.') +
                     '</p>';
-            var sizes = [3, 5, 10].map(function (size) {
-                return '<option value="' + size + '"' + (orderState.pageSize === size ? ' selected' : '') + '>' + size + '</option>';
+            var sizes = [
+                { value: 3, label: '3 (API sample)' },
+                { value: 5, label: '5' },
+                { value: 10, label: '10' }
+            ].map(function (size) {
+                return '<option value="' + size.value + '"' + (orderState.pageSize === size.value ? ' selected' : '') + '>' +
+                    esc(size.label) + '</option>';
             }).join('');
             var pager = view.total
                 ? '<nav class="role-pager" aria-label="Order pages"><button type="button" class="btn btn-secondary btn-sm" data-order-action="page" data-page="' +
@@ -1662,8 +1752,7 @@
                     sizes + '</select></label><button type="button" class="btn btn-secondary btn-sm" data-order-action="page" data-page="' +
                     (orderState.page + 1) + '"' + (view.last ? ' disabled' : '') + '>Next</button></nav>'
                 : '';
-            var total = view.total === 1 ? '1 order' : view.total + ' orders';
-            return filters + '<p class="role-owner">' + total + '</p>' + body + pager;
+            return filters + meta + body + pager;
         }
 
         function render() {
@@ -1800,9 +1889,40 @@
             }
             var orderButton = event.target.closest('[data-order-action]');
             if (orderButton && !orderButton.disabled) {
-                orderState.page = Number(orderButton.getAttribute('data-page')) || 0;
-                render();
-                return;
+                var orderAction = orderButton.getAttribute('data-order-action');
+                if (orderAction === 'clear') {
+                    orderState.mobile = '';
+                    orderState.startDate = '';
+                    orderState.endDate = '';
+                    orderState.status = '';
+                    orderState.page = 0;
+                    render();
+                    return;
+                }
+                if (orderAction === 'status') {
+                    orderState.status = orderButton.getAttribute('data-status') || '';
+                    orderState.page = 0;
+                    render();
+                    return;
+                }
+                if (orderAction === 'preset') {
+                    var preset = orderButton.getAttribute('data-preset');
+                    if (preset === 'today') {
+                        orderState.startDate = orderDayOffset(0);
+                        orderState.endDate = orderDayOffset(0);
+                    } else if (preset === 'next7') {
+                        orderState.startDate = orderDayOffset(0);
+                        orderState.endDate = orderDayOffset(7);
+                    }
+                    orderState.page = 0;
+                    render();
+                    return;
+                }
+                if (orderAction === 'page') {
+                    orderState.page = Number(orderButton.getAttribute('data-page')) || 0;
+                    render();
+                    return;
+                }
             }
             if (event.target.closest('[data-category-action]')) {
                 onCategoryClick(event);
@@ -1820,10 +1940,13 @@
                 return;
             }
             if (event.target.getAttribute && event.target.getAttribute('data-order-field') === 'mobile') {
-                orderState.mobile = event.target.value;
+                orderState.mobile = String(event.target.value || '').replace(/\D/g, '').slice(0, 10);
                 orderState.page = 0;
                 orderState.restoreFocus = 'order-mobile';
-                orderState.restoreCaret = event.target.selectionStart;
+                orderState.restoreCaret = Math.min(
+                    typeof event.target.selectionStart === 'number' ? event.target.selectionStart : orderState.mobile.length,
+                    orderState.mobile.length
+                );
                 render();
                 return;
             }
@@ -1866,12 +1989,6 @@
             }
             if (input.getAttribute('data-order-field') === 'end-date') {
                 orderState.endDate = input.value;
-                orderState.page = 0;
-                render();
-                return;
-            }
-            if (input.getAttribute('data-order-field') === 'status') {
-                orderState.status = input.value;
                 orderState.page = 0;
                 render();
                 return;

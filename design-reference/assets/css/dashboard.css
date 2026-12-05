@@ -567,6 +567,79 @@
   min-height: 2.75rem;
 }
 
+.dash-field-hint {
+  margin: 0.35rem 0 0;
+  font-size: var(--fs-xs);
+  color: var(--md-muted);
+  line-height: 1.4;
+}
+
+.dash-date-range {
+  margin: 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--md-border);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  grid-column: 1 / -1;
+}
+
+.dash-date-range > .md-field-label,
+.dash-date-range legend.md-field-label {
+  padding: 0;
+  margin-bottom: 0.45rem;
+}
+
+.dash-date-range-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.65rem;
+}
+
+.dash-date-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+}
+
+.dash-date-error {
+  margin: 0.45rem 0 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--md-danger, #b91c1c);
+}
+
+.dash-order-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.dash-order-meta #orders-total,
+.dash-order-meta .role-owner {
+  margin: 0;
+}
+
+.dash-active-filters {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--md-muted);
+  line-height: 1.4;
+}
+
+.dash-orders-readonly-note {
+  margin: 0 0 0.75rem;
+  font-size: var(--fs-xs);
+}
+
+.dash-overdue {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--md-danger, #b91c1c);
+}
+
 .dash-filters {
   display: flex;
   flex-wrap: wrap;
@@ -2023,6 +2096,29 @@ button.role-catalog-stat {
 
 .role-order-filters .field {
   min-height: 2.75rem;
+}
+
+.role-order-filters .dash-date-range {
+  grid-column: 1 / -1;
+}
+
+.role-order-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.85rem;
+}
+
+.role-order-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.role-order-meta .role-owner {
+  margin: 0;
 }
 
 #catalog-list {
