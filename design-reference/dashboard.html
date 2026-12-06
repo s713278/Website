@@ -134,7 +134,7 @@
                                 <thead>
                                     <tr>
                                         <th>Order</th>
-                                        <th>Customer</th>
+                                        <th>Mobile</th>
                                         <th>Amount</th>
                                         <th>Status</th>
                                     </tr>
@@ -164,30 +164,63 @@
                     </div>
                 </section>
 
-                <!-- Orders -->
+                <!-- Orders — list shape matches GET /v1/vendors/{id}/orders/ (page_number, page_size, …) -->
                 <section class="dash-view" id="view-orders" data-view-panel="orders" hidden>
                     <div class="dash-panel">
                         <div class="dash-panel-head">
                             <h3>All orders</h3>
                             <p class="dash-muted" id="orders-demo-note">Demo sample data</p>
                         </div>
-                        <div class="dash-filters" role="tablist" aria-label="Order status filter">
-                            <button type="button" class="dash-chip is-active" data-order-filter="all">All</button>
-                            <button type="button" class="dash-chip" data-order-filter="new">New</button>
-                            <button type="button" class="dash-chip" data-order-filter="confirmed">Confirmed</button>
-                            <button type="button" class="dash-chip" data-order-filter="out">Out for delivery</button>
-                            <button type="button" class="dash-chip" data-order-filter="delivered">Delivered</button>
-                            <button type="button" class="dash-chip" data-order-filter="cancelled">Cancelled</button>
+                        <!-- Query shape: mobile_no, start_date, end_date, order_status, page, size. start/end = delivery. -->
+                        <div class="dash-order-query" id="orders-query">
+                            <div>
+                                <label class="md-field-label" for="orders-mobile">Mobile number</label>
+                                <input id="orders-mobile" class="field" type="search" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="10-digit mobile" value="" aria-describedby="orders-mobile-hint">
+                                <p class="dash-field-hint" id="orders-mobile-hint">10-digit Indian mobile</p>
+                            </div>
+                            <fieldset class="dash-date-range">
+                                <legend class="md-field-label">Delivery dates</legend>
+                                <div class="dash-date-range-fields">
+                                    <div>
+                                        <label class="md-field-label" for="orders-start">From</label>
+                                        <input id="orders-start" class="field" type="date" value="">
+                                    </div>
+                                    <div>
+                                        <label class="md-field-label" for="orders-end">To</label>
+                                        <input id="orders-end" class="field" type="date" value="">
+                                    </div>
+                                </div>
+                                <p class="dash-field-hint">Leave blank for every delivery day. Filters by delivery date (API). Placed/created date is not on the list contract yet.</p>
+                                <div class="dash-date-presets" role="group" aria-label="Delivery date presets">
+                                    <button type="button" class="btn btn-secondary btn-sm" data-order-preset="today">Today</button>
+                                    <button type="button" class="btn btn-secondary btn-sm" data-order-preset="next7">Next 7 days</button>
+                                </div>
+                                <p class="dash-date-error" id="orders-date-error" hidden>Last delivery date is before the first one.</p>
+                            </fieldset>
                         </div>
+                        <div class="dash-filters" role="radiogroup" aria-label="Order status">
+                            <button type="button" class="dash-chip is-active" data-order-filter="all" aria-pressed="true">All</button>
+                            <button type="button" class="dash-chip" data-order-filter="new" aria-pressed="false">New</button>
+                            <button type="button" class="dash-chip" data-order-filter="confirmed" aria-pressed="false">Confirmed</button>
+                            <button type="button" class="dash-chip" data-order-filter="out" aria-pressed="false">Out for delivery</button>
+                            <button type="button" class="dash-chip" data-order-filter="delivered" aria-pressed="false">Delivered</button>
+                            <button type="button" class="dash-chip" data-order-filter="cancelled" aria-pressed="false">Cancelled</button>
+                        </div>
+                        <div class="dash-order-meta">
+                            <p class="dash-muted" id="orders-total" hidden></p>
+                            <p class="dash-active-filters" id="orders-active" hidden></p>
+                            <button type="button" class="btn btn-secondary btn-sm" id="orders-clear" hidden>Clear filters</button>
+                        </div>
+                        <p class="dash-muted dash-orders-readonly-note">Read-only while status handling is decided. No status actions on this list.</p>
                         <div class="dash-table-wrap">
                             <table class="dash-table" id="orders-table">
                                 <thead>
                                     <tr>
                                         <th>Order</th>
-                                        <th>Customer</th>
+                                        <th>Mobile</th>
+                                        <th>Delivery</th>
                                         <th>Amount</th>
                                         <th>Status</th>
-                                        <th>Next</th>
                                     </tr>
                                 </thead>
                                 <tbody id="orders-body"></tbody>
@@ -197,6 +230,14 @@
                         <nav class="dash-pager" id="orders-pager" aria-label="Order pages" hidden>
                             <button type="button" class="btn btn-secondary btn-sm" id="orders-page-prev">Previous</button>
                             <p class="dash-pager-status" id="orders-page-status" aria-live="polite"></p>
+                            <label class="dash-page-size" for="orders-page-size">
+                                Rows per page
+                                <select id="orders-page-size" class="field" aria-label="Rows per page">
+                                    <option value="3">3 (API sample)</option>
+                                    <option value="5" selected>5</option>
+                                    <option value="10">10</option>
+                                </select>
+                            </label>
                             <button type="button" class="btn btn-secondary btn-sm" id="orders-page-next">Next</button>
                         </nav>
                     </div>

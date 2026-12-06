@@ -510,6 +510,7 @@
 
 .dash-pager {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
@@ -526,6 +527,19 @@
   text-align: center;
 }
 
+.dash-page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--fs-sm);
+  color: var(--md-muted);
+}
+
+.dash-page-size select {
+  min-height: 2.75rem;
+  width: auto;
+}
+
 .dash-pager .btn {
   min-height: 2.75rem;
 }
@@ -535,6 +549,95 @@
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
+}
+
+/* Orders list query inputs: mobile_no, start_date, end_date. */
+.dash-order-query {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+}
+
+.dash-order-query .md-field-label {
+  margin-bottom: 0.3rem;
+}
+
+.dash-order-query .field {
+  min-height: 2.75rem;
+}
+
+.dash-field-hint {
+  margin: 0.35rem 0 0;
+  font-size: var(--fs-xs);
+  color: var(--md-muted);
+  line-height: 1.4;
+}
+
+.dash-date-range {
+  margin: 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--md-border);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  grid-column: 1 / -1;
+}
+
+.dash-date-range > .md-field-label,
+.dash-date-range legend.md-field-label {
+  padding: 0;
+  margin-bottom: 0.45rem;
+}
+
+.dash-date-range-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.65rem;
+}
+
+.dash-date-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+}
+
+.dash-date-error {
+  margin: 0.45rem 0 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--md-danger, #b91c1c);
+}
+
+.dash-order-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.dash-order-meta #orders-total,
+.dash-order-meta .role-owner {
+  margin: 0;
+}
+
+.dash-active-filters {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--md-muted);
+  line-height: 1.4;
+}
+
+.dash-orders-readonly-note {
+  margin: 0 0 0.75rem;
+  font-size: var(--fs-xs);
+}
+
+.dash-overdue {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--md-danger, #b91c1c);
 }
 
 .dash-filters {
@@ -1842,6 +1945,222 @@ body.dash-pay-open {
   color: #374151;
 }
 
+/* Store name on Admin → Vendors. It opens that shop. */
+.role-store-link {
+  font-weight: 600;
+  text-align: left;
+}
+
+/* Customers: the number calls. WhatsApp is the one extra action. */
+.role-customer-reach {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+}
+
+.role-customer-call {
+  font-weight: 600;
+  color: var(--md-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+}
+
+.role-customer-wa {
+  min-height: 2.75rem;
+}
+
+.role-query-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+
+.role-query-filters > div,
+.role-query-cta {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.role-query-cta {
+  min-height: 2.75rem;
+  white-space: nowrap;
+}
+
+@media (min-width: 640px) {
+  .role-query-filters > div,
+  .role-query-cta {
+    flex: 1 1 calc(50% - 0.65rem);
+  }
+}
+
+@media (min-width: 1024px) {
+  .role-query-filters {
+    flex-wrap: nowrap;
+  }
+
+  .role-query-filters > div {
+    flex: 1 1 0;
+    min-width: 8rem;
+  }
+
+  .role-query-cta {
+    flex: 0 0 auto;
+  }
+}
+
+.role-order-link {
+  font-weight: 700;
+  color: var(--md-ink);
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+}
+
+.role-order-back {
+  margin-bottom: 0.85rem;
+}
+
+.role-order-detail-grid {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.role-order-card {
+  background: #fff;
+  border: 1px solid var(--md-panel-border, var(--md-border));
+  border-radius: var(--radius-xl);
+  padding: clamp(0.9rem, 2vw, 1.15rem);
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+}
+
+.role-order-card h3,
+.role-order-heading h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.role-order-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.role-order-facts {
+  display: grid;
+  gap: 0.85rem 1rem;
+  margin: 0;
+}
+
+.role-order-facts dt {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--md-muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.role-order-facts dd {
+  margin: 0.15rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.role-order-line {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--md-border);
+}
+
+.role-order-line img {
+  width: 4.5rem;
+  height: 4.5rem;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+}
+
+.role-order-line p {
+  margin: 0.15rem 0 0;
+}
+
+.role-order-line-total {
+  grid-column: 2;
+}
+
+.role-order-bill {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--md-border);
+}
+
+.role-order-bill div,
+.role-order-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.role-order-total {
+  margin-top: 0.35rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+@media (min-width: 640px) {
+  .role-order-facts {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .role-order-facts .is-wide {
+    grid-column: 1 / -1;
+  }
+
+  .role-order-line {
+    grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  }
+
+  .role-order-line-total {
+    grid-column: auto;
+  }
+}
+
+@media (min-width: 800px) {
+  .role-order-detail-grid {
+    grid-template-columns: minmax(0, 1.4fr) minmax(16rem, 0.9fr);
+    align-items: start;
+  }
+}
+
+@media (max-width: 639px) {
+  .role-pager {
+    justify-content: flex-start;
+  }
+
+  .role-page-size {
+    flex: 1 1 100%;
+  }
+}
+
+.role-vendor-phone {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--md-muted);
+}
+
 .role-uploads {
   display: grid;
   gap: 0.75rem;
@@ -1955,6 +2274,27 @@ button.role-catalog-stat {
 .role-catalog-filters {
   display: grid;
   gap: 0.65rem;
+}
+
+/* Orders query row uses .role-query-filters: mobile_no, start_date, end_date, order_status. */
+
+.role-order-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.85rem;
+}
+
+.role-order-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.role-order-meta .role-owner {
+  margin: 0;
 }
 
 #catalog-list {
