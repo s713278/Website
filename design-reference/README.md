@@ -4,7 +4,7 @@ Frozen snapshots of the original MithraDirect static pages. Use these while rebu
 
 | File | Surface |
 |------|---------|
-| `index.html` | Marketing homepage (hero, product loop; `#explore` tees into market search) |
+| `index.html` | Marketing homepage (hero, product loop; `#explore` tees into market search). Vendor support floats on this page: onboarding, demo, Others, customization. The demo opens `https://dev.mithradirect.com/stores/srk_store`. |
 | `search.html` | Neighbourhood Market — local discovery for independent owners |
 | `index_backup.html` | Older homepage variant |
 | `store.html` | Customer storefront (incl. sample Order History + Chat with Owner) |
