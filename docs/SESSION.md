@@ -40,7 +40,7 @@ into a session by `applySession()`.
 
 | Field | Meaning |
 |-------|---------|
-| `role` | Active session. `admin` whenever the verified roles hold `admin`, from either screen; otherwise the login screen that was used: customer or vendor. Shop cart, orders, and checkout follow this. `/vendor` and onboarding follow this. The other role on the same phone is not entered until that screen is used, except that the Vendor \| Admin switch moves between `vendor` and `admin` when `roles` hold both (see [Vendor \| Admin switch](#vendor--admin-switch)). |
+| `role` | Active session. `admin` whenever the verified roles hold `admin`, from either screen; otherwise the login screen that was used: customer or vendor. `/vendor` and onboarding follow this. A store cart, its checkout, and that store's orders accept the session whichever of `customer`, `vendor`, or `admin` is active; shopping does not change `role` to customer. A signed-out visitor still uses the customer login. The other role on the same phone is not entered until that screen is used, except that the Vendor \| Admin switch moves between `vendor` and `admin` when `roles` hold both (see [Vendor \| Admin switch](#vendor--admin-switch)). |
 | `roles` | Every role the backend verified for the phone. This is not a second login. |
 | `vendors` | Vendor memberships from the response `vendors[]`: ID and name only. Each entry's `status` and `onboarding` are a sign-in snapshot used once for landing (see [Where a session lands](#where-a-session-lands)) and are never stored. |
 | `vendorId` | Set **only** when there is exactly one membership, whichever login form was used — memberships come from the backend, not from the requested role. Several memberships require an explicit `selectVendor()` choice; the first entry is never taken silently. |
@@ -112,12 +112,14 @@ phone can hold both roles on the server, but one OTP does not open both sides.
 
 An administrator is the exception: whichever screen was used, the active role is `admin` and the
 session lands on `/admin` (which redirects to `/admin/overview`), with no vendor account read. That
-overrides the customer "stay on the shop" and the vendor setup/dashboard landings for that person,
-so an administrator who is also a customer cannot shop with that number while the active role is
-`admin`. `/admin/*` requires `admin` in `roles`; a signed-in customer or vendor without it is sent
-to their own home, and a signed-out visitor to `/vendor/login`. An administrator already signed in
-who opens `/vendor/login` is sent to `/admin`. Customer routes still require an active customer
-sign-in. Sign-out from the admin rail ends the whole session, as on the vendor side.
+overrides the customer "stay on the shop" and the vendor setup/dashboard landings for that person.
+The admin role stays `admin` while that person shops a store. `/admin/*` requires `admin` in
+`roles`; a signed-in customer or vendor without it is sent to their own home, and a signed-out
+visitor to `/vendor/login`. An administrator already signed in who opens `/vendor/login` is sent
+to `/admin`. The global `/checkout` and `/orders` routes still require an active customer
+sign-in. A signed-in customer, vendor, or admin can add to a store cart and check out on that
+store without a second login. Sign-out from the admin rail ends the whole session, as on the
+vendor side.
 
 ### Vendor | Admin switch
 

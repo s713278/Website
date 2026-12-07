@@ -131,6 +131,26 @@ afterEach(() => {
 })
 
 describe('MarketingHeader for a signed-in vendor', () => {
+  it('opens landing sections from the market page instead of staying on /stores', () => {
+    renderHeader('/stores')
+
+    for (const [name, href] of [
+      ['About Us', '/#about'],
+      ['Features', '/#features'],
+      ['Pricing', '/#pricing'],
+    ] as const) {
+      const links = screen.getAllByRole('link', { name })
+      expect(links.length).toBeGreaterThan(0)
+      for (const link of links) expect(link.getAttribute('href')).toBe(href)
+    }
+  })
+
+  it('keeps landing sections on the home page', () => {
+    renderHeader('/')
+
+    expect(screen.getAllByRole('link', { name: 'Pricing' })[0].getAttribute('href')).toBe('#pricing')
+  })
+
   it('keeps Neighbourhood Market highlighted on the market page', () => {
     renderHeader('/stores')
 
