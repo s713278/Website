@@ -93,7 +93,7 @@ export function OfferBanner({
           ) : null}
         </div>
 
-        <div className="mt-4 shrink-0 sm:mt-5">
+        <div className="mt-8 shrink-0 sm:mt-5">
           <button
             type="button"
             onClick={onShopNow}

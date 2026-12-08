@@ -1155,12 +1155,17 @@
 
 .store-offer-banner {
   width: 100%;
-  aspect-ratio: 16 / 9;
-  max-height: min(42vw, 28rem);
   box-shadow:
     0 1px 2px rgba(15, 23, 42, 0.06),
     0 8px 24px -6px rgba(15, 23, 42, 0.18),
     0 20px 48px -12px rgba(15, 23, 42, 0.14);
+}
+
+@media (min-width: 1024px) {
+  .store-offer-banner {
+    aspect-ratio: 16 / 9;
+    max-height: min(42vw, 28rem);
+  }
 }
 
 .store-offer-banner__image {
