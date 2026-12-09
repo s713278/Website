@@ -75,7 +75,7 @@
     },
     {
       "name": "18. Admin API",
-      "description": "Administrative APIs for platform management. These APIs are restricted to ADMIN role.\nIncludes vendor bulk import functionality.\n"
+      "description": "Administrative APIs for platform management. These APIs are restricted to ADMIN role.\nIncludes vendor catalog import, delete and summary operations.\n"
     },
     {
       "name": "09. Vendors Order API",
@@ -223,26 +223,9 @@
                 "$ref": "#/components/schemas/VendorProfileRequest"
               },
               "examples": {
-                "This is example payload for updating vendor profile.\n": {
-                  "summary": "Vendor Profile Update",
-                  "description": "This is example payload for updating vendor profile.\n",
-                  "value": {
-                    "business_name": "H2A2 Farms Updates",
-                    "description": "H2A2 Organic Products",
-                    "business_type": "Agriculture",
-                    "owner_name": "Raj A",
-                    "contact_person": "Sanjay A",
-                    "communication_email": "h2a2@gmail.com",
-                    "business_address": {
-                      "country": "India",
-                      "address1": "Survey No#190,900 ",
-                      "address2": "Kasulabad",
-                      "city": "Mirdoddi",
-                      "state": "Telangana",
-                      "zipCode": "502108",
-                      "district": "Siddipet"
-                    }
-                  }
+                "Vendor Profile Update": {
+                  "summary": "Example payload for updating vendor profile",
+                  "$ref": "#/components/examples/Req_Update_Vendor_Profile"
                 }
               }
             }
@@ -295,21 +278,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SaveStorefrontConfigRequest"
-              },
-              "example": {
-                "business_name": "NSR Stores",
-                "tagline": "Made with love | Delivered warm",
-                "business_location": "Hyderabad, Telangana",
-                "order_whatsapp_number": "+919912149049",
-                "instagram_url": "yourshop",
-                "theme": {
-                  "primary_color": "#d97706",
-                  "accent_color": "#0ea5e9",
-                  "background_color": "#F9FAFB",
-                  "font_family": "Poppins"
-                },
-                "welcome_message": "Hi! Welcome to NSR Stores",
-                "announcement_bar": "Free delivery on orders above ₹299"
               }
             }
           },
@@ -557,92 +525,19 @@
               "examples": {
                 "Order amount threshold": {
                   "summary": "Free delivery above an order amount",
-                  "description": "Order amount threshold",
-                  "value": {
-                    "fulfillment_type": "HOME_DELIVERY",
-                    "shipping_strategy_type": "ORDER_AMOUNT_THRESHOLD",
-                    "shipping_config": {
-                      "delivery_charge": 30,
-                      "free_delivery_threshold": 300
-                    },
-                    "scheduling_strategy": "CUSTOMER_SELECT_DATE",
-                    "scheduling_config": {
-                      "min_advance_booking_days": 1,
-                      "max_advance_booking_days": 30,
-                      "cutoff_time": "18:00"
-                    },
-                    "order_acceptance_policy": "MANUAL_APPROVAL",
-                    "payment_options": [
-                      {
-                        "type": "CASH_ON_DELIVERY",
-                        "label": "Cash on Delivery",
-                        "is_default": true,
-                        "display_order": 1
-                      }
-                    ]
-                  }
+                  "$ref": "#/components/examples/Req_Checkout_Config_Order_Amount"
                 },
                 "Zipcode threshold": {
                   "summary": "Free/discounted delivery for specific zipcodes",
-                  "description": "Zipcode threshold",
-                  "value": {
-                    "fulfillment_type": "HOME_DELIVERY",
-                    "shipping_strategy_type": "ZIPCODE_THRESHOLD",
-                    "shipping_config": {
-                      "free_zipcodes": [
-                        "560001",
-                        "560002"
-                      ],
-                      "free_delivery_threshold": 500,
-                      "default_charge": 50
-                    },
-                    "scheduling_strategy": "FIXED_WINDOW",
-                    "scheduling_config": {
-                      "min_delivery_days": 3,
-                      "max_delivery_days": 5
-                    }
-                  }
+                  "$ref": "#/components/examples/Req_Checkout_Config_Zipcode_Threshold"
                 },
                 "Zipcode tiered": {
                   "summary": "Different charges for different zipcode groups",
-                  "description": "Zipcode tiered",
-                  "value": {
-                    "fulfillment_type": "HOME_DELIVERY",
-                    "shipping_strategy_type": "ZIPCODE_TIERED",
-                    "shipping_config": {
-                      "tiers": [
-                        {
-                          "label": "Bangalore",
-                          "zipcodes": [
-                            "560001",
-                            "560002",
-                            "560003"
-                          ],
-                          "charge": 40
-                        },
-                        {
-                          "label": "Hyderabad",
-                          "zipcodes": [
-                            "500001",
-                            "500002"
-                          ],
-                          "charge": 60
-                        }
-                      ],
-                      "rest_of_india_charge": 80
-                    }
-                  }
+                  "$ref": "#/components/examples/Req_Checkout_Config_Zipcode_Tiered"
                 },
                 "Flat shipping": {
                   "summary": "Fixed delivery charge for every order",
-                  "description": "Flat shipping",
-                  "value": {
-                    "fulfillment_type": "HOME_DELIVERY",
-                    "shipping_strategy_type": "FLAT",
-                    "shipping_config": {
-                      "charge": 40
-                    }
-                  }
+                  "$ref": "#/components/examples/Req_Checkout_Config_Flat"
                 }
               }
             }
@@ -3500,21 +3395,61 @@
           "07. Vendor Profile API"
         ],
         "summary": "Create Vendor Profile",
-        "description": "Profile can be created by Vendor/Admin/Customer_Care after login.\n  <br>\n    <b>Test data</b>\n  </br>\n  <br>Admin : 9948023105 </br>\n  <br>Vendor : 9948023190 </br>\n  OTP is default one to verify the APIs.",
+        "description": "Creates a vendor profile. Two flows depending on the caller's role:\n<ul>\n  <li><b>ADMIN / CUSTOMER_CARE</b> — creates a fresh user account from\n  <code>contact_number</code>, auto-approves the vendor (ACTIVE + APPROVED), records an\n  OWNER membership, and seeds order-readiness defaults: FIXED_WINDOW delivery config\n  (3–5 days) and a Cash-on-Delivery payment method.</li>\n  <li><b>VENDOR</b> (self sign-up) — links the profile to the logged-in user; the vendor\n  is created INACTIVE + PENDING approval. A user may own only one vendor profile.</li>\n</ul>\n<b>business_type</b> is a fixed picklist — must match a <code>tb_business_type</code>\nvalue (see <code>GET /v1/business-types/</code>). It classifies the vendor for reporting\nand disambiguates same-name categories during catalog import; vendors may choose\ncategories across business types.\n<br><br>\n<b>Referral tracking (optional)</b>: <code>referred_source</code> records the acquisition\nchannel (e.g. <code>FIELD_SALES</code>, <code>REFERRAL</code>, <code>WALK_IN</code>);\n<code>referred_by</code> is the tb_customer id of the referring user — validated to\nexist.\n<br><br>\n<b>assign_categories</b> (optional) pre-assigns platform category ids.\n<br><br>\n<b>Test data</b>: Admin — 9948023105, Vendor — 9948023190 (default OTP verifies the APIs).\n",
         "operationId": "createVendorProfile",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/VendorProfileRequest"
+              },
+              "examples": {
+                "Admin creates a referred vendor": {
+                  "$ref": "#/components/examples/Req_Create_Vendor_Profile_Admin"
+                }
               }
             }
           },
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK",
+          "201": {
+            "description": "Vendor profile created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                },
+                "examples": {
+                  "Created": {
+                    "$ref": "#/components/examples/Resp_Create_Vendor_Profile_Success"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid business_type (not in the picklist), duplicate contact_number, unknown referred_by customer id, or address/field validation failure",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponseObject"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponseObject"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Caller lacks VENDOR, ADMIN or CUSTOMER_CARE role",
             "content": {
               "*/*": {
                 "schema": {
@@ -5520,18 +5455,20 @@
         "tags": [
           "18. Admin API"
         ],
-        "summary": "Import Catalog for Existing Vendor from CSV",
-        "description": "Import catalog data (categories, products, SKUs with prices) for an existing vendor using CSV file.\nVendor must already exist in the system. Skips vendor profile and delivery config creation.\n<br><br>\n<b>CSV Format:</b>\n<br>category_name,product_name,product_description,sku_name,sku_code,sku_variant,sku_description,image_path,quantity_value,unit,list_price,sale_price,measurement_unit_type\n",
+        "summary": "Import Catalog for Existing Vendor (Simple CSV)",
+        "description": "Simplified catalog import designed for small business owners. The vendor must already\nexist (create via <code>POST /v1/vendors/</code>). Delivery/payment defaults are seeded\nautomatically when missing.\n<br><br>\n<b>CSV columns</b> (see <code>GET /v1/admin/vendors/catalog-import/template</code>):\n<ul>\n  <li><b>category</b> (required) — must already exist in the platform catalog\n      (predefined categories; the vendor's <code>business_type</code> is only used to\n      disambiguate same-name categories across business types). Unknown or ambiguous\n      categories are reported per row with the valid names.</li>\n  <li><b>product</b> (required) — matched case-insensitively inside the category;\n      auto-created when missing. <code>measurement_unit_id</code> is derived from\n      <code>unit</code>.</li>\n  <li><b>qty</b> (required) — pack size number, e.g. <code>2</code>, <code>250</code>,\n      <code>0.5</code>.</li>\n  <li><b>unit</b> (required) — a unit from tb_measurement_unit, e.g.\n      <code>pcs</code>, <code>dozen</code>, <code>kg</code>, <code>gr</code>,\n      <code>L</code>, <code>ml</code>. <code>qty</code>+<code>unit</code> form the\n      SKU identity.</li>\n  <li><b>price</b> (required) — selling price. <code>₹</code>/<code>Rs</code>/commas are\n      tolerated.</li>\n  <li><b>mrp</b> (optional) — list price; defaults to <code>price</code>.</li>\n  <li><b>description</b> (optional) — used only when a new product is created.</li>\n  <li><b>sku_code</b> (optional) — vendor's own code, stored on the SKU.</li>\n</ul>\n<b>Header aliases</b> like <code>category_name</code>, <code>product_name</code>,\n<code>quantity</code>, <code>selling_price</code>, <code>list_price</code> are accepted;\nUTF-8 BOMs (Excel exports) are handled.\n<br><br>\n<b>Idempotent:</b> a row whose (product, qty, unit) already exists for the vendor is\nskipped and counted under <code>skus_existing</code> — re-uploading the file is safe.\n<br><b>Row-level errors:</b> bad rows are listed under <code>errors</code> with their\nline number; the rest of the file still imports and the status becomes\n<code>PARTIAL</code>.\n",
         "operationId": "importCatalogFromCsv",
         "parameters": [
           {
             "name": "vendorId",
             "in": "path",
+            "description": "Existing vendor ID",
             "required": true,
             "schema": {
               "type": "integer",
               "format": "int64"
-            }
+            },
+            "example": 12
           }
         ],
         "requestBody": {
@@ -5542,7 +5479,8 @@
                 "properties": {
                   "file": {
                     "type": "string",
-                    "format": "binary"
+                    "format": "binary",
+                    "description": "Simplified catalog CSV file"
                   }
                 },
                 "required": [
@@ -5554,7 +5492,32 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Import completed (status SUCCESS / PARTIAL / FAILED in the body)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorBulkImportResponse"
+                },
+                "examples": {
+                  "Partial import": {
+                    "$ref": "#/components/examples/Resp_Catalog_Import_Partial"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty file, wrong file type, or missing required columns",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponseVendorBulkImportResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found",
             "content": {
               "*/*": {
                 "schema": {
@@ -5576,27 +5539,35 @@
         "tags": [
           "18. Admin API"
         ],
-        "summary": "Import Catalog for Existing Vendor from JSON",
-        "description": "Import catalog data (categories, products, SKUs with prices and required quantity_value/unit measurements)\nfor an existing vendor using JSON payload.\nVendor must already exist in the system. Skips vendor profile and delivery config creation.\n",
+        "summary": "Import Catalog for Existing Vendor (JSON, Advanced)",
+        "description": "Full-fidelity catalog import for an existing vendor. Unlike the simple CSV import this\nvariant supports the complete payload: platform product <code>features</code>\n(JSON object/array, max 16 KB) and vendor-level <code>vendor_description</code> /\n<code>vendor_features</code> overrides stored on tb_product_vendor (when omitted, the\nproduct inherits the platform values).\n<br><br>\n<code>category_name</code> must match a predefined platform category (the vendor's\n<code>business_type</code> only disambiguates same-name categories across business\ntypes); unknown or ambiguous names fail the import with a 400 listing valid names.\nProducts are matched by name inside the category or auto-created\n(<code>measurement_unit_id</code> is derived from the first SKU's <code>unit</code>);\nSKUs existing under the same (vendor_product, quantity_value, unit) are skipped and\nreported as <code>skus_existing</code>.\n<br><br>\nVendor must already exist — create via <code>POST /v1/vendors/</code>. Delivery/payment\ndefaults are seeded automatically when missing.\n",
         "operationId": "importCatalogFromJson",
         "parameters": [
           {
             "name": "vendorId",
             "in": "path",
+            "description": "Existing vendor ID",
             "required": true,
             "schema": {
               "type": "integer",
               "format": "int64"
-            }
+            },
+            "example": 12
           }
         ],
         "requestBody": {
+          "description": "List of categories with products and SKUs",
           "content": {
             "application/json": {
               "schema": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/CategoryImportData"
+                }
+              },
+              "examples": {
+                "Catalog import": {
+                  "$ref": "#/components/examples/Req_Catalog_Import_Json"
                 }
               }
             }
@@ -5605,7 +5576,27 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Import completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorBulkImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid catalog data or unknown category",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponseVendorBulkImportResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found",
             "content": {
               "*/*": {
                 "schema": {
@@ -5627,38 +5618,45 @@
         "tags": [
           "18. Admin API"
         ],
-        "summary": "Bulk Import Vendor Catalog from CSV",
-        "description": "Bulk import vendor catalog from CSV file. Creates vendor profile, categories (if not exists),\nproducts (if not exists), SKUs with prices and required quantity_value/unit measurements,\nand delivery config with HOME_DELIVERY and FIXED_WINDOW.\n<br><br>\n<b>CSV Format:</b>\n<br>category_name,product_name,product_description,sku_name,sku_code,sku_variant,sku_description,image_path,quantity_value,unit,list_price,sale_price,measurement_unit_type\n<br><br>\n<b>Example:</b>\n<br>Breakfast,Breakfast Items,Traditional South Indian breakfast items,Idli 2 Pcs,IDL-2PC,Regular,Soft steamed rice cakes,,2,pcs,30,30,COUNT\n",
+        "summary": "Bulk Import Vendor Catalog from CSV (Deprecated)",
+        "description": "<b>Deprecated:</b> use <code>POST /v1/vendors/</code> to create the vendor profile\n(business_type is a validated picklist from <code>GET /v1/business-types/</code>) followed\nby <code>POST /v1/admin/vendors/{vendorId}/catalog-import</code> for the catalog.\n<br><br>\nBulk import vendor catalog from CSV file. Creates vendor profile, categories (if not\nexists), products (if not exists), SKUs with prices and required quantity_value/unit\nmeasurements, and delivery config with HOME_DELIVERY and FIXED_WINDOW.\n<br><br>\n<b>CSV Format:</b>\n<br>category_name,product_name,product_description,sku_name,sku_code,sku_variant,sku_description,image_path,quantity_value,unit,list_price,sale_price,measurement_unit_type\n<br><br>\n<b>Example:</b>\n<br>Breakfast,Breakfast Items,Traditional South Indian breakfast items,Idli 2 Pcs,IDL-2PC,Regular,Soft steamed rice cakes,,2,pcs,30,30,COUNT\n",
         "operationId": "bulkImportVendorFromCsv",
         "parameters": [
           {
             "name": "vendor_name",
             "in": "query",
+            "description": "Vendor business name",
             "required": true,
             "schema": {
               "type": "string"
-            }
+            },
+            "example": "SVADA Traditional Foods"
           },
           {
             "name": "vendor_contact",
             "in": "query",
+            "description": "Vendor contact number (10 digits)",
             "required": true,
             "schema": {
               "type": "string"
-            }
+            },
+            "example": 9000955239
           },
           {
             "name": "business_type",
             "in": "query",
+            "description": "Business type — must match a tb_business_type.type value",
             "required": false,
             "schema": {
               "type": "string",
               "default": "Food Products"
-            }
+            },
+            "example": "Traditional Foods"
           },
           {
             "name": "description",
             "in": "query",
+            "description": "Vendor description",
             "required": false,
             "schema": {
               "type": "string"
@@ -5667,25 +5665,36 @@
           {
             "name": "owner_name",
             "in": "query",
+            "description": "Owner name",
             "required": true,
             "schema": {
               "type": "string"
-            }
+            },
+            "example": "SVADA Owner"
           },
           {
             "name": "contact_person",
             "in": "query",
+            "description": "Contact person name",
             "required": true,
             "schema": {
               "type": "string"
-            }
+            },
+            "example": "SVADA Contact"
           },
           {
             "name": "business_address",
             "in": "query",
+            "description": "Business address as JSON string",
             "required": false,
             "schema": {
               "type": "string"
+            },
+            "example": {
+              "address1": "123 Main St",
+              "city": "Hyderabad",
+              "state": "Telangana",
+              "zipCode": "500001"
             }
           }
         ],
@@ -5697,7 +5706,8 @@
                 "properties": {
                   "csv_file": {
                     "type": "string",
-                    "format": "binary"
+                    "format": "binary",
+                    "description": "CSV file with catalog data"
                   }
                 },
                 "required": [
@@ -5709,7 +5719,27 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Import completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorBulkImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or CSV parsing failed",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponseVendorBulkImportResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Vendor with this contact number already exists",
             "content": {
               "*/*": {
                 "schema": {
@@ -5719,6 +5749,7 @@
             }
           }
         },
+        "deprecated": true,
         "security": [
           {
             "E-Commerce Application": []
@@ -5731,10 +5762,11 @@
         "tags": [
           "18. Admin API"
         ],
-        "summary": "Bulk Import Vendor Catalog from JSON",
-        "description": "Bulk import vendor catalog from JSON payload. Creates vendor profile, categories (if not exists),\nproducts (if not exists), SKUs with prices and required quantity_value/unit measurements,\nand delivery config with HOME_DELIVERY and FIXED_WINDOW.\n",
+        "summary": "Bulk Import Vendor Catalog from JSON (Deprecated)",
+        "description": "<b>Deprecated:</b> use <code>POST /v1/vendors/</code> to create the vendor profile\nfollowed by <code>POST /v1/admin/vendors/{vendorId}/catalog-import-json</code> for the\ncatalog.\n<br><br>\nBulk import vendor catalog from JSON payload. Creates vendor profile, categories (if not\nexists), products (if not exists), SKUs with prices and required quantity_value/unit\nmeasurements, and delivery config with HOME_DELIVERY and FIXED_WINDOW.\n",
         "operationId": "bulkImportVendorFromJson",
         "requestBody": {
+          "description": "Vendor profile + catalog data",
           "content": {
             "application/json": {
               "schema": {
@@ -5746,7 +5778,27 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Import completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorBulkImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponseVendorBulkImportResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Vendor with this contact number already exists",
             "content": {
               "*/*": {
                 "schema": {
@@ -5756,6 +5808,7 @@
             }
           }
         },
+        "deprecated": true,
         "security": [
           {
             "E-Commerce Application": []
@@ -6631,38 +6684,7 @@
               "examples": {
                 "Service area request example for MultiPolygon (Latitude, Longitude)": {
                   "summary": "Service area request with GeoJSON",
-                  "description": "Service area request example for MultiPolygon (Latitude, Longitude)",
-                  "value": {
-                    "service_areas": {
-                      "type": "MultiPolygon",
-                      "coordinates": [
-                        [
-                          [
-                            [
-                              17.4965,
-                              78.372
-                            ],
-                            [
-                              17.4965,
-                              78.382
-                            ],
-                            [
-                              17.4865,
-                              78.382
-                            ],
-                            [
-                              17.4865,
-                              78.372
-                            ]
-                          ]
-                        ]
-                      ]
-                    },
-                    "zip_codes": [
-                      "110001",
-                      "110002"
-                    ]
-                  }
+                  "$ref": "#/components/examples/Req_Update_Vendor_Service_Area"
                 }
               }
             }
@@ -6963,24 +6985,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AssignProductsRequest"
-              },
-              "example": {
-                "category_id": 1,
-                "selected_products": [
-                  {
-                    "product_id": 111,
-                    "features_map": {
-                      "Description": "Test description",
-                      "Features": [
-                        {
-                          "Brand": "MithraDirect",
-                          "Health Benfits": "Low Fat",
-                          "How to Use": "Easy"
-                        }
-                      ]
-                    }
-                  }
-                ]
               }
             }
           },
@@ -11781,26 +11785,65 @@
           "18. Admin API"
         ],
         "summary": "Get Vendor Catalog Summary",
-        "description": "Retrieve catalog summary for an existing vendor including total SKUs,\nproducts assigned, categories assigned, delivery model configuration,\nand active pickup locations.\n",
+        "description": "Retrieve catalog summary for an existing vendor including total SKUs,\nSKUs grouped by product, products assigned, categories assigned, delivery model\nconfiguration, and active pickup locations (vendor stores).\n",
         "operationId": "getVendorCatalogSummary",
         "parameters": [
           {
             "name": "vendorId",
             "in": "path",
+            "description": "Existing vendor ID",
             "required": true,
             "schema": {
               "type": "integer",
               "format": "int64"
-            }
+            },
+            "example": 12
           }
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Catalog summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorCatalogSummaryResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/APIResponseVendorCatalogSummaryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "E-Commerce Application": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/vendors/catalog-import/template": {
+      "get": {
+        "tags": [
+          "18. Admin API"
+        ],
+        "summary": "Download Catalog Import CSV Template",
+        "description": "Returns a ready-to-fill CSV template for\n<code>POST /v1/admin/vendors/{vendorId}/catalog-import</code>.\n<br><br>\n<b>Required columns:</b> <code>category</code>, <code>product</code>, <code>qty</code>,\n<code>unit</code>, <code>price</code>.\n<br><b>Optional columns:</b> <code>mrp</code>, <code>description</code>,\n<code>sku_code</code>.\n",
+        "operationId": "downloadCatalogImportTemplate",
+        "responses": {
+          "200": {
+            "description": "CSV template",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -12003,22 +12046,34 @@
           "18. Admin API"
         ],
         "summary": "Delete Vendor Catalog Data",
-        "description": "Delete all imported catalog data for an existing vendor. Removes SKUs, prices,\nsubscription plans, product assignments, and category assignments.\nThe vendor profile itself is NOT deleted.\n",
+        "description": "Delete all imported catalog data for an existing vendor. Removes SKUs, prices,\nsubscription plans, product assignments (tb_product_vendor), and category assignments\n(tb_category_vendor).\n<br><br>\n<b>Scope:</b> only the vendor's own attachments are removed — platform categories and\nproducts (tb_category, tb_product) are shared master data and are never deleted. The\nvendor profile itself is NOT deleted.\n",
         "operationId": "deleteVendorCatalog",
         "parameters": [
           {
             "name": "vendorId",
             "in": "path",
+            "description": "Existing vendor ID",
             "required": true,
             "schema": {
               "type": "integer",
               "format": "int64"
-            }
+            },
+            "example": 12
           }
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Catalog data deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorCatalogDeleteResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found",
             "content": {
               "*/*": {
                 "schema": {
@@ -12107,7 +12162,7 @@
           },
           "assign_categories": {
             "$ref": "#/components/schemas/AssignCategoriesRequest",
-            "description": "This is to assign products later on."
+            "description": "Optional. This is to assign products later on."
           },
           "fulfillment_type": {
             "type": "string",
@@ -12118,11 +12173,21 @@
               "BOTH"
             ],
             "example": "BOTH"
+          },
+          "referred_source": {
+            "type": "string",
+            "description": "Optional referral channel that sourced this vendor",
+            "example": "FIELD_SALES",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "referred_by": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Optional. tb_customer id of the user who referred this vendor",
+            "example": 1001
           }
-        },
-        "required": [
-          "assign_categories"
-        ]
+        }
       },
       "APIResponseObject": {
         "type": "object",
@@ -14631,33 +14696,6 @@
           }
         }
       },
-      "APIResponseVendorBulkImportResponse": {
-        "type": "object",
-        "properties": {
-          "message": {
-            "type": "string",
-            "description": "Response message",
-            "example": "Customer registered successfully"
-          },
-          "timestamp": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "success": {
-            "type": "boolean"
-          },
-          "status": {
-            "type": "integer",
-            "format": "int32",
-            "description": "HTTP Status Code",
-            "example": 201
-          },
-          "data": {
-            "$ref": "#/components/schemas/VendorBulkImportResponse",
-            "description": "Data"
-          }
-        }
-      },
       "DeliveryConfigSummary": {
         "type": "object",
         "properties": {
@@ -14689,6 +14727,24 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ImportRowError": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "field": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
           },
           "message": {
             "type": "string"
@@ -14731,6 +14787,20 @@
             "type": "integer",
             "format": "int32"
           },
+          "skus_existing": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rows_failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportRowError"
+            }
+          },
           "price_entries_created": {
             "type": "integer",
             "format": "int32"
@@ -14760,14 +14830,39 @@
           }
         }
       },
+      "APIResponseVendorBulkImportResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Response message",
+            "example": "Customer registered successfully"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "HTTP Status Code",
+            "example": 201
+          },
+          "data": {
+            "$ref": "#/components/schemas/VendorBulkImportResponse",
+            "description": "Data"
+          }
+        }
+      },
       "CategoryImportData": {
         "type": "object",
         "properties": {
           "category_name": {
-            "type": "string"
-          },
-          "category_type": {
-            "type": "string"
+            "type": "string",
+            "description": "Platform category name (must already exist). If the same name exists under multiple business types, the vendor's business_type is used to disambiguate."
           },
           "products": {
             "type": "array",
@@ -14785,6 +14880,18 @@
           },
           "product_description": {
             "type": "string"
+          },
+          "features": {
+            "$ref": "#/components/schemas/JsonNode",
+            "description": "Platform product features (JSON object or array, max 16 KB)"
+          },
+          "vendor_description": {
+            "type": "string",
+            "description": "Optional vendor-specific description override stored on tb_product_vendor. When omitted the platform product description is inherited."
+          },
+          "vendor_features": {
+            "$ref": "#/components/schemas/JsonNode",
+            "description": "Optional vendor-specific features override stored on tb_product_vendor (JSON object or array, max 16 KB)."
           },
           "skus": {
             "type": "array",
@@ -16517,33 +16624,6 @@
           }
         }
       },
-      "APIResponseVendorCatalogSummaryResponse": {
-        "type": "object",
-        "properties": {
-          "message": {
-            "type": "string",
-            "description": "Response message",
-            "example": "Customer registered successfully"
-          },
-          "timestamp": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "success": {
-            "type": "boolean"
-          },
-          "status": {
-            "type": "integer",
-            "format": "int32",
-            "description": "HTTP Status Code",
-            "example": 201
-          },
-          "data": {
-            "$ref": "#/components/schemas/VendorCatalogSummaryResponse",
-            "description": "Data"
-          }
-        }
-      },
       "DeliveryModelSummary": {
         "type": "object",
         "properties": {
@@ -16633,7 +16713,7 @@
           }
         }
       },
-      "APIResponseVendorCatalogDeleteResponse": {
+      "APIResponseVendorCatalogSummaryResponse": {
         "type": "object",
         "properties": {
           "message": {
@@ -16655,7 +16735,7 @@
             "example": 201
           },
           "data": {
-            "$ref": "#/components/schemas/VendorCatalogDeleteResponse",
+            "$ref": "#/components/schemas/VendorCatalogSummaryResponse",
             "description": "Data"
           }
         }
@@ -16697,35 +16777,36 @@
             "format": "int32"
           }
         }
+      },
+      "APIResponseVendorCatalogDeleteResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Response message",
+            "example": "Customer registered successfully"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "HTTP Status Code",
+            "example": 201
+          },
+          "data": {
+            "$ref": "#/components/schemas/VendorCatalogDeleteResponse",
+            "description": "Data"
+          }
+        }
       }
     },
     "examples": {
-      "Resp_Update_Product_Success": {
-        "value": {
-          "timestamp": "2026-11-20T10:00:00.123456789",
-          "success": true,
-          "status": 200,
-          "data": "Product updated successfully."
-        }
-      },
-      "Resp_Update_Vendor_Product_Success": {
-        "value": {
-          "timestamp": "2026-11-21T10:00:00.123456789",
-          "success": true,
-          "status": 200,
-          "data": "Vendor product updated successfully"
-        }
-      },
-      "Resp_OTP_Auth_Failed_1": {
-        "value": {
-          "success": false,
-          "status": 401,
-          "timestamp": "2024-10-22T09:09:04.6311632",
-          "failure_reason": "OTP is already expired!!",
-          "user_message": "User authentication failed!!",
-          "api_details": []
-        }
-      },
       "Resp_Vendor_Request_OTP_Success": {
         "value": {
           "timestamp": "2026-08-13T10:16:45.987654321",
@@ -16734,15 +16815,6 @@
           "data": {
             "user_id": 3052,
             "mobile_verified": true
-          }
-        }
-      },
-      "Req_Update_Product_Features_Map": {
-        "value": {
-          "features": {
-            "Brand": "MithraDirect",
-            "Shelf Life": "5 days",
-            "Storage": "Refrigerate below 4°C"
           }
         }
       },
@@ -16762,76 +16834,6 @@
           "description": "Fresh whole milk from local farms"
         }
       },
-      "Resp_Vendor_Product_Details_Success": {
-        "value": {
-          "timestamp": "2026-11-21T10:00:00.123456789",
-          "success": true,
-          "status": 200,
-          "data": {
-            "id": 418,
-            "ref_id": 1002,
-            "name": "Tomato",
-            "description": "SRK farm tomatoes, hand-picked",
-            "image_path": "https://mithradirect.com/cdn-cgi/image/width=800,quality=85,format=auto,fit=cover,onerror=redirect/https://mithradirect-s3-ap-south-2.s3.ap-south-2.amazonaws.com/vendors/91/products/418/tomato_ab12cd34.webp",
-            "features_map": {
-              "Brand": "SRK",
-              "Shelf Life": "5 days"
-            },
-            "features_type": "map"
-          }
-        }
-      },
-      "Resp_Vendor_Product_Not_Found": {
-        "value": {
-          "success": false,
-          "status": 404,
-          "timestamp": "2026-11-21T10:00:00.123456789",
-          "failure_reason": "Vendor product #418 not found for vendor #91",
-          "user_message": "No data found!!",
-          "api_details": []
-        }
-      },
-      "Req_Verify_OTP": {
-        "value": {
-          "country_code": "+91",
-          "mobile_number": 1111111111,
-          "reg_source": "android"
-        }
-      },
-      "Resp_Vendor_Subscription_Cancel_Pending_Success": {
-        "value": {
-          "timestamp": "2026-09-26T10:20:00.000000",
-          "success": true,
-          "status": 200,
-          "data": {
-            "subscription_id": 25,
-            "vendor_id": 91,
-            "plan_code": "MITHRA_SOCIAL_STARTER_MONTHLY",
-            "plan_name": "Mithra Social Starter",
-            "billing_cycle": "MONTHLY",
-            "currency": "INR",
-            "sale_price": 299,
-            "status": "CANCELLED",
-            "razorpay_subscription_id": "sub_Qk0example123",
-            "razorpay_status": "cancelled",
-            "cancel_at_period_end": true,
-            "cancelled_at": "2026-09-26T10:20:00Z",
-            "created_at": "2026-09-12T10:00:00Z",
-            "updated_at": "2026-09-26T10:20:00Z",
-            "message": "Subscription cancelled."
-          }
-        }
-      },
-      "Resp_Catalog_Category_Image_Not_Found": {
-        "value": {
-          "success": false,
-          "status": 404,
-          "timestamp": "2026-11-14T10:15:00.123456789",
-          "failure_reason": "Category #12 not found",
-          "user_message": "No data found!!",
-          "api_details": []
-        }
-      },
       "Resp_PublicApi_Invalid_Key": {
         "value": {
           "timestamp": "2026-11-22T10:15:30.123456789",
@@ -16848,51 +16850,6 @@
           "plan_code": "MITHRA_SOCIAL_STARTER_YEARLY"
         }
       },
-      "Resp_Vendor_Profile_Success": {
-        "value": {
-          "timestamp": "2026-11-14T10:15:00.123456789",
-          "success": true,
-          "status": 200,
-          "data": {
-            "vendor_id": 91,
-            "business_name": "SK Organic Store",
-            "description": "Fresh vegetables, dairy and millet snacks.",
-            "business_type": "Agriculture",
-            "business_type_id": 12,
-            "owner_name": "Raj A",
-            "contact_person": "Sanjay A",
-            "contact_number": "919948023190",
-            "communication_email": "h2a2@gmail.com",
-            "business_address": {
-              "country": "India",
-              "address1": "Survey No#190,900",
-              "address2": "Kasulabad",
-              "city": "Mirdoddi",
-              "state": "Telangana",
-              "zipCode": "502108",
-              "district": "Siddipet"
-            },
-            "banner_image": "https://example.com/vendors/91/home_banner.jpg",
-            "logo": "https://example.com/vendors/91/thumbnail.jpg",
-            "user_id": 1001,
-            "vendor_status": "ACTIVE",
-            "approval_status": "APPROVED",
-            "created_date": "2026-04-02T10:24:25.461",
-            "created_by": "3",
-            "langauage": "en"
-          }
-        }
-      },
-      "Resp_Catalog_Image_Forbidden": {
-        "value": {
-          "success": false,
-          "status": 403,
-          "timestamp": "2026-11-14T10:15:00.123456789",
-          "failure_reason": "Authorization failed!!",
-          "user_message": "Authorization failed!!",
-          "api_details": []
-        }
-      },
       "Res_Sub_OneTime_With_Fixed_Failed_1": {
         "value": {
           "success": false,
@@ -16903,35 +16860,12 @@
           "api_details": []
         }
       },
-      "Resp_Vendor_Product_Stats": {
-        "value": {
-          "timestamp": "2026-11-23T10:00:00.123456789",
-          "success": true,
-          "status": 200,
-          "data": {
-            "total_products": 12,
-            "needs_photo": 4,
-            "needs_features": 5,
-            "needs_price": 3
-          }
-        }
-      },
       "Res_Sub_OneTime_With_Fixed_Failed_3": {
         "value": {
           "success": false,
           "status": 400,
           "timestamp": "2024-11-21T18:55:41.5212978",
           "failure_reason": "No defined subscription plans found for skuId :10003 with frequency: CUSTOM",
-          "user_message": "Please check the request and try again!!",
-          "api_details": []
-        }
-      },
-      "Resp_Vendor_Update_Business_Type_Invalid_Business_Type": {
-        "value": {
-          "success": false,
-          "status": 400,
-          "timestamp": "2026-08-14T10:15:30.123456789",
-          "failure_reason": "Invalid business type",
           "user_message": "Please check the request and try again!!",
           "api_details": []
         }
@@ -16946,27 +16880,6 @@
           "api_details": []
         }
       },
-      "Req_Create_Sku_Item_No_Subscription": {
-        "value": {
-          "product_id": 118,
-          "sku_type": "ITEM",
-          "subscription_eligible": false,
-          "is_active": true,
-          "store_pickup": true,
-          "home_delivery": true,
-          "price_list": [
-            {
-              "measurement_type": "VOLUME",
-              "unit": "L",
-              "quantity_value": 1,
-              "effective_date": "2025-01-01",
-              "list_price": 100,
-              "sale_price": 90,
-              "shipping_price": 0
-            }
-          ]
-        }
-      },
       "Res_Sub_OneTime_With_Fixed_Failed_5": {
         "value": {
           "success": false,
@@ -16975,16 +16888,6 @@
           "failure_reason": "[Delivery date is required for ONE_TIME frequency]",
           "user_message": "Please check the request and try again!!",
           "api_details": []
-        }
-      },
-      "Res_Sub_OneTime_With_Fixed_Success": {
-        "value": {
-          "success": true,
-          "message": "Subscription created successfully",
-          "data": {
-            "subscription_id": 2053,
-            "next_delivery_date": "2024-11-24"
-          }
         }
       },
       "Res_Sub_OneTime_With_Fixed_Failed_4": {
@@ -17007,95 +16910,31 @@
           "api_details": []
         }
       },
-      "Req_Sub_OneTime_With_Fixed": {
-        "value": {
-          "quantity": 2,
-          "frequency": "ONE_TIME",
-          "sku_id": 10003,
-          "price_id": 4,
-          "delivery_date": "2024-11-22"
-        }
-      },
-      "Resp_Vendor_Update_Business_Type_Success": {
-        "value": {
-          "success": true,
-          "message": "Vendor business type updated successfully",
-          "data": null
-        }
-      },
-      "Resp_Vendor_Subscription_Not_Found": {
-        "value": {
-          "success": false,
-          "status": "404",
-          "timestamp": "2026-09-26T10:20:00.000000",
-          "failure_reason": "Vendor subscription not found",
-          "user_message": "No data found!!",
-          "api_details": [],
-          "reason_code": "404"
-        }
-      },
-      "Resp_Catalog_Image_Invalid_File": {
-        "value": {
-          "success": false,
-          "status": 400,
-          "timestamp": "2026-11-14T10:15:00.123456789",
-          "failure_reason": "Invalid or unsupported image file. Allowed types are: [image/jpeg, image/png, image/webp, image/gif]",
-          "user_message": "Please check the input request and try again.",
-          "api_details": []
-        }
-      },
-      "Req_Update_Product_Clear_Features": {
-        "value": {
-          "features": null
-        }
-      },
-      "Resp_Vendor_Shops_Success": {
-        "value": {
-          "timestamp": "2026-11-22T10:15:30.123456789",
-          "success": true,
-          "status": 200,
-          "data": {
-            "result": [
+      "Req_Catalog_Import_Json": {
+        "value": [
+          {
+            "category_name": "Breakfast Items",
+            "products": [
               {
-                "id": 91,
-                "vendor_id": 91,
-                "business_name": "Mirdoddi Farm Fresh",
-                "slug_name": "mirdoddi-farm-fresh-91",
-                "banner_image": "https://imagedelivery.net/acct-hash/vendor-91-banner/banner",
-                "thumbnail_image": "https://imagedelivery.net/acct-hash/vendor-91-thumb/thumbnail",
-                "status": "ACTIVE",
-                "category": [
-                  "Vegetables",
-                  "Fruits"
-                ],
-                "distance_meters": 1842.5,
-                "zip_codes": [
-                  "502103",
-                  "502105"
-                ]
-              },
-              {
-                "id": 94,
-                "vendor_id": 94,
-                "business_name": "Pasha Natural Foods",
-                "slug_name": "pasha-natural-foods-94",
-                "status": "INACTIVE",
-                "category": [
-                  "Dairy"
-                ],
-                "distance_meters": 5310.7,
-                "zip_codes": [
-                  "502103"
+                "product_name": "Idli 2 Pcs",
+                "product_description": "Soft steamed rice cakes",
+                "features": {
+                  "diet": "veg",
+                  "shelf_life_days": 1
+                },
+                "skus": [
+                  {
+                    "sku_code": "IDL-2PC",
+                    "quantity_value": 2,
+                    "unit": "pcs",
+                    "list_price": 35,
+                    "sale_price": 30
+                  }
                 ]
               }
-            ],
-            "page_number": 0,
-            "page_size": 10,
-            "total_elements": 2,
-            "total_pages": 1,
-            "last_page": true
+            ]
           }
-        }
+        ]
       },
       "Resp_Subscription_Plans_Success": {
         "value": {
@@ -17152,6 +16991,28 @@
           ]
         }
       },
+      "Req_Create_Vendor_Profile_Admin": {
+        "value": {
+          "business_name": "SVADA Traditional Foods",
+          "description": "Homemade pickles and podi",
+          "business_type": "Traditional Foods",
+          "owner_name": "Lakshmi Devi",
+          "contact_person": "Lakshmi Devi",
+          "contact_number": "9912149001",
+          "communication_email": "lakshmi@example.com",
+          "business_address": {
+            "address1": "H.No 1-23, Main Road",
+            "city": "Mirdoddi",
+            "district": "Siddipet",
+            "state": "Telangana",
+            "zipCode": "502108",
+            "country": "India"
+          },
+          "referred_source": "FIELD_SALES",
+          "referred_by": 1001,
+          "fulfillment_type": "HOME_DELIVERY"
+        }
+      },
       "Resp_Category_Products_Success": {
         "value": {
           "timestamp": "2026-11-23T10:00:00.123456789",
@@ -17190,37 +17051,6 @@
           }
         }
       },
-      "Res_Create_Subscription": {
-        "value": {
-          "success": true,
-          "message": "Subscription created successfully",
-          "data": {
-            "subscription_id": 2302,
-            "next_delivery_date": "2024-11-27"
-          }
-        }
-      },
-      "Req_Create_Sku_Service": {
-        "value": {
-          "product_id": 2,
-          "sku_type": "SERVICE",
-          "subscription_eligible": false,
-          "is_active": true,
-          "price_list": [
-            {
-              "measurement_type": "PER_PERSON",
-              "unit": "Single",
-              "quantity_value": 1,
-              "effective_date": "2025-02-03",
-              "list_price": 300,
-              "sale_price": 250,
-              "valid_days": 30,
-              "no_of_services": 1
-            }
-          ],
-          "eligible_sub_plans": []
-        }
-      },
       "Req_Create_Sku_Item_With_Fixed": {
         "value": {
           "product_id": 1,
@@ -17255,36 +17085,31 @@
           ]
         }
       },
-      "Req_User_Request_OTP": {
+      "Req_Checkout_Config_Zipcode_Tiered": {
         "value": {
-          "country_code": "+91",
-          "mobile_number": "9000000001",
-          "reg_platform": "Android",
-          "user_role": "USER"
-        }
-      },
-      "Resp_Vendor_Context_Onboarding": {
-        "value": {
-          "timestamp": "2026-08-14T17:10:00.123456789",
-          "success": true,
-          "status": 200,
-          "data": {
-            "vendor_id": 91,
-            "business_name": "SK Organic Store",
-            "vendor_status": "INACTIVE",
-            "approval_status": "PENDING",
-            "role": "OWNER",
-            "onboarding": {
-              "status": "IN_PROGRESS",
-              "next_step": 5,
-              "description": "Step 4: Pick Categories"
-            },
-            "features": [],
-            "limits": {
-              "max_categories": 2,
-              "max_products": 10,
-              "max_skus": 25
-            }
+          "fulfillment_type": "HOME_DELIVERY",
+          "shipping_strategy_type": "ZIPCODE_TIERED",
+          "shipping_config": {
+            "tiers": [
+              {
+                "label": "Bangalore",
+                "zipcodes": [
+                  "560001",
+                  "560002",
+                  "560003"
+                ],
+                "charge": 40
+              },
+              {
+                "label": "Hyderabad",
+                "zipcodes": [
+                  "500001",
+                  "500002"
+                ],
+                "charge": 60
+              }
+            ],
+            "rest_of_india_charge": 80
           }
         }
       },
@@ -17325,47 +17150,6 @@
           }
         }
       },
-      "Resp_Vendor_Assigned_Products_Success": {
-        "value": {
-          "timestamp": "2026-11-23T10:00:00.123456789",
-          "success": true,
-          "status": 200,
-          "data": [
-            {
-              "id": 501,
-              "ref_id": 1003,
-              "name": "Whole Milk 1L",
-              "image_path": "https://mithradirect.com/cdn-cgi/image/width=400,quality=80,format=auto,fit=cover,onerror=redirect/https://mithradirect-s3-ap-south-2.s3.ap-south-2.amazonaws.com/vendors/91/products/milk.webp",
-              "measurement_id": 4,
-              "measurement_name": "VOLUME with L",
-              "category_id": 12,
-              "category_name": "Dairy",
-              "features_map": {
-                "Brand": "SRK",
-                "Shelf Life": "3 days"
-              },
-              "features_type": "map",
-              "has_photo": true,
-              "features_count": 2,
-              "has_price": true,
-              "vendor_id": "91"
-            },
-            {
-              "id": 502,
-              "ref_id": 1004,
-              "name": "A2 Ghee 500ml",
-              "measurement_id": 3,
-              "measurement_name": "WEIGHT with g",
-              "category_id": 12,
-              "category_name": "Dairy",
-              "has_photo": false,
-              "features_count": 0,
-              "has_price": false,
-              "vendor_id": "91"
-            }
-          ]
-        }
-      },
       "Resp_Create_Product_Duplicate": {
         "value": {
           "success": false,
@@ -17374,19 +17158,6 @@
           "failure_reason": "Product already exists!!!",
           "user_message": "Please check the request and try again!!",
           "api_details": []
-        }
-      },
-      "Resp_Catalog_Category_Image_Success": {
-        "value": {
-          "timestamp": "2026-11-14T10:15:00.123456789",
-          "success": true,
-          "status": 200,
-          "data": {
-            "message": "Category image uploaded successfully",
-            "image_url": "https://mithradirect.com/cdn-cgi/image/width=200,quality=80,format=auto,fit=cover,onerror=redirect/https://mithradirect-s3-ap-south-2.s3.ap-south-2.amazonaws.com/platform/categories/12/dairy_3f9a1c2e.webp",
-            "image_type": "CATEGORY",
-            "reference_id": 12
-          }
         }
       },
       "Resp_Catalog_Product_Stats": {
@@ -17398,17 +17169,6 @@
             "total_products": 18,
             "needs_photo": 6,
             "needs_features": 6
-          }
-        }
-      },
-      "Resp_Create_Category_Success": {
-        "value": {
-          "timestamp": "2026-08-23T23:20:00.123456789",
-          "success": true,
-          "status": 201,
-          "data": {
-            "id": 15,
-            "message": "Category created successfully."
           }
         }
       },
@@ -17433,39 +17193,6 @@
           }
         }
       },
-      "Req_Vendor_Subscription_Subscribe": {
-        "value": {
-          "plan_code": "MITHRA_SOCIAL_STARTER_MONTHLY"
-        }
-      },
-      "Resp_Vendor_Subscription_Create_Success": {
-        "value": {
-          "timestamp": "2026-09-26T10:05:00.000000",
-          "success": true,
-          "status": 200,
-          "data": {
-            "subscription_id": 25,
-            "vendor_id": 91,
-            "plan_code": "MITHRA_SOCIAL_STARTER_MONTHLY",
-            "plan_name": "Mithra Social Starter",
-            "billing_cycle": "MONTHLY",
-            "currency": "INR",
-            "sale_price": 299,
-            "status": "PAYMENT_PENDING",
-            "trial_started_at": "2026-09-12T10:00:00Z",
-            "trial_ends_at": "2026-09-26T10:00:00Z",
-            "razorpay_key_id": "rzp_test_example123",
-            "razorpay_subscription_id": "sub_Qk0example123",
-            "razorpay_status": "created",
-            "checkout_url": "https://rzp.io/rzp/example",
-            "next_billing_at": "2026-10-26T10:00:00Z",
-            "cancel_at_period_end": false,
-            "created_at": "2026-09-12T10:00:00Z",
-            "updated_at": "2026-09-26T10:05:00Z",
-            "message": "Upfront payment of INR 299 is charged now and is non-refundable. The next renewal is scheduled on 2026-10-26. Cancellation applies from the next billing cycle; access continues until the paid period ends."
-          }
-        }
-      },
       "Resp_Product_Invalid_Features": {
         "value": {
           "success": false,
@@ -17474,20 +17201,6 @@
           "failure_reason": "features must be a JSON object or array",
           "user_message": "Please check the request and try again!!",
           "api_details": []
-        }
-      },
-      "Resp_SignUp_Success": {
-        "value": {
-          "timestamp": "2024-10-22T09:05:58.140309",
-          "success": true,
-          "status": 201,
-          "data": {
-            "customer_id": 2852,
-            "mobile": 9848336190,
-            "mobile_verified": false,
-            "email_verified": false,
-            "message": "Mobile registered successfully!"
-          }
         }
       },
       "Req_Update_Product_Features_List": {
@@ -17663,17 +17376,6 @@
           ]
         }
       },
-      "Resp_Vendor_Subscription_Unauthorized": {
-        "value": {
-          "success": false,
-          "status": "401",
-          "timestamp": "2026-09-26T10:20:00.000000",
-          "failure_reason": "Payment verification failed",
-          "user_message": "User authentication failed!!",
-          "api_details": [],
-          "reason_code": "401"
-        }
-      },
       "Resp_Create_Category_Validation_Error": {
         "value": {
           "success": false,
@@ -17682,6 +17384,25 @@
           "failure_reason": "Name is required.",
           "user_message": "Please check the request and try again!!",
           "api_details": []
+        }
+      },
+      "Req_Checkout_Config_Zipcode_Threshold": {
+        "value": {
+          "fulfillment_type": "HOME_DELIVERY",
+          "shipping_strategy_type": "ZIPCODE_THRESHOLD",
+          "shipping_config": {
+            "free_zipcodes": [
+              "560001",
+              "560002"
+            ],
+            "free_delivery_threshold": 500,
+            "default_charge": 50
+          },
+          "scheduling_strategy": "FIXED_WINDOW",
+          "scheduling_config": {
+            "min_delivery_days": 3,
+            "max_delivery_days": 5
+          }
         }
       },
       "Req_Create_Product_With_Features": {
@@ -17693,16 +17414,6 @@
             "Brand": "MithraDirect",
             "Shelf Life": "5 days"
           }
-        }
-      },
-      "Resp_Vendor_Update_Business_Type_Not_Found": {
-        "value": {
-          "success": false,
-          "status": 404,
-          "timestamp": "2026-08-14T10:15:30.123456789",
-          "failure_reason": "Vendor not found",
-          "user_message": "Resource not found.",
-          "api_details": []
         }
       },
       "Resp_Vendor_Subscription_Conflict": {
@@ -17725,24 +17436,6 @@
           "timestamp": "2026-10-03T23:10:06.403286519",
           "api_details": [],
           "reason_code": "404"
-        }
-      },
-      "Req_Delivery_Address_Success": {
-        "value": {
-          "timestamp": "2024-11-24T09:35:48.1728205",
-          "success": true,
-          "status": 200,
-          "data": "Address updated successfully."
-        }
-      },
-      "Resp_Vendor_Context_Forbidden": {
-        "value": {
-          "success": false,
-          "status": 403,
-          "timestamp": "2026-08-14T17:10:00.123456789",
-          "failure_reason": "Unauthorized access to vendor #91",
-          "user_message": "You are not authorized to access this vendor.",
-          "api_details": []
         }
       },
       "Resp_Vendor_Subscription_Cancel_Success": {
@@ -17796,24 +17489,6 @@
           }
         }
       },
-      "Req_Vendor_Update_Business_Type": {
-        "value": {
-          "business_type": "Agriculture",
-          "business_name": "SK Organic Store",
-          "owner_name": "SK Owner",
-          "contact_person": "SK Contact"
-        }
-      },
-      "Resp_Catalog_Product_Image_Not_Found": {
-        "value": {
-          "success": false,
-          "status": 404,
-          "timestamp": "2026-11-14T10:15:00.123456789",
-          "failure_reason": "Product #1003 not found",
-          "user_message": "No data found!!",
-          "api_details": []
-        }
-      },
       "Resp_Vendor_Update_Business_Type_Validation_Error": {
         "value": {
           "success": false,
@@ -17841,39 +17516,6 @@
           "business_type_id": 12
         }
       },
-      "Resp_Vendor_Context_Success": {
-        "value": {
-          "timestamp": "2026-08-14T17:10:00.123456789",
-          "success": true,
-          "status": 200,
-          "data": {
-            "vendor_id": 91,
-            "business_name": "SK Organic Store",
-            "store_identifier": "sk-organic-store",
-            "vendor_status": "ACTIVE",
-            "approval_status": "APPROVED",
-            "role": "OWNER",
-            "onboarding": {
-              "status": "COMPLETED",
-              "description": "Onboarding completed"
-            },
-            "features": [
-              "STOREFRONT",
-              "ORDERS",
-              "CUSTOMERS",
-              "CATALOG",
-              "NOTIFICATIONS"
-            ],
-            "limits": {
-              "max_categories": 10,
-              "max_products": 100,
-              "max_skus": 250,
-              "max_images_per_product": 10,
-              "max_staff_users": 2
-            }
-          }
-        }
-      },
       "Resp_Get_Product_Success": {
         "value": {
           "timestamp": "2026-11-20T10:00:00.123456789",
@@ -17892,14 +17534,6 @@
             },
             "features_type": "map"
           }
-        }
-      },
-      "Req_Vendor_Request_OTP": {
-        "value": {
-          "country_code": "+91",
-          "mobile_number": "9000000002",
-          "reg_platform": "Web",
-          "user_role": "VENDOR"
         }
       },
       "Resp_Vendor_Subscription_History_Success": {
@@ -17931,50 +17565,6 @@
               "event_at": "2026-09-26T10:05:00Z"
             }
           ]
-        }
-      },
-      "Resp_Create_Category_Duplicate": {
-        "value": {
-          "success": false,
-          "status": 409,
-          "timestamp": "2026-08-23T23:20:00.123456789",
-          "failure_reason": "Category with the name 'Dairy Products' already exists with id 15",
-          "user_message": "Please check the request and try again!!",
-          "api_details": []
-        }
-      },
-      "Resp_Vendor_Update_Business_Type_Forbidden": {
-        "value": {
-          "success": false,
-          "status": 403,
-          "timestamp": "2026-08-14T10:15:30.123456789",
-          "failure_reason": "Only store owners can update business details",
-          "user_message": "You are not authorized to perform this action.",
-          "api_details": []
-        }
-      },
-      "Req_Delivery_Address": {
-        "value": {
-          "name": "John Doe",
-          "address": {
-            "address1": "123 Main Street",
-            "address2": "Apt 4B",
-            "city": "Hyderabad",
-            "state": "Telangana",
-            "zipCode": "500001",
-            "country": "India"
-          }
-        }
-      },
-      "Req_Vendor_Update_Business_Type_Simple": {
-        "value": {
-          "business_type": "Home Foods"
-        }
-      },
-      "Req_Create_Product_Minimal": {
-        "value": {
-          "name": "Whole Milk 1L",
-          "measurement_unit_id": 1
         }
       },
       "Req_Update_Vendor_Product": {
@@ -18155,17 +17745,6 @@
           }
         }
       },
-      "Resp_Vendor_Subscription_Bad_Request": {
-        "value": {
-          "success": false,
-          "status": "400",
-          "timestamp": "2026-09-26T10:20:00.000000",
-          "failure_reason": "Plan is not purchasable via online payment",
-          "user_message": "Please check the input request and try again.",
-          "api_details": [],
-          "reason_code": "400"
-        }
-      },
       "Resp_Razorpay_Webhook_Success": {
         "value": {
           "timestamp": "2026-09-26T10:25:00.000000",
@@ -18183,17 +17762,6 @@
           "quantity_value": 250,
           "unit": "g",
           "is_active": true
-        }
-      },
-      "Resp_User_Request_OTP_Success": {
-        "value": {
-          "timestamp": "2026-08-13T10:15:30.123456789",
-          "success": true,
-          "status": 201,
-          "data": {
-            "user_id": 3051,
-            "mobile_verified": false
-          }
         }
       },
       "Resp_Catalog_Product_Image_Success": {
@@ -18219,11 +17787,805 @@
           "api_details": []
         }
       },
+      "Resp_Create_Vendor_Profile_Success": {
+        "value": {
+          "status": true,
+          "statusCode": 201,
+          "data": {
+            "id": 12,
+            "message": "Vendor profile created successfully."
+          }
+        }
+      },
       "Req_Request_OTP": {
         "value": {
           "country_code": "+91",
           "mobile_number": 1111111111,
           "reg_source": "android"
+        }
+      },
+      "Resp_Update_Product_Success": {
+        "value": {
+          "timestamp": "2026-11-20T10:00:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": "Product updated successfully."
+        }
+      },
+      "Resp_Update_Vendor_Product_Success": {
+        "value": {
+          "timestamp": "2026-11-21T10:00:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": "Vendor product updated successfully"
+        }
+      },
+      "Resp_OTP_Auth_Failed_1": {
+        "value": {
+          "success": false,
+          "status": 401,
+          "timestamp": "2024-10-22T09:09:04.6311632",
+          "failure_reason": "OTP is already expired!!",
+          "user_message": "User authentication failed!!",
+          "api_details": []
+        }
+      },
+      "Req_Update_Product_Features_Map": {
+        "value": {
+          "features": {
+            "Brand": "MithraDirect",
+            "Shelf Life": "5 days",
+            "Storage": "Refrigerate below 4°C"
+          }
+        }
+      },
+      "Req_Vendor_Assign_Products": {
+        "value": {
+          "category_id": 1,
+          "selected_products": [
+            {
+              "product_id": 111,
+              "features_map": {
+                "Description": "Test description",
+                "Features": [
+                  {
+                    "Brand": "MithraDirect",
+                    "Health Benfits": "Low Fat",
+                    "How to Use": "Easy"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "Resp_Vendor_Product_Details_Success": {
+        "value": {
+          "timestamp": "2026-11-21T10:00:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "id": 418,
+            "ref_id": 1002,
+            "name": "Tomato",
+            "description": "SRK farm tomatoes, hand-picked",
+            "image_path": "https://mithradirect.com/cdn-cgi/image/width=800,quality=85,format=auto,fit=cover,onerror=redirect/https://mithradirect-s3-ap-south-2.s3.ap-south-2.amazonaws.com/vendors/91/products/418/tomato_ab12cd34.webp",
+            "features_map": {
+              "Brand": "SRK",
+              "Shelf Life": "5 days"
+            },
+            "features_type": "map"
+          }
+        }
+      },
+      "Resp_Vendor_Product_Not_Found": {
+        "value": {
+          "success": false,
+          "status": 404,
+          "timestamp": "2026-11-21T10:00:00.123456789",
+          "failure_reason": "Vendor product #418 not found for vendor #91",
+          "user_message": "No data found!!",
+          "api_details": []
+        }
+      },
+      "Req_Verify_OTP": {
+        "value": {
+          "country_code": "+91",
+          "mobile_number": 1111111111,
+          "reg_source": "android"
+        }
+      },
+      "Resp_Vendor_Subscription_Cancel_Pending_Success": {
+        "value": {
+          "timestamp": "2026-09-26T10:20:00.000000",
+          "success": true,
+          "status": 200,
+          "data": {
+            "subscription_id": 25,
+            "vendor_id": 91,
+            "plan_code": "MITHRA_SOCIAL_STARTER_MONTHLY",
+            "plan_name": "Mithra Social Starter",
+            "billing_cycle": "MONTHLY",
+            "currency": "INR",
+            "sale_price": 299,
+            "status": "CANCELLED",
+            "razorpay_subscription_id": "sub_Qk0example123",
+            "razorpay_status": "cancelled",
+            "cancel_at_period_end": true,
+            "cancelled_at": "2026-09-26T10:20:00Z",
+            "created_at": "2026-09-12T10:00:00Z",
+            "updated_at": "2026-09-26T10:20:00Z",
+            "message": "Subscription cancelled."
+          }
+        }
+      },
+      "Resp_Catalog_Category_Image_Not_Found": {
+        "value": {
+          "success": false,
+          "status": 404,
+          "timestamp": "2026-11-14T10:15:00.123456789",
+          "failure_reason": "Category #12 not found",
+          "user_message": "No data found!!",
+          "api_details": []
+        }
+      },
+      "Resp_Vendor_Profile_Success": {
+        "value": {
+          "timestamp": "2026-11-14T10:15:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "vendor_id": 91,
+            "business_name": "SK Organic Store",
+            "description": "Fresh vegetables, dairy and millet snacks.",
+            "business_type": "Agriculture",
+            "business_type_id": 12,
+            "owner_name": "Raj A",
+            "contact_person": "Sanjay A",
+            "contact_number": "919948023190",
+            "communication_email": "h2a2@gmail.com",
+            "business_address": {
+              "country": "India",
+              "address1": "Survey No#190,900",
+              "address2": "Kasulabad",
+              "city": "Mirdoddi",
+              "state": "Telangana",
+              "zipCode": "502108",
+              "district": "Siddipet"
+            },
+            "banner_image": "https://example.com/vendors/91/home_banner.jpg",
+            "logo": "https://example.com/vendors/91/thumbnail.jpg",
+            "user_id": 1001,
+            "vendor_status": "ACTIVE",
+            "approval_status": "APPROVED",
+            "created_date": "2026-04-02T10:24:25.461",
+            "created_by": "3",
+            "langauage": "en"
+          }
+        }
+      },
+      "Resp_Catalog_Image_Forbidden": {
+        "value": {
+          "success": false,
+          "status": 403,
+          "timestamp": "2026-11-14T10:15:00.123456789",
+          "failure_reason": "Authorization failed!!",
+          "user_message": "Authorization failed!!",
+          "api_details": []
+        }
+      },
+      "Resp_Vendor_Product_Stats": {
+        "value": {
+          "timestamp": "2026-11-23T10:00:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "total_products": 12,
+            "needs_photo": 4,
+            "needs_features": 5,
+            "needs_price": 3
+          }
+        }
+      },
+      "Resp_Vendor_Update_Business_Type_Invalid_Business_Type": {
+        "value": {
+          "success": false,
+          "status": 400,
+          "timestamp": "2026-08-14T10:15:30.123456789",
+          "failure_reason": "Invalid business type",
+          "user_message": "Please check the request and try again!!",
+          "api_details": []
+        }
+      },
+      "Req_Create_Sku_Item_No_Subscription": {
+        "value": {
+          "product_id": 118,
+          "sku_type": "ITEM",
+          "subscription_eligible": false,
+          "is_active": true,
+          "store_pickup": true,
+          "home_delivery": true,
+          "price_list": [
+            {
+              "measurement_type": "VOLUME",
+              "unit": "L",
+              "quantity_value": 1,
+              "effective_date": "2025-01-01",
+              "list_price": 100,
+              "sale_price": 90,
+              "shipping_price": 0
+            }
+          ]
+        }
+      },
+      "Res_Sub_OneTime_With_Fixed_Success": {
+        "value": {
+          "success": true,
+          "message": "Subscription created successfully",
+          "data": {
+            "subscription_id": 2053,
+            "next_delivery_date": "2024-11-24"
+          }
+        }
+      },
+      "Req_Sub_OneTime_With_Fixed": {
+        "value": {
+          "quantity": 2,
+          "frequency": "ONE_TIME",
+          "sku_id": 10003,
+          "price_id": 4,
+          "delivery_date": "2024-11-22"
+        }
+      },
+      "Resp_Vendor_Update_Business_Type_Success": {
+        "value": {
+          "success": true,
+          "message": "Vendor business type updated successfully",
+          "data": null
+        }
+      },
+      "Resp_Vendor_Subscription_Not_Found": {
+        "value": {
+          "success": false,
+          "status": "404",
+          "timestamp": "2026-09-26T10:20:00.000000",
+          "failure_reason": "Vendor subscription not found",
+          "user_message": "No data found!!",
+          "api_details": [],
+          "reason_code": "404"
+        }
+      },
+      "Resp_Catalog_Image_Invalid_File": {
+        "value": {
+          "success": false,
+          "status": 400,
+          "timestamp": "2026-11-14T10:15:00.123456789",
+          "failure_reason": "Invalid or unsupported image file. Allowed types are: [image/jpeg, image/png, image/webp, image/gif]",
+          "user_message": "Please check the input request and try again.",
+          "api_details": []
+        }
+      },
+      "Req_Update_Product_Clear_Features": {
+        "value": {
+          "features": null
+        }
+      },
+      "Resp_Vendor_Shops_Success": {
+        "value": {
+          "timestamp": "2026-11-22T10:15:30.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "result": [
+              {
+                "id": 91,
+                "vendor_id": 91,
+                "business_name": "Mirdoddi Farm Fresh",
+                "slug_name": "mirdoddi-farm-fresh-91",
+                "banner_image": "https://imagedelivery.net/acct-hash/vendor-91-banner/banner",
+                "thumbnail_image": "https://imagedelivery.net/acct-hash/vendor-91-thumb/thumbnail",
+                "status": "ACTIVE",
+                "category": [
+                  "Vegetables",
+                  "Fruits"
+                ],
+                "distance_meters": 1842.5,
+                "zip_codes": [
+                  "502103",
+                  "502105"
+                ]
+              },
+              {
+                "id": 94,
+                "vendor_id": 94,
+                "business_name": "Pasha Natural Foods",
+                "slug_name": "pasha-natural-foods-94",
+                "status": "INACTIVE",
+                "category": [
+                  "Dairy"
+                ],
+                "distance_meters": 5310.7,
+                "zip_codes": [
+                  "502103"
+                ]
+              }
+            ],
+            "page_number": 0,
+            "page_size": 10,
+            "total_elements": 2,
+            "total_pages": 1,
+            "last_page": true
+          }
+        }
+      },
+      "Res_Create_Subscription": {
+        "value": {
+          "success": true,
+          "message": "Subscription created successfully",
+          "data": {
+            "subscription_id": 2302,
+            "next_delivery_date": "2024-11-27"
+          }
+        }
+      },
+      "Req_Create_Sku_Service": {
+        "value": {
+          "product_id": 2,
+          "sku_type": "SERVICE",
+          "subscription_eligible": false,
+          "is_active": true,
+          "price_list": [
+            {
+              "measurement_type": "PER_PERSON",
+              "unit": "Single",
+              "quantity_value": 1,
+              "effective_date": "2025-02-03",
+              "list_price": 300,
+              "sale_price": 250,
+              "valid_days": 30,
+              "no_of_services": 1
+            }
+          ],
+          "eligible_sub_plans": []
+        }
+      },
+      "Req_User_Request_OTP": {
+        "value": {
+          "country_code": "+91",
+          "mobile_number": "9000000001",
+          "reg_platform": "Android",
+          "user_role": "USER"
+        }
+      },
+      "Resp_Vendor_Context_Onboarding": {
+        "value": {
+          "timestamp": "2026-08-14T17:10:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "vendor_id": 91,
+            "business_name": "SK Organic Store",
+            "vendor_status": "INACTIVE",
+            "approval_status": "PENDING",
+            "role": "OWNER",
+            "onboarding": {
+              "status": "IN_PROGRESS",
+              "next_step": 5,
+              "description": "Step 4: Pick Categories"
+            },
+            "features": [],
+            "limits": {
+              "max_categories": 2,
+              "max_products": 10,
+              "max_skus": 25
+            }
+          }
+        }
+      },
+      "Req_Update_Vendor_Profile": {
+        "value": {
+          "business_name": "H2A2 Farms Updates",
+          "description": "H2A2 Organic Products",
+          "business_type": "Agriculture",
+          "owner_name": "Raj A",
+          "contact_person": "Sanjay A",
+          "communication_email": "h2a2@gmail.com",
+          "business_address": {
+            "country": "India",
+            "address1": "Survey No#190,900 ",
+            "address2": "Kasulabad",
+            "city": "Mirdoddi",
+            "state": "Telangana",
+            "zipCode": "502108",
+            "district": "Siddipet"
+          }
+        }
+      },
+      "Resp_Vendor_Assigned_Products_Success": {
+        "value": {
+          "timestamp": "2026-11-23T10:00:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": [
+            {
+              "id": 501,
+              "ref_id": 1003,
+              "name": "Whole Milk 1L",
+              "image_path": "https://mithradirect.com/cdn-cgi/image/width=400,quality=80,format=auto,fit=cover,onerror=redirect/https://mithradirect-s3-ap-south-2.s3.ap-south-2.amazonaws.com/vendors/91/products/milk.webp",
+              "measurement_id": 4,
+              "measurement_name": "VOLUME with L",
+              "category_id": 12,
+              "category_name": "Dairy",
+              "features_map": {
+                "Brand": "SRK",
+                "Shelf Life": "3 days"
+              },
+              "features_type": "map",
+              "has_photo": true,
+              "features_count": 2,
+              "has_price": true,
+              "vendor_id": "91"
+            },
+            {
+              "id": 502,
+              "ref_id": 1004,
+              "name": "A2 Ghee 500ml",
+              "measurement_id": 3,
+              "measurement_name": "WEIGHT with g",
+              "category_id": 12,
+              "category_name": "Dairy",
+              "has_photo": false,
+              "features_count": 0,
+              "has_price": false,
+              "vendor_id": "91"
+            }
+          ]
+        }
+      },
+      "Resp_Catalog_Category_Image_Success": {
+        "value": {
+          "timestamp": "2026-11-14T10:15:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "message": "Category image uploaded successfully",
+            "image_url": "https://mithradirect.com/cdn-cgi/image/width=200,quality=80,format=auto,fit=cover,onerror=redirect/https://mithradirect-s3-ap-south-2.s3.ap-south-2.amazonaws.com/platform/categories/12/dairy_3f9a1c2e.webp",
+            "image_type": "CATEGORY",
+            "reference_id": 12
+          }
+        }
+      },
+      "Resp_Create_Category_Success": {
+        "value": {
+          "timestamp": "2026-08-23T23:20:00.123456789",
+          "success": true,
+          "status": 201,
+          "data": {
+            "id": 15,
+            "message": "Category created successfully."
+          }
+        }
+      },
+      "Req_Vendor_Subscription_Subscribe": {
+        "value": {
+          "plan_code": "MITHRA_SOCIAL_STARTER_MONTHLY"
+        }
+      },
+      "Resp_Vendor_Subscription_Create_Success": {
+        "value": {
+          "timestamp": "2026-09-26T10:05:00.000000",
+          "success": true,
+          "status": 200,
+          "data": {
+            "subscription_id": 25,
+            "vendor_id": 91,
+            "plan_code": "MITHRA_SOCIAL_STARTER_MONTHLY",
+            "plan_name": "Mithra Social Starter",
+            "billing_cycle": "MONTHLY",
+            "currency": "INR",
+            "sale_price": 299,
+            "status": "PAYMENT_PENDING",
+            "trial_started_at": "2026-09-12T10:00:00Z",
+            "trial_ends_at": "2026-09-26T10:00:00Z",
+            "razorpay_key_id": "rzp_test_example123",
+            "razorpay_subscription_id": "sub_Qk0example123",
+            "razorpay_status": "created",
+            "checkout_url": "https://rzp.io/rzp/example",
+            "next_billing_at": "2026-10-26T10:00:00Z",
+            "cancel_at_period_end": false,
+            "created_at": "2026-09-12T10:00:00Z",
+            "updated_at": "2026-09-26T10:05:00Z",
+            "message": "Upfront payment of INR 299 is charged now and is non-refundable. The next renewal is scheduled on 2026-10-26. Cancellation applies from the next billing cycle; access continues until the paid period ends."
+          }
+        }
+      },
+      "Resp_SignUp_Success": {
+        "value": {
+          "timestamp": "2024-10-22T09:05:58.140309",
+          "success": true,
+          "status": 201,
+          "data": {
+            "customer_id": 2852,
+            "mobile": 9848336190,
+            "mobile_verified": false,
+            "email_verified": false,
+            "message": "Mobile registered successfully!"
+          }
+        }
+      },
+      "Req_Update_Vendor_Service_Area": {
+        "value": {
+          "service_areas": {
+            "type": "MultiPolygon",
+            "coordinates": [
+              [
+                [
+                  [
+                    17.4965,
+                    78.372
+                  ],
+                  [
+                    17.4965,
+                    78.382
+                  ],
+                  [
+                    17.4865,
+                    78.382
+                  ],
+                  [
+                    17.4865,
+                    78.372
+                  ]
+                ]
+              ]
+            ]
+          },
+          "zip_codes": [
+            "110001",
+            "110002"
+          ]
+        }
+      },
+      "Resp_Vendor_Subscription_Unauthorized": {
+        "value": {
+          "success": false,
+          "status": "401",
+          "timestamp": "2026-09-26T10:20:00.000000",
+          "failure_reason": "Payment verification failed",
+          "user_message": "User authentication failed!!",
+          "api_details": [],
+          "reason_code": "401"
+        }
+      },
+      "Req_Checkout_Config_Flat": {
+        "value": {
+          "fulfillment_type": "HOME_DELIVERY",
+          "shipping_strategy_type": "FLAT",
+          "shipping_config": {
+            "charge": 40
+          }
+        }
+      },
+      "Resp_Catalog_Import_Partial": {
+        "value": {
+          "status": true,
+          "statusCode": 200,
+          "data": {
+            "vendor_id": 12,
+            "vendor_name": "SVADA Traditional Foods",
+            "status": "PARTIAL",
+            "message": "Import completed with row errors - see errors list",
+            "products_created": 4,
+            "products_existing": 10,
+            "total_skus_created": 14,
+            "skus_existing": 3,
+            "rows_failed": 1,
+            "errors": [
+              {
+                "row": 12,
+                "field": "category",
+                "value": "Pickels",
+                "message": "Unknown category 'Pickels'. Valid categories: Pickles & Podi, Sweets, Breakfast Items, ..."
+              }
+            ],
+            "price_entries_created": 14,
+            "summary": "Import partial: 14 products (4 new), 14 SKUs created, 3 existing skipped, 1 rows failed"
+          }
+        }
+      },
+      "Resp_Vendor_Update_Business_Type_Not_Found": {
+        "value": {
+          "success": false,
+          "status": 404,
+          "timestamp": "2026-08-14T10:15:30.123456789",
+          "failure_reason": "Vendor not found",
+          "user_message": "Resource not found.",
+          "api_details": []
+        }
+      },
+      "Req_Delivery_Address_Success": {
+        "value": {
+          "timestamp": "2024-11-24T09:35:48.1728205",
+          "success": true,
+          "status": 200,
+          "data": "Address updated successfully."
+        }
+      },
+      "Resp_Vendor_Context_Forbidden": {
+        "value": {
+          "success": false,
+          "status": 403,
+          "timestamp": "2026-08-14T17:10:00.123456789",
+          "failure_reason": "Unauthorized access to vendor #91",
+          "user_message": "You are not authorized to access this vendor.",
+          "api_details": []
+        }
+      },
+      "Req_Vendor_Update_Business_Type": {
+        "value": {
+          "business_type": "Agriculture",
+          "business_name": "SK Organic Store",
+          "owner_name": "SK Owner",
+          "contact_person": "SK Contact"
+        }
+      },
+      "Resp_Catalog_Product_Image_Not_Found": {
+        "value": {
+          "success": false,
+          "status": 404,
+          "timestamp": "2026-11-14T10:15:00.123456789",
+          "failure_reason": "Product #1003 not found",
+          "user_message": "No data found!!",
+          "api_details": []
+        }
+      },
+      "Resp_Vendor_Context_Success": {
+        "value": {
+          "timestamp": "2026-08-14T17:10:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "vendor_id": 91,
+            "business_name": "SK Organic Store",
+            "store_identifier": "sk-organic-store",
+            "vendor_status": "ACTIVE",
+            "approval_status": "APPROVED",
+            "role": "OWNER",
+            "onboarding": {
+              "status": "COMPLETED",
+              "description": "Onboarding completed"
+            },
+            "features": [
+              "STOREFRONT",
+              "ORDERS",
+              "CUSTOMERS",
+              "CATALOG",
+              "NOTIFICATIONS"
+            ],
+            "limits": {
+              "max_categories": 10,
+              "max_products": 100,
+              "max_skus": 250,
+              "max_images_per_product": 10,
+              "max_staff_users": 2
+            }
+          }
+        }
+      },
+      "Req_Vendor_Request_OTP": {
+        "value": {
+          "country_code": "+91",
+          "mobile_number": "9000000002",
+          "reg_platform": "Web",
+          "user_role": "VENDOR"
+        }
+      },
+      "Resp_Create_Category_Duplicate": {
+        "value": {
+          "success": false,
+          "status": 409,
+          "timestamp": "2026-08-23T23:20:00.123456789",
+          "failure_reason": "Category with the name 'Dairy Products' already exists with id 15",
+          "user_message": "Please check the request and try again!!",
+          "api_details": []
+        }
+      },
+      "Resp_Vendor_Update_Business_Type_Forbidden": {
+        "value": {
+          "success": false,
+          "status": 403,
+          "timestamp": "2026-08-14T10:15:30.123456789",
+          "failure_reason": "Only store owners can update business details",
+          "user_message": "You are not authorized to perform this action.",
+          "api_details": []
+        }
+      },
+      "Req_Delivery_Address": {
+        "value": {
+          "name": "John Doe",
+          "address": {
+            "address1": "123 Main Street",
+            "address2": "Apt 4B",
+            "city": "Hyderabad",
+            "state": "Telangana",
+            "zipCode": "500001",
+            "country": "India"
+          }
+        }
+      },
+      "Req_Vendor_Update_Business_Type_Simple": {
+        "value": {
+          "business_type": "Home Foods"
+        }
+      },
+      "Req_Create_Product_Minimal": {
+        "value": {
+          "name": "Whole Milk 1L",
+          "measurement_unit_id": 1
+        }
+      },
+      "Req_Checkout_Config_Order_Amount": {
+        "value": {
+          "fulfillment_type": "HOME_DELIVERY",
+          "shipping_strategy_type": "ORDER_AMOUNT_THRESHOLD",
+          "shipping_config": {
+            "delivery_charge": 30,
+            "free_delivery_threshold": 300
+          },
+          "scheduling_strategy": "CUSTOMER_SELECT_DATE",
+          "scheduling_config": {
+            "min_advance_booking_days": 1,
+            "max_advance_booking_days": 30,
+            "cutoff_time": "18:00"
+          },
+          "order_acceptance_policy": "MANUAL_APPROVAL",
+          "payment_options": [
+            {
+              "type": "CASH_ON_DELIVERY",
+              "label": "Cash on Delivery",
+              "is_default": true,
+              "display_order": 1
+            }
+          ]
+        }
+      },
+      "Resp_Vendor_Subscription_Bad_Request": {
+        "value": {
+          "success": false,
+          "status": "400",
+          "timestamp": "2026-09-26T10:20:00.000000",
+          "failure_reason": "Plan is not purchasable via online payment",
+          "user_message": "Please check the input request and try again.",
+          "api_details": [],
+          "reason_code": "400"
+        }
+      },
+      "Resp_User_Request_OTP_Success": {
+        "value": {
+          "timestamp": "2026-08-13T10:15:30.123456789",
+          "success": true,
+          "status": 201,
+          "data": {
+            "user_id": 3051,
+            "mobile_verified": false
+          }
+        }
+      },
+      "Req_Save_Storefront_Config": {
+        "value": {
+          "business_name": "NSR Stores",
+          "tagline": "Made with love | Delivered warm",
+          "business_location": "Hyderabad, Telangana",
+          "order_whatsapp_number": "+919912149049",
+          "instagram_url": "yourshop",
+          "theme": {
+            "primary_color": "#d97706",
+            "accent_color": "#0ea5e9",
+            "background_color": "#F9FAFB",
+            "font_family": "Poppins"
+          },
+          "welcome_message": "Hi! Welcome to NSR Stores",
+          "announcement_bar": "Free delivery on orders above ₹299"
         }
       }
     },
