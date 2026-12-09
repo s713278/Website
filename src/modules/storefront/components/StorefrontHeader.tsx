@@ -35,7 +35,7 @@ type StorefrontHeaderProps = {
 }
 
 const BACK_BUTTON_CLASS =
-  'inline-flex size-10 shrink-0 items-center justify-center rounded-full text-slate-700 transition hover:bg-slate-100'
+  'inline-flex size-9 shrink-0 items-center justify-center rounded-full text-slate-700 transition hover:bg-slate-100 sm:size-10'
 
 function ContactUsLink({ href, active }: { href: string; active: boolean }) {
   return (
@@ -45,7 +45,7 @@ function ContactUsLink({ href, active }: { href: string; active: boolean }) {
       aria-label="Contact us"
       // Below sm an icon, so the shop name keeps its room beside Sign in.
       className={cn(
-        'relative inline-flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold transition sm:w-auto sm:px-3.5',
+        'relative inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold transition sm:h-10 sm:w-auto sm:px-3.5',
         active
           ? 'bg-[var(--store-theme,var(--md-green-800))] text-white ring-2 ring-[var(--store-theme,var(--md-green-700))]/35 ring-offset-2 ring-offset-white'
           : 'bg-[var(--store-theme,var(--md-green-700))] text-white hover:opacity-90',
@@ -78,7 +78,7 @@ function AccountControl({
         to={loginTo}
         state={signInState}
         emphasis="secondary"
-        className="max-sm:size-10 max-sm:px-0"
+        className="max-sm:!size-9 max-sm:!border-0 max-sm:!bg-transparent max-sm:!px-0 max-sm:!shadow-none max-sm:text-slate-800"
       >
         <User className="size-[1.125rem] sm:hidden" strokeWidth={1.75} aria-hidden />
         <span className="max-sm:sr-only">Sign in</span>
@@ -86,7 +86,12 @@ function AccountControl({
     )
   }
 
-  return <AccountMenu ordersHref={ordersHref} />
+  return (
+    <AccountMenu
+      ordersHref={ordersHref}
+      className="!bg-transparent text-slate-800 hover:!bg-transparent"
+    />
+  )
 }
 
 function HeaderActions({
@@ -115,23 +120,22 @@ function HeaderActions({
   const account = (
     <AccountControl loginTo={login.to} loginState={login.state} ordersHref={ordersHref} />
   )
-  // Search first and the cart last. Sign in sits before Contact us; the account menu, an icon
-  // like the cart, sits after it.
+  // Search first and the cart last. Sign in sits before Contact us; the account menu sits after it.
   const signedIn = canShopAsCustomer(user)
 
   return (
-    <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+    <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
       <button
         type="button"
         onClick={onToggleSearch}
         className={cn(
-          'inline-flex size-10 items-center justify-center rounded-full text-slate-700 transition',
-          searchOpen ? 'bg-slate-100 text-slate-800' : 'hover:bg-slate-100',
+          'inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-transparent text-slate-800 transition hover:bg-transparent sm:size-10',
+          searchOpen && 'text-slate-950',
         )}
         aria-label={searchOpen ? 'Close search' : 'Search products'}
         aria-pressed={searchOpen}
       >
-        <Search className="size-[1.125rem]" strokeWidth={1.75} />
+        <Search className="size-5 sm:size-[1.125rem]" strokeWidth={1.75} />
       </button>
 
       {signedIn ? null : account}
@@ -139,7 +143,13 @@ function HeaderActions({
       {signedIn ? account : null}
 
       {/* A live guest or vendor session cannot hold a cart; Sign in beside it is their way in. */}
-      {canHoldCart(user) ? <CartButton to={cartHref} count={cartCount} /> : null}
+      {canHoldCart(user) ? (
+        <CartButton
+          to={cartHref}
+          count={cartCount}
+          className="!bg-transparent text-slate-800 hover:!bg-transparent"
+        />
+      ) : null}
     </div>
   )
 }
@@ -159,6 +169,7 @@ export function StorefrontHeader({
   const location = useLocation()
   const shopId = store?.id ?? storeIdProp
   const storeName = store?.name ?? storeNameProp ?? 'Store'
+  const place = store?.location?.trim() || undefined
   const logoUrl = store?.theme?.logoImage
   const cartHref = shopId ? storeCartPath(shopId) : '/cart'
   const shopHref = shopId ? storePath(shopId) : '/'
@@ -185,8 +196,14 @@ export function StorefrontHeader({
 
   return (
     <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white/95 shadow-sm backdrop-blur-sm">
-      <div className="store-shell-inner overflow-visible">
-        <div className="flex h-16 min-w-0 items-center gap-2 sm:gap-3 lg:h-[4.5rem] lg:gap-6">
+      <div className="store-shell-inner overflow-visible max-sm:!px-3">
+        <div
+          className={cn(
+            'flex min-w-0 items-center gap-2 sm:gap-3 lg:gap-6',
+            // A place line sits under the name, so the bar can grow. Without one it stays the usual height.
+            place ? 'min-h-16 py-1.5 lg:min-h-[4.5rem]' : 'h-16 lg:h-[4.5rem]',
+          )}
+        >
           {searchOpen ? (
             <button
               type="button"
@@ -223,10 +240,9 @@ export function StorefrontHeader({
             <StoreBrandLogo
               storeName={storeName}
               logoUrl={logoUrl}
+              location={place}
               pending={storeLoading && !logoUrl}
               variant="full"
-              // Below sm the actions leave the name ~85px, so it wraps to two lines before truncating.
-              className="[&_p:first-child]:max-sm:line-clamp-2 [&_p:first-child]:max-sm:whitespace-normal [&_p:first-child]:max-sm:break-words [&_p:first-child]:max-sm:text-[13px] [&_p:first-child]:sm:text-base"
             />
           </Link>
 

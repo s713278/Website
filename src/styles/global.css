@@ -1161,16 +1161,31 @@
     0 20px 48px -12px rgba(15, 23, 42, 0.14);
 }
 
-@media (min-width: 1024px) {
-  .store-offer-banner {
-    aspect-ratio: 16 / 9;
-    max-height: min(42vw, 28rem);
-  }
-}
-
 .store-offer-banner__image {
   object-fit: cover;
-  object-position: center center;
+  object-position: center top;
+}
+
+/* Desktop: full column width, short covered hero. The photo fills the frame edge to edge. */
+@media (min-width: 1024px) {
+  .store-offer-banner {
+    width: 100%;
+    height: 32rem;
+    max-height: 32rem;
+    margin-inline: 0;
+    aspect-ratio: auto;
+    background-color: var(--store-bg, #f0fdf4);
+  }
+
+  .store-offer-banner__image {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+    object-position: center top;
+    background-color: transparent;
+  }
 }
 
 /* Top + bottom scrim keeps text and CTA readable; middle stays open for the photo. */

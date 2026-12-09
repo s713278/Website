@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { cn } from '@/lib/utils'
 import { ClipboardList, LayoutDashboard, LogOut, Store, User } from 'lucide-react'
 import { homePathForRole } from '@/app/router/role-home'
 import {
@@ -23,10 +24,12 @@ export function AccountMenu({
   ordersHref = '/orders',
   storeHref,
   onSignOut,
+  className,
 }: {
   ordersHref?: string
   storeHref?: string | null
   onSignOut?: () => void
+  className?: string
 }) {
   const user = useAuthStore((s) => s.user)
   const logout = useAuthStore((s) => s.logout)
@@ -38,7 +41,10 @@ export function AccountMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700 outline-none transition hover:bg-slate-200 focus-visible:ring-2 focus-visible:ring-[var(--store-theme,var(--md-green-600))]/40"
+        className={cn(
+          'inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700 outline-none transition hover:bg-slate-200 focus-visible:ring-2 focus-visible:ring-[var(--store-theme,var(--md-green-600))]/40 sm:size-10',
+          className,
+        )}
         aria-label="Account"
         title="Account"
       >

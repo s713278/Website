@@ -19,6 +19,9 @@ describe('CartButton', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByRole('link', { name }).getAttribute('href')).toBe('/cart')
+    const link = screen.getByRole('link', { name })
+    expect(link.getAttribute('href')).toBe('/cart')
+    expect(link.className).toContain('rounded-full')
+    expect(link.className).toContain('bg-slate-100')
   })
 })
