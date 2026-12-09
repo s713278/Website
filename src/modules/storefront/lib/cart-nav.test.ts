@@ -39,22 +39,21 @@ const signedInVendor = {
 } as User
 
 describe('canShopAsCustomer', () => {
-  it('does not treat a vendor login as a customer session, even when the phone has both roles', () => {
-    const dual = { role: 'vendor', roles: ['vendor', 'customer'] } as User
-    expect(canShopAsCustomer(dual)).toBe(false)
+  it('lets a signed-in vendor or admin shop without changing that role', () => {
+    const vendor = { role: 'vendor', roles: ['vendor', 'customer'] } as User
+    expect(canShopAsCustomer(vendor)).toBe(true)
+    expect(canShopAsCustomer({ role: 'admin', roles: ['admin', 'customer'] } as User)).toBe(true)
     expect(canShopAsCustomer({ role: 'customer', roles: ['customer', 'vendor'] } as User)).toBe(true)
     expect(canShopAsCustomer(null)).toBe(false)
   })
 })
 
 describe('canHoldCart in live mode', () => {
-  it('lets only a customer session hold a cart', () => {
+  it('lets a customer, vendor, or admin session hold a cart', () => {
     expect(canHoldCart({ role: 'customer', roles: ['customer'] } as User)).toBe(true)
-  })
-
-  it('hides the cart and its badge from a vendor session', () => {
-    expect(canHoldCart(signedInVendor)).toBe(false)
-    expect(visibleCartCount(signedInVendor, 2)).toBe(0)
+    expect(canHoldCart(signedInVendor)).toBe(true)
+    expect(canHoldCart({ role: 'admin', roles: ['admin'] } as User)).toBe(true)
+    expect(visibleCartCount(signedInVendor, 2)).toBe(2)
   })
 
   it('hides the cart and its badge from a signed-out visitor', () => {

@@ -16,8 +16,6 @@ export function ProductDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const skuId = searchParams.get('sku')?.trim() ?? ''
 
-  const itemCount = useCartStore((s) => s.itemCount(storeId))
-
   const {
     store,
     loading: storeLoading,
@@ -25,6 +23,7 @@ export function ProductDetailPage() {
     reload: reloadStore,
     wrapperRef,
   } = useStorePage(storeId, { network: 'cache-first' })
+  const itemCount = useCartStore((s) => s.itemCount(store?.id || storeId))
   const shopClosed = Boolean(store && isStoreClosedForSubscription(store.subscriptionStatus))
 
   const [product, setProduct] = useState<Product | null>(null)
