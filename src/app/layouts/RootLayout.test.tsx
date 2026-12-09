@@ -173,7 +173,7 @@ describe('RootLayout destinations', () => {
 
     expect(new Set(hrefsOf('Continue setup'))).toEqual(new Set(['/onboarding']))
     for (const gone of ['Store setup', 'Dashboard', 'Home']) expect(hrefsOf(gone)).toEqual([])
-    expect(screen.queryByRole('link', { name: /^Cart/ })).toBeNull()
+    expect(hrefsOf(/^Cart/)).toEqual(['/cart'])
   })
 
   it('offers an approved vendor Dashboard in place, and their Store in a new tab from the account menu', async () => {
@@ -187,7 +187,7 @@ describe('RootLayout destinations', () => {
     await waitFor(() => expect(new Set(hrefsOf('Dashboard'))).toEqual(new Set(['/vendor'])))
     expect(screen.getAllByRole('link', { name: 'Dashboard' })[0].getAttribute('target')).toBeNull()
     for (const gone of ['Store setup', 'Store', 'Continue setup']) expect(hrefsOf(gone)).toEqual([])
-    expect(screen.queryByRole('link', { name: /^Cart/ })).toBeNull()
+    expect(hrefsOf(/^Cart/)).toEqual(['/cart'])
 
     openAccountMenu()
 

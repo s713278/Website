@@ -71,6 +71,19 @@ describe('StorefrontHeader cart', () => {
 
     expect(screen.getByRole('link', { name: 'Cart, 2 items' }).getAttribute('href')).toBe('/stores/test-store/cart')
   })
+
+  it.each([
+    ['vendor', { id: 'vendor-user', name: 'Test Vendor', email: 'vendor@example.test', role: 'vendor' as const, roles: ['vendor' as const], vendors: [] }],
+    ['admin', { id: 'admin-user', name: 'Test Admin', email: 'admin@example.test', role: 'admin' as const, roles: ['admin' as const], vendors: [] }],
+  ])('opens the shop cart for a live %s without sending them to customer login', (_label, user) => {
+    setMode(true)
+    useAuthStore.getState().applySession({ token: 'test-token', refreshToken: null, user })
+    renderHeader()
+
+    expect(screen.getByRole('link', { name: 'Cart, 2 items' }).getAttribute('href')).toBe('/stores/test-store/cart')
+    expect(screen.getByRole('button', { name: 'Account' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull()
+  })
 })
 
 /** The header's controls after the shop logo, left to right. */

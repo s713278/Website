@@ -42,7 +42,6 @@ const SEARCH_DEBOUNCE_MS = 250
 
 export function StoreDetailPage() {
   const { storeId = 'r1' } = useParams()
-  const itemCount = useCartStore((s) => s.itemCount(storeId))
   const { store, loading, error,reload, wrapperRef } = useStorePage(storeId, { network: 'cache-first' })
 
   return (
@@ -63,24 +62,20 @@ export function StoreDetailPage() {
       {store && isStoreClosedForSubscription(store.subscriptionStatus) ? (
         <StoreSubscriptionNotice store={store} />
       ) : store ? (
-        <StoreHome store={store} itemCount={itemCount} />
+        <StoreHome store={store} />
       ) : null}
     </StorePageStates>
   )
 }
 
-type StoreHomeProps = {
-  store: Store
-  itemCount: number
-}
-
-function StoreHome({ store, itemCount }: StoreHomeProps) {
+function StoreHome({ store }: { store: Store }) {
   const [searchParams] = useSearchParams()
   const { query, setQuery, searchRequested } = useSearchQueryParam()
   const [searchDraft, setSearchDraft] = useState(query)
   const [searchOpen, setSearchOpen] = useState(Boolean(query.trim()) || searchRequested)
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>(ALL_CATEGORY)
   const [browseOpen, setBrowseOpen] = useState(Boolean(query.trim()) || searchRequested)
+  const itemCount = useCartStore((s) => s.itemCount(store.id))
   const cartSubtotal = useCartStore((s) => s.subtotal(store.id))
   const productsRef = useRef<HTMLElement>(null)
   const sharedTargets = useMemo(
