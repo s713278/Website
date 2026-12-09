@@ -175,7 +175,7 @@
                         id: 'vendors',
                         icon: '☰',
                         label: 'Vendors',
-                        blurb: 'Every store. Set the name, status, and subscription, then Search. The list shows that search. The store name opens that shop.',
+                        blurb: 'Every store. Set the name, status, and subscription, then Search. The store name opens that shop. Add vendor saves a profile. Import catalog asks for the vendor id and mobile, then the CSV.',
                         owner: 'Platform. A row is business_name, owner_name, contact_number, business_type, status, approval_status, create_date, and Subscription Status. Search sends search_key. Filters send status and subscription_status. Pages send pageNumber from 0 and pageSize. Ordered by id, ascending.',
                         workspace: 'vendors'
                     },
@@ -1180,6 +1180,58 @@
             page: 0, pageSize: 10, restoreFocus: '', restoreCaret: null
         };
 
+        /* Mock only. Does not call the API. Profile fields match the create body.
+           Template is GET /v1/admin/vendors/catalog-import/template.
+           Upload is POST /v1/admin/vendors/{vendor_id}/catalog-import with file. */
+        function vendorDraftSample() {
+            return {
+                business_name: 'SVADA Traditional Foods',
+                description: 'Homemade pickles and podi',
+                business_type: 'Traditional Foods',
+                owner_name: 'Lakshmi Devi',
+                contact_person: 'Lakshmi Devi',
+                contact_number: '9912149001',
+                communication_email: 'lakshmi@example.com',
+                address1: 'H.No 1-23, Main Road',
+                city: 'Mirdoddi',
+                district: 'Siddipet',
+                state: 'Telangana',
+                zipCode: '502108',
+                country: 'India',
+                referred_source: 'FIELD_SALES',
+                referred_by: '1001',
+                fulfillment_type: 'HOME_DELIVERY'
+            };
+        }
+
+        var vendorCreateState = {
+            mode: 'list',
+            createdId: null,
+            createResponse: null,
+            errorResponse: null,
+            fileName: '',
+            fileText: '',
+            importResponse: null,
+            catalogVendor: null,
+            catalogId: '',
+            catalogMobile: '',
+            catalogFieldErrors: {},
+            imported: false,
+            notice: '',
+            error: '',
+            errors: {},
+            restoreFocus: '',
+            restoreCaret: null,
+            scrollTo: '',
+            fields: vendorDraftSample()
+        };
+
+        var CATALOG_TEMPLATE_ROWS = [
+            'category_name,product_name,product_description,sku_name,sku_code,sku_variant,sku_description,image_path,quantity_value,unit,list_price,sale_price,measurement_unit_type',
+            'Pickles,Amla Pickle,Homemade amla pickle,Amla Pickle 500 g,AML-500,Regular,Tangy amla pickle,,500,g,220,200,WEIGHT',
+            'Podi,Gunpowder,Homemade podi,Gunpowder 250 g,GUN-250,Regular,Spiced lentil powder,,250,g,150,140,WEIGHT'
+        ];
+
         var state = { role: 'admin', view: 'overview', managing: null, orderId: null };
         var startingBanner = document.getElementById('role-banner').innerHTML;
 
@@ -1242,12 +1294,38 @@
             state.role = parts[0];
             if (parts[1]) state.view = parts[1];
             if (state.view === 'orders' && parts[2]) state.orderId = parts[2];
+            if (state.role === 'admin' && state.view === 'vendors' && parts[2] === 'new') {
+                vendorCreateState.mode = 'profile';
+            } else if (state.role === 'admin' && state.view === 'vendors' && parts[2] === 'catalog') {
+                vendorCreateState.mode = 'catalog';
+                vendorCreateState.catalogId = '';
+                vendorCreateState.catalogMobile = '';
+                vendorCreateState.catalogVendor = null;
+                vendorCreateState.catalogFieldErrors = {};
+                if (parts[3]) {
+                    var catalogId = Number(parts[3]);
+                    var catalogMatch = null;
+                    for (var catalogIndex = 0; catalogIndex < PLATFORM_VENDORS.length; catalogIndex++) {
+                        if (PLATFORM_VENDORS[catalogIndex].id === catalogId) catalogMatch = PLATFORM_VENDORS[catalogIndex];
+                    }
+                    vendorCreateState.catalogId = String(catalogId);
+                    vendorCreateState.catalogMobile = catalogMatch ? vendorMobile10(catalogMatch.contact_number) : '';
+                    vendorCreateState.catalogVendor = catalogMatch
+                        ? { id: catalogMatch.id, name: catalogMatch.business_name }
+                        : { id: catalogId, name: 'Vendor ' + catalogId };
+                }
+            }
         }
 
         function writeHash() {
             var next = state.managing
                 ? '#admin/store/' + encodeURIComponent(state.managing) + '/' + state.view
                 : '#' + state.role + '/' + state.view;
+            if (!state.managing && state.role === 'admin' && state.view === 'vendors' && vendorCreateState.mode === 'profile') {
+                next += '/new';
+            } else if (!state.managing && state.role === 'admin' && state.view === 'vendors' && vendorCreateState.mode === 'catalog') {
+                next += '/catalog' + (vendorCreateState.catalogId ? '/' + encodeURIComponent(vendorCreateState.catalogId) : '');
+            }
             if (state.view === 'orders' && state.orderId) next += '/' + encodeURIComponent(state.orderId);
             if (location.hash !== next) history.replaceState(null, '', next);
         }
@@ -2031,9 +2109,16 @@
             return approval ? 'Under review' : '';
         }
 
+        function vendorMobile10(value) {
+            var digits = String(value || '').replace(/\D/g, '');
+            if (digits.length === 12 && digits.slice(0, 2) === '91') return digits.slice(2);
+            if (digits.length > 10) return digits.slice(-10);
+            return digits;
+        }
+
         function vendorPhone(vendor) {
-            var digits = String(vendor.contact_number || '').replace(/\D/g, '');
-            if (digits.length === 12 && digits.slice(0, 2) === '91') return '+91 ' + digits.slice(2);
+            var digits = vendorMobile10(vendor.contact_number);
+            if (digits.length === 10) return '+91 ' + digits;
             return vendor.contact_number || '';
         }
 
@@ -2071,6 +2156,513 @@
                 }).join('') + '</select></div>';
         }
 
+        function resetVendorDraft() {
+            vendorCreateState.createdId = null;
+            vendorCreateState.createResponse = null;
+            vendorCreateState.errorResponse = null;
+            vendorCreateState.fileName = '';
+            vendorCreateState.fileText = '';
+            vendorCreateState.importResponse = null;
+            vendorCreateState.catalogVendor = null;
+            vendorCreateState.catalogId = '';
+            vendorCreateState.catalogMobile = '';
+            vendorCreateState.catalogFieldErrors = {};
+            vendorCreateState.imported = false;
+            vendorCreateState.notice = '';
+            vendorCreateState.error = '';
+            vendorCreateState.errors = {};
+            vendorCreateState.fields = vendorDraftSample();
+        }
+
+        function vendorCreateField(key, label, options) {
+            options = options || {};
+            var value = vendorCreateState.fields[key] == null ? '' : String(vendorCreateState.fields[key]);
+            var id = 'vc-' + key;
+            var error = vendorCreateState.errors[key];
+            var described = [];
+            if (options.hint) described.push(id + '-hint');
+            if (error) described.push(id + '-error');
+            var attrs = ' id="' + id + '" class="field" data-vendor-create="' + esc(key) + '"' +
+                (described.length ? ' aria-describedby="' + described.join(' ') + '"' : '') +
+                (error ? ' aria-invalid="true"' : '');
+            if (vendorCreateState.createdId) attrs += options.kind === 'select' ? ' disabled' : ' readonly';
+            var control;
+            if (options.kind === 'textarea') {
+                control = '<textarea' + attrs + ' rows="3">' + esc(value) + '</textarea>';
+            } else if (options.kind === 'select') {
+                control = '<select' + attrs + '>' + options.options.map(function (option) {
+                    return '<option value="' + esc(option.value) + '"' + (value === option.value ? ' selected' : '') + '>' +
+                        esc(option.label) + '</option>';
+                }).join('') + '</select>';
+            } else {
+                control = '<input' + attrs + ' type="' + esc(options.type || 'text') + '" value="' + esc(value) + '"' +
+                    (options.placeholder ? ' placeholder="' + esc(options.placeholder) + '"' : '') +
+                    (options.inputmode ? ' inputmode="' + esc(options.inputmode) + '"' : '') +
+                    (options.maxlength ? ' maxlength="' + esc(options.maxlength) + '"' : '') +
+                    (options.autocomplete ? ' autocomplete="' + esc(options.autocomplete) + '"' : '') + '>';
+            }
+            return '<div class="role-vendor-field' + (options.wide ? ' role-vendor-field--wide' : '') + '">' +
+                '<label class="md-field-label" for="' + id + '">' + esc(label) +
+                (options.required ? ' <span class="role-req" aria-hidden="true">*</span>' : '') + '</label>' +
+                control +
+                (options.hint ? '<p class="md-field-hint" id="' + id + '-hint">' + esc(options.hint) + '</p>' : '') +
+                (error ? '<p class="role-field-error" id="' + id + '-error">' + esc(error) + '</p>' : '') +
+                '</div>';
+        }
+
+        function validateVendorCreate() {
+            var fields = vendorCreateState.fields;
+            var errors = {};
+            function required(key, label) {
+                if (!String(fields[key] || '').trim()) errors[key] = label + ' is required.';
+            }
+            required('business_name', 'Business name');
+            required('business_type', 'Business type');
+            required('owner_name', 'Owner name');
+            required('contact_person', 'Contact person');
+            var phone = String(fields.contact_number || '').trim();
+            if (!phone) errors.contact_number = 'Contact number is required.';
+            else if (!/^[6-9]\d{9}$/.test(phone)) errors.contact_number = 'Enter a 10-digit mobile number starting with 6, 7, 8, or 9.';
+            var email = String(fields.communication_email || '').trim();
+            if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.communication_email = 'Enter a valid email.';
+            var zip = String(fields.zipCode || '').trim();
+            if (zip && !/^\d{6}$/.test(zip)) errors.zipCode = 'Enter a 6-digit PIN code.';
+            var referredBy = String(fields.referred_by || '').trim();
+            if (referredBy && !/^\d+$/.test(referredBy)) errors.referred_by = 'Enter the referrer id as a number.';
+            required('fulfillment_type', 'Fulfilment');
+            vendorCreateState.errors = errors;
+            return Object.keys(errors).length === 0;
+        }
+
+        function submitVendorCreate() {
+            vendorCreateState.error = '';
+            vendorCreateState.errorResponse = null;
+            if (vendorCreateState.createdId) return;
+            if (!validateVendorCreate()) {
+                vendorCreateState.restoreFocus = 'vc-' + Object.keys(vendorCreateState.errors)[0];
+                vendorCreateState.restoreCaret = null;
+                return;
+            }
+            var fields = vendorCreateState.fields;
+            if (String(fields.contact_number || '').trim() === '9912149001') {
+                var failure = {
+                    success: false,
+                    status: '400',
+                    timestamp: '2026-12-07T08:58:05.4453911',
+                    failure_reason: 'Vendor profile already existed for this mobile #9912149001 with profile ID #647',
+                    user_message: 'Please check the input request and try again.',
+                    api_details: [],
+                    reason_code: '400'
+                };
+                vendorCreateState.errorResponse = failure;
+                vendorCreateState.errors = { contact_number: failure.failure_reason };
+                vendorCreateState.restoreFocus = 'vc-contact_number';
+                vendorCreateState.restoreCaret = null;
+                vendorCreateState.scrollTo = 'vendor-create-error';
+                return;
+            }
+            var response = {
+                timestamp: '2026-12-07T08:56:50.844536',
+                success: true,
+                status: 201,
+                data: {
+                    id: 647,
+                    message: 'Vendor profile created successfully.'
+                }
+            };
+            var today = new Date();
+            function pad(value) { return value < 10 ? '0' + value : String(value); }
+            PLATFORM_VENDORS.push({
+                id: response.data.id,
+                business_name: fields.business_name.trim(),
+                status: 'INACTIVE',
+                approval_status: 'PENDING',
+                owner_name: fields.owner_name.trim(),
+                contact_number: '91' + fields.contact_number.trim(),
+                user_id: 17120,
+                business_type: fields.business_type,
+                create_date: pad(today.getDate()) + '-' + pad(today.getMonth() + 1) + '-' + today.getFullYear(),
+                subscription_status: 'Inactive'
+            });
+            vendorCreateState.createResponse = response;
+            vendorCreateState.createdId = response.data.id;
+            vendorCreateState.notice = response.data.message;
+            vendorCreateState.scrollTo = 'vendor-create-response';
+        }
+
+        function downloadCatalogTemplate() {
+            var csv = '\uFEFF' + CATALOG_TEMPLATE_ROWS.join('\r\n');
+            var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+            var url = URL.createObjectURL(blob);
+            var link = document.createElement('a');
+            link.href = url;
+            link.download = 'vendor-catalog-import-template.csv';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+        }
+
+        var CATALOG_UNITS = ['Acre', 'dozen', 'gr', 'kg', 'L', 'ml', 'pcs', 'Per Visit', 'Per Wash', 'sqft', 'Time Slot'];
+
+        function parseCatalogCsv(text) {
+            var rows = [];
+            var row = [];
+            var cell = '';
+            var quoted = false;
+            var src = String(text || '').replace(/^\uFEFF/, '');
+            for (var i = 0; i < src.length; i++) {
+                var ch = src.charAt(i);
+                if (quoted) {
+                    if (ch === '"') {
+                        if (src.charAt(i + 1) === '"') { cell += '"'; i++; }
+                        else quoted = false;
+                    } else cell += ch;
+                } else if (ch === '"') quoted = true;
+                else if (ch === ',') { row.push(cell); cell = ''; }
+                else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+                else if (ch !== '\r') cell += ch;
+            }
+            if (cell.length || row.length) { row.push(cell); rows.push(row); }
+            return rows.filter(function (entry) {
+                return entry.some(function (value) { return String(value).trim(); });
+            });
+        }
+
+        function catalogUnitErrors(text) {
+            var rows = parseCatalogCsv(text);
+            var allowed = {};
+            CATALOG_UNITS.forEach(function (unit) { allowed[unit] = true; });
+            var validList = CATALOG_UNITS.join(', ');
+            if (!rows.length) {
+                return [{ row: 1, field: 'unit', value: '', message: 'The CSV needs a header and one row per SKU.' }];
+            }
+            var unitIndex = rows[0].map(function (value) { return value.trim(); }).indexOf('unit');
+            if (unitIndex < 0) {
+                return [{ row: 1, field: 'unit', value: '', message: 'Missing unit column. Valid units: ' + validList }];
+            }
+            var errors = [];
+            for (var i = 1; i < rows.length; i++) {
+                var value = String(rows[i][unitIndex] || '').trim();
+                if (!allowed[value]) {
+                    errors.push({
+                        row: i + 1,
+                        field: 'unit',
+                        value: value,
+                        message: "Unsupported unit '" + value + "'. Valid units: " + validList
+                    });
+                }
+            }
+            return errors;
+        }
+
+        function activeCatalogVendor() {
+            if (vendorCreateState.catalogVendor && vendorCreateState.catalogVendor.id) return vendorCreateState.catalogVendor;
+            return {
+                id: vendorCreateState.createdId,
+                name: String(vendorCreateState.fields.business_name || '').trim() || 'SVADA Traditional Foods'
+            };
+        }
+
+        function findVendor(id) {
+            var numericId = Number(id);
+            for (var i = 0; i < PLATFORM_VENDORS.length; i++) {
+                if (PLATFORM_VENDORS[i].id === numericId) return PLATFORM_VENDORS[i];
+            }
+            return null;
+        }
+
+        function openVendorCatalog(id, name, mobile) {
+            vendorCreateState.mode = 'catalog';
+            vendorCreateState.catalogId = id ? String(id) : '';
+            vendorCreateState.catalogMobile = mobile ? vendorMobile10(mobile) : '';
+            vendorCreateState.catalogVendor = id ? { id: Number(id), name: name || ('Vendor ' + id) } : null;
+            vendorCreateState.catalogFieldErrors = {};
+            vendorCreateState.fileName = '';
+            vendorCreateState.fileText = '';
+            vendorCreateState.importResponse = null;
+            vendorCreateState.imported = false;
+            vendorCreateState.error = '';
+        }
+
+        function validateCatalogIdentity() {
+            var errors = {};
+            var id = String(vendorCreateState.catalogId || '').trim();
+            var mobile = String(vendorCreateState.catalogMobile || '').trim();
+            if (!id) errors.id = 'Vendor id is required.';
+            else if (!/^\d+$/.test(id)) errors.id = 'Enter the vendor id as a number.';
+            if (!mobile) errors.mobile = 'Mobile number is required.';
+            else if (!/^[6-9]\d{9}$/.test(mobile)) errors.mobile = 'Enter a 10-digit mobile number starting with 6, 7, 8, or 9.';
+            var vendor = id && !errors.id ? findVendor(id) : null;
+            if (id && !errors.id && !vendor) errors.id = 'No vendor has this id.';
+            if (vendor && !errors.mobile && vendorMobile10(vendor.contact_number) !== mobile) {
+                errors.mobile = 'This mobile does not match vendor ' + vendor.id + '.';
+            }
+            vendorCreateState.catalogFieldErrors = errors;
+            if (vendor && !errors.id && !errors.mobile) {
+                vendorCreateState.catalogVendor = { id: vendor.id, name: vendor.business_name };
+            }
+            return !errors.id && !errors.mobile;
+        }
+
+        function catalogImportResponse(errors) {
+            var target = activeCatalogVendor();
+            var name = target.name || 'SVADA Traditional Foods';
+            var vendorId = target.id;
+            if (errors.length) {
+                return {
+                    timestamp: '2026-12-07T08:59:37.0566832',
+                    success: true,
+                    status: 200,
+                    data: {
+                        vendor_id: vendorId,
+                        vendor_name: name,
+                        status: 'FAILED',
+                        message: 'Import completed with row errors - see errors list',
+                        categories_created: 0,
+                        categories_existing: 0,
+                        products_created: 0,
+                        products_existing: 0,
+                        total_skus_created: 0,
+                        skus_existing: 0,
+                        rows_failed: errors.length,
+                        errors: errors,
+                        price_entries_created: 0,
+                        subscription_plan_entries_created: 0,
+                        summary: 'Import failed: 0 products (0 new), 0 SKUs created, 0 existing skipped, ' + errors.length + ' rows failed',
+                        sku_count_by_product: {}
+                    }
+                };
+            }
+            return {
+                timestamp: '2026-12-07T09:11:14.3284697',
+                success: true,
+                status: 200,
+                data: {
+                    vendor_id: vendorId,
+                    vendor_name: name,
+                    status: 'SUCCESS',
+                    message: 'Vendor catalog imported successfully',
+                    categories_created: 0,
+                    categories_existing: 2,
+                    products_created: 1,
+                    products_existing: 1,
+                    total_skus_created: 1,
+                    skus_existing: 1,
+                    rows_failed: 0,
+                    price_entries_created: 1,
+                    subscription_plan_entries_created: 0,
+                    summary: 'Import success: 2 products (1 new), 1 SKUs created, 1 existing skipped, 0 rows failed',
+                    sku_count_by_product: { 'Idli 2 Pcs': 1, 'Mango Pickle': 1 },
+                    details: [{
+                        type: 'SKU',
+                        name: 'Idli 2 Pcs 2 pcs',
+                        action: 'EXISTING',
+                        id: 818,
+                        message: 'SKU already exists - skipped'
+                    }]
+                }
+            };
+        }
+
+        function uploadVendorCatalog() {
+            vendorCreateState.error = '';
+            if (!validateCatalogIdentity()) {
+                vendorCreateState.restoreFocus = vendorCreateState.catalogFieldErrors.id ? 'catalog-vendor-id' : 'catalog-vendor-mobile';
+                vendorCreateState.restoreCaret = null;
+                vendorCreateState.scrollTo = 'vendor-catalog-import';
+                return;
+            }
+            if (!vendorCreateState.fileName) {
+                vendorCreateState.error = 'Choose a CSV file.';
+                vendorCreateState.restoreFocus = 'vendor-catalog-file';
+                return;
+            }
+            if (!/\.csv$/i.test(vendorCreateState.fileName)) {
+                vendorCreateState.error = 'Upload a .csv file.';
+                vendorCreateState.restoreFocus = 'vendor-catalog-file';
+                return;
+            }
+            vendorCreateState.importResponse = catalogImportResponse(catalogUnitErrors(vendorCreateState.fileText));
+            vendorCreateState.imported = vendorCreateState.importResponse.data.status === 'SUCCESS';
+            vendorCreateState.scrollTo = 'vendor-import-result';
+        }
+
+        function responseFold(payload) {
+            return '<details class="role-fold"><summary>Response</summary><pre class="role-response">' +
+                esc(JSON.stringify(payload, null, 2)) + '</pre></details>';
+        }
+
+        function vendorCreatedHtml(response) {
+            var name = String(vendorCreateState.fields.business_name || '').trim();
+            return '<div class="role-vendor-create"><button type="button" class="dash-text-link role-vendor-back" data-vendor-action="list">All vendors</button>' +
+                '<section class="role-vendor-sheet role-done" id="vendor-create-response" role="status">' +
+                '<p class="role-kicker">Created</p><h3>' + esc(response.data.message) + '</h3>' +
+                '<p class="dash-lead">' + esc(name) + ' · id ' + esc(response.data.id) + '</p>' +
+                '<p class="dash-lead">Import catalog asks for id ' + esc(response.data.id) + ' and this mobile.</p>' +
+                '<div class="role-vendor-actions"><button type="button" class="btn btn-secondary" data-vendor-action="list">Back to vendors</button>' +
+                '<button type="button" class="btn btn-primary" data-vendor-action="catalog" data-vendor-id="' + esc(response.data.id) +
+                '" data-vendor-name="' + esc(name) + '" data-vendor-mobile="' + esc(vendorCreateState.fields.contact_number) + '">Import catalog</button></div>' +
+                responseFold(response) + '</section></div>';
+        }
+
+        function importResultHtml() {
+            var body = vendorCreateState.importResponse && vendorCreateState.importResponse.data;
+            if (!body) return '';
+            var failed = body.status === 'FAILED';
+            var stats = failed
+                ? '<div><dt>Rows failed</dt><dd>' + esc(body.rows_failed) + '</dd></div>' +
+                    '<div><dt>Products</dt><dd>' + esc(body.products_created) + '</dd></div>' +
+                    '<div><dt>SKUs</dt><dd>' + esc(body.total_skus_created) + '</dd></div>'
+                : '<div><dt>Products created</dt><dd>' + esc(body.products_created) + '</dd></div>' +
+                    '<div><dt>SKUs created</dt><dd>' + esc(body.total_skus_created) + '</dd></div>' +
+                    '<div><dt>Prices</dt><dd>' + esc(body.price_entries_created) + '</dd></div>' +
+                    '<div><dt>Rows failed</dt><dd>' + esc(body.rows_failed) + '</dd></div>';
+            var errorRows = failed && body.errors
+                ? '<div class="dash-table-wrap"><table class="dash-table role-import-errors"><thead><tr><th>Row</th><th>Field</th><th>Value</th><th>Message</th></tr></thead><tbody>' +
+                    body.errors.map(function (item) {
+                        return '<tr><td>' + esc(item.row) + '</td><td>' + esc(item.field) + '</td><td>' + esc(item.value) +
+                            '</td><td>' + esc(item.message) + '</td></tr>';
+                    }).join('') + '</tbody></table></div>'
+                : '';
+            var skuCounts = !failed && body.sku_count_by_product
+                ? '<ul class="role-import-details">' + Object.keys(body.sku_count_by_product).map(function (product) {
+                    return '<li><span class="role-import-kind">Product</span><span>' + esc(product) +
+                        '</span><span class="role-import-action">' + esc(body.sku_count_by_product[product]) + '</span></li>';
+                }).join('') + '</ul>'
+                : '';
+            var details = !failed && body.details
+                ? '<ul class="role-import-details">' + body.details.map(function (item) {
+                    return '<li><span class="role-import-kind">' + esc(item.type) + '</span><span>' + esc(item.name) +
+                        '</span><span class="role-import-action">' + esc(item.action) + '</span></li>';
+                }).join('') + '</ul>'
+                : '';
+            return '<section class="role-vendor-sheet role-import-result' + (failed ? ' is-error' : '') +
+                '" id="vendor-import-result" role="' + (failed ? 'alert' : 'status') + '">' +
+                '<p class="role-kicker">' + esc(body.status) + '</p><h3>' + esc(body.message) + '</h3>' +
+                '<p class="dash-lead">' + esc(body.summary) + '</p><dl class="role-import-stats">' + stats + '</dl>' +
+                errorRows + skuCounts + details + responseFold(vendorCreateState.importResponse) + '</section>';
+        }
+
+        function catalogIdentityField(key, inputId, label, value, hint) {
+            var error = vendorCreateState.catalogFieldErrors[key];
+            return '<div><label class="md-field-label" for="' + inputId + '">' + esc(label) +
+                ' <span class="role-req" aria-hidden="true">*</span></label>' +
+                '<input id="' + inputId + '" class="field" inputmode="numeric" autocomplete="off" value="' + esc(value) +
+                '" data-vendor-catalog-field="' + key + '"' +
+                (error ? ' aria-invalid="true" aria-describedby="' + inputId + '-error"' : (hint ? ' aria-describedby="' + inputId + '-hint"' : '')) + '>' +
+                (hint ? '<p class="md-field-hint" id="' + inputId + '-hint">' + esc(hint) + '</p>' : '') +
+                (error ? '<p class="role-field-error" id="' + inputId + '-error">' + esc(error) + '</p>' : '') +
+                '</div>';
+        }
+
+        function vendorCatalogHtml() {
+            var idValue = vendorCreateState.catalogId || '';
+            var mobileValue = vendorCreateState.catalogMobile || '';
+            var match = findVendor(idValue);
+            var matched = match && vendorMobile10(match.contact_number) === mobileValue;
+            var fileLabel = vendorCreateState.fileName || 'No file chosen';
+            var clearFile = vendorCreateState.fileName
+                ? '<button type="button" class="dash-text-link role-catalog-link" data-vendor-action="clear-file">Remove file</button>'
+                : '';
+            var catalogError = vendorCreateState.error
+                ? '<p class="role-field-error" role="alert">' + esc(vendorCreateState.error) + '</p>'
+                : '';
+            return '<div class="role-vendor-create"><button type="button" class="dash-text-link role-vendor-back" data-vendor-action="list">All vendors</button>' +
+                '<section class="role-vendor-sheet" id="vendor-catalog-import">' +
+                '<h2>Import catalog</h2><p class="dash-lead">Enter the vendor id and mobile from the created profile, then choose the CSV.</p>' +
+                '<div class="role-vendor-grid">' +
+                catalogIdentityField('id', 'catalog-vendor-id', 'Vendor id', idValue, 'From the profile response, for example 647.') +
+                catalogIdentityField('mobile', 'catalog-vendor-mobile', 'Mobile number', mobileValue, '10-digit mobile on that profile.') +
+                '</div>' +
+                (matched ? '<p class="md-field-hint">Store: ' + esc(match.business_name) + '</p>' : '') +
+                '<div class="role-import-actions"><button type="button" class="btn btn-secondary" data-vendor-action="template">Download sample CSV</button></div>' +
+                '<p class="md-field-hint">The sample uses unit g, which the import rejects. Use gr, kg, ml, or pcs.</p>' +
+                '<div class="role-drop"><input id="vendor-catalog-file" type="file" accept=".csv,text/csv" aria-label="Catalog CSV" data-vendor-catalog-file>' +
+                '<p>Drop a CSV here, or choose a file</p><p class="role-drop-file">' + esc(fileLabel) + '</p></div>' +
+                clearFile + catalogError +
+                '<button type="button" class="btn btn-primary" data-vendor-action="upload">Upload catalog</button></section>' +
+                importResultHtml() + '</div>';
+        }
+
+        function vendorCreateHtml() {
+            if (vendorCreateState.mode === 'catalog') return vendorCatalogHtml();
+            var saved = vendorCreateState.createdId != null;
+            var response = vendorCreateState.createResponse;
+            if (saved && response) return vendorCreatedHtml(response);
+            var failure = vendorCreateState.errorResponse;
+            var failureHtml = failure
+                ? '<div class="role-alert" id="vendor-create-error" role="alert"><strong>' + esc(failure.user_message) +
+                    '</strong><p>' + esc(failure.failure_reason) + '</p>' + responseFold(failure) + '</div>'
+                : '';
+            var errorKeys = Object.keys(vendorCreateState.errors);
+            var summary = errorKeys.length && !failure
+                ? '<p class="role-field-error" role="alert">Fix the highlighted fields.</p>'
+                : '';
+            var form = '<form class="role-vendor-form" data-query="vendor-create" novalidate><div class="role-vendor-sheet">' +
+                '<p class="role-section-label">Business</p><div class="role-vendor-grid">' +
+                vendorCreateField('business_name', 'Business name', { required: true, autocomplete: 'organization' }) +
+                vendorCreateField('business_type', 'Business type', {
+                    required: true,
+                    kind: 'select',
+                    options: [
+                        { value: '', label: 'Choose a type' },
+                        { value: 'Traditional Foods', label: 'Traditional Foods' },
+                        { value: 'Grocery', label: 'Grocery' },
+                        { value: 'Dairy', label: 'Dairy' },
+                        { value: 'Bakery', label: 'Bakery' },
+                        { value: 'Pooja', label: 'Pooja' },
+                        { value: 'Staples', label: 'Staples' },
+                        { value: 'Agriculture', label: 'Agriculture' }
+                    ]
+                }) +
+                vendorCreateField('description', 'Description', { kind: 'textarea', wide: true }) +
+                '</div><p class="role-section-label">Contact</p><div class="role-vendor-grid">' +
+                vendorCreateField('owner_name', 'Owner name', { required: true, autocomplete: 'name' }) +
+                vendorCreateField('contact_person', 'Contact person', { required: true, autocomplete: 'name' }) +
+                vendorCreateField('contact_number', 'Contact number', {
+                    required: true,
+                    inputmode: 'numeric',
+                    maxlength: '10',
+                    autocomplete: 'tel',
+                    hint: '10-digit mobile number, starting with 6, 7, 8, or 9.'
+                }) +
+                vendorCreateField('communication_email', 'Email', { type: 'email', autocomplete: 'email' }) +
+                '</div><p class="role-section-label">Address</p><div class="role-vendor-grid">' +
+                vendorCreateField('address1', 'Address', { wide: true, autocomplete: 'address-line1' }) +
+                vendorCreateField('city', 'City', { autocomplete: 'address-level2' }) +
+                vendorCreateField('district', 'District') +
+                vendorCreateField('state', 'State', { autocomplete: 'address-level1' }) +
+                vendorCreateField('zipCode', 'PIN code', { inputmode: 'numeric', maxlength: '6', autocomplete: 'postal-code', hint: '6-digit PIN code.' }) +
+                vendorCreateField('country', 'Country', { autocomplete: 'country-name' }) +
+                '</div><p class="role-section-label">Referral</p><div class="role-vendor-grid">' +
+                vendorCreateField('referred_source', 'Referred source', {
+                    kind: 'select',
+                    options: [
+                        { value: '', label: 'Choose a source' },
+                        { value: 'FIELD_SALES', label: 'Field sales' }
+                    ]
+                }) +
+                vendorCreateField('referred_by', 'Referred by', { inputmode: 'numeric', placeholder: '1001', hint: 'Referrer id, for example 1001.' }) +
+                vendorCreateField('fulfillment_type', 'Fulfilment', {
+                    required: true,
+                    kind: 'select',
+                    wide: true,
+                    options: [
+                        { value: '', label: 'Choose fulfilment' },
+                        { value: 'HOME_DELIVERY', label: 'Home delivery' },
+                        { value: 'STORE_PICKUP', label: 'Store pickup' },
+                        { value: 'BOTH', label: 'Home delivery and store pickup' }
+                    ]
+                }) +
+                '</div>' +
+                '<div class="role-vendor-actions"><button type="button" class="btn btn-secondary" data-vendor-action="list">Cancel</button>' +
+                '<button type="submit" class="btn btn-primary">Create vendor</button></div></div></form>';
+            return '<div class="role-vendor-create"><button type="button" class="dash-text-link role-vendor-back" data-vendor-action="list">All vendors</button>' +
+                '<div><h2>Add vendor</h2><p class="dash-lead">Save the store once. Import its catalog CSV later, from the vendor row.</p></div>' +
+                failureHtml + summary + form + '</div>';
+        }
+
         function vendorListHtml() {
             var view = vendorListView();
             var count = view.matches.length;
@@ -2096,6 +2688,9 @@
                         return '<tr><td><button type="button" class="dash-text-link role-store-link" data-open-store="' +
                             esc(vendor.business_name) + '">' + esc(vendor.business_name) + '</button>' +
                             (phone ? '<span class="role-vendor-phone">' + esc(phone) + '</span>' : '') +
+                            '<button type="button" class="dash-text-link role-catalog-link" data-vendor-action="catalog" data-vendor-id="' +
+                            esc(vendor.id) + '" data-vendor-name="' + esc(vendor.business_name) + '" data-vendor-mobile="' +
+                            esc(vendorMobile10(vendor.contact_number)) + '">Catalog</button>' +
                             '</td><td>' + esc(vendor.owner_name || '') + '</td><td>' + esc(vendor.business_type || '') +
                             '</td><td>' + esc(vendorStoreState(vendor)) + '</td><td>' + esc(vendor.subscription_status || '') +
                             '</td><td>' + esc(vendor.create_date || '') + '</td></tr>';
@@ -2112,7 +2707,9 @@
                     (vendorListState.page + 1) + '"' + (view.last ? ' disabled' : '') + '>Next</button></nav>'
                 : '';
             var total = count === 1 ? '1 vendor' : count + ' vendors';
-            return filters + '<p class="role-owner">' + total + '</p>' + body + pager;
+            var add = '<div class="role-vendor-toolbar"><button type="button" class="btn btn-secondary" data-vendor-action="import">Import catalog</button>' +
+                '<button type="button" class="btn btn-primary" data-vendor-action="add">Add vendor</button></div>';
+            return add + filters + '<p class="role-owner">' + total + '</p>' + body + pager;
         }
 
         function render() {
@@ -2149,8 +2746,9 @@
                 banner.innerHTML = startingBanner;
             }
 
+            var addingVendor = screen.workspace === 'vendors' && vendorCreateState.mode !== 'list';
             var html = '';
-            if (screen.workspace !== 'catalog' && screen.workspace !== 'categories') {
+            if (screen.workspace !== 'catalog' && screen.workspace !== 'categories' && !addingVendor) {
                 html += '<section class="dash-panel"><p class="role-kicker">' + esc(current.label) +
                     '</p><p class="dash-lead">' + esc(screen.blurb) + '</p><p class="role-owner">Owner: ' +
                     esc(screen.owner) + '</p></section>';
@@ -2159,7 +2757,7 @@
             if (screen.workspace === 'catalog') html += catalogHtml();
             else if (screen.workspace === 'categories') html += categoryHtml();
             else if (screen.workspace === 'customers') html += customerHtml();
-            else if (screen.workspace === 'vendors') html += vendorListHtml();
+            else if (screen.workspace === 'vendors') html += addingVendor ? vendorCreateHtml() : vendorListHtml();
             else if (screen.workspace === 'orders') html += orderHtml();
             else if (screen.rows) html += tableHtml(screen);
             if (screen.uploads) html += uploadsHtml(screen.uploads);
@@ -2176,8 +2774,9 @@
             var workState = screen.workspace === 'categories' ? categoryState
                 : screen.workspace === 'customers' ? customerState
                 : screen.workspace === 'orders' ? orderState
-                : screen.workspace === 'vendors' ? vendorListState
-                : catalogState;
+                : screen.workspace === 'vendors'
+                    ? (vendorCreateState.mode === 'list' ? vendorListState : vendorCreateState)
+                    : catalogState;
             var editorId = screen.workspace === 'categories' ? 'category-editor' : 'catalog-editor';
             if (workState.restoreFocus) {
                 var focusEl = document.getElementById(workState.restoreFocus);
@@ -2198,6 +2797,12 @@
                     editor.scrollIntoView({ block: 'start' });
                 }
             }
+            if (vendorCreateState.scrollTo) {
+                var scrollId = vendorCreateState.scrollTo;
+                vendorCreateState.scrollTo = '';
+                var scrollEl = document.getElementById(scrollId);
+                if (scrollEl) scrollEl.scrollIntoView({ block: 'start' });
+            }
         }
 
         document.querySelector('.role-switch').addEventListener('click', function (event) {
@@ -2217,6 +2822,7 @@
             categoryState.notice = '';
             categoryState.error = '';
             categoryState.preview = false;
+            vendorCreateState.mode = 'list';
             render();
         });
 
@@ -2225,6 +2831,7 @@
             if (!button) return;
             state.orderId = null;
             state.view = button.getAttribute('data-view');
+            if (state.view === 'vendors') vendorCreateState.mode = 'list';
             render();
         });
 
@@ -2242,6 +2849,7 @@
             if (!kind) return;
             event.preventDefault();
             if (kind === 'vendors') applyVendorSearch();
+            if (kind === 'vendor-create') submitVendorCreate();
             if (kind === 'customers') applyCustomerSearch();
             if (kind === 'orders') applyOrderSearch();
             render();
@@ -2258,9 +2866,58 @@
             }
             var vendorButton = event.target.closest('[data-vendor-action]');
             if (vendorButton && !vendorButton.disabled) {
-                vendorListState.page = Number(vendorButton.getAttribute('data-page')) || 0;
-                render();
-                return;
+                var vendorAction = vendorButton.getAttribute('data-vendor-action');
+                if (vendorAction === 'page') {
+                    vendorListState.page = Number(vendorButton.getAttribute('data-page')) || 0;
+                    render();
+                    return;
+                }
+                if (vendorAction === 'import') {
+                    openVendorCatalog('', '', '');
+                    render();
+                    return;
+                }
+                if (vendorAction === 'catalog') {
+                    openVendorCatalog(
+                        vendorButton.getAttribute('data-vendor-id'),
+                        vendorButton.getAttribute('data-vendor-name'),
+                        vendorButton.getAttribute('data-vendor-mobile')
+                    );
+                    render();
+                    return;
+                }
+                if (vendorAction === 'add') {
+                    if (vendorCreateState.createdId) resetVendorDraft();
+                    vendorCreateState.mode = 'profile';
+                    vendorCreateState.notice = '';
+                    vendorCreateState.error = '';
+                    render();
+                    return;
+                }
+                if (vendorAction === 'list') {
+                    vendorCreateState.mode = 'list';
+                    if (vendorCreateState.createdId) vendorListState.page = 999;
+                    render();
+                    return;
+                }
+                if (vendorAction === 'template') {
+                    downloadCatalogTemplate();
+                    return;
+                }
+                if (vendorAction === 'clear-file') {
+                    vendorCreateState.fileName = '';
+                    vendorCreateState.fileText = '';
+                    vendorCreateState.importResponse = null;
+                    vendorCreateState.imported = false;
+                    vendorCreateState.error = '';
+                    render();
+                    return;
+                }
+                if (vendorAction === 'upload') {
+                    uploadVendorCatalog();
+                    render();
+                    return;
+                }
             }
             var customerButton = event.target.closest('[data-customer-action]');
             if (customerButton && !customerButton.disabled) {
@@ -2316,6 +2973,32 @@
             onCatalogClick(event);
         });
         document.getElementById('role-panel').addEventListener('input', function (event) {
+            var catalogIdentity = event.target.getAttribute && event.target.getAttribute('data-vendor-catalog-field');
+            if (catalogIdentity) {
+                var digits = String(event.target.value || '').replace(/\D/g, '');
+                if (catalogIdentity === 'id') vendorCreateState.catalogId = digits.slice(0, 8);
+                if (catalogIdentity === 'mobile') vendorCreateState.catalogMobile = digits.slice(0, 10);
+                if (vendorCreateState.catalogFieldErrors[catalogIdentity]) delete vendorCreateState.catalogFieldErrors[catalogIdentity];
+                vendorCreateState.importResponse = null;
+                vendorCreateState.error = '';
+                vendorCreateState.restoreFocus = event.target.id;
+                vendorCreateState.restoreCaret = typeof event.target.selectionStart === 'number' ? event.target.selectionStart : null;
+                render();
+                return;
+            }
+            var createField = event.target.getAttribute && event.target.getAttribute('data-vendor-create');
+            if (createField && event.target.tagName !== 'SELECT') {
+                vendorCreateState.fields[createField] = event.target.value;
+                if (vendorCreateState.errors[createField]) delete vendorCreateState.errors[createField];
+                if (createField === 'contact_number') vendorCreateState.errorResponse = null;
+                vendorCreateState.restoreFocus = event.target.id;
+                var caretField = event.target.tagName === 'TEXTAREA' || event.target.type === 'text' || event.target.type === 'search';
+                vendorCreateState.restoreCaret = caretField && typeof event.target.selectionStart === 'number'
+                    ? event.target.selectionStart
+                    : null;
+                render();
+                return;
+            }
             if (event.target.getAttribute && event.target.getAttribute('data-vendor-field') === 'query') {
                 vendorListState.query = event.target.value;
                 vendorListState.restoreFocus = 'vendor-search';
@@ -2349,6 +3032,41 @@
         document.getElementById('role-panel').addEventListener('change', function (event) {
             var input = event.target;
             if (!input.matches) return;
+            if (input.hasAttribute('data-vendor-catalog-file')) {
+                var catalogFile = input.files && input.files[0];
+                vendorCreateState.importResponse = null;
+                vendorCreateState.imported = false;
+                vendorCreateState.error = '';
+                if (!catalogFile) {
+                    vendorCreateState.fileName = '';
+                    vendorCreateState.fileText = '';
+                    render();
+                    return;
+                }
+                var catalogReader = new FileReader();
+                catalogReader.onload = function () {
+                    vendorCreateState.fileName = catalogFile.name;
+                    vendorCreateState.fileText = String(catalogReader.result || '');
+                    render();
+                };
+                catalogReader.onerror = function () {
+                    vendorCreateState.fileName = catalogFile.name;
+                    vendorCreateState.fileText = '';
+                    vendorCreateState.error = 'The CSV could not be read.';
+                    render();
+                };
+                catalogReader.readAsText(catalogFile);
+                return;
+            }
+            if (input.getAttribute('data-vendor-create')) {
+                vendorCreateState.fields[input.getAttribute('data-vendor-create')] = input.value;
+                var createKey = input.getAttribute('data-vendor-create');
+                if (vendorCreateState.errors[createKey]) delete vendorCreateState.errors[createKey];
+                vendorCreateState.restoreFocus = input.id;
+                vendorCreateState.restoreCaret = null;
+                render();
+                return;
+            }
             if (input.matches('input[type="file"]') && input.hasAttribute('data-category-file')) {
                 onCategoryFile(input);
                 return;

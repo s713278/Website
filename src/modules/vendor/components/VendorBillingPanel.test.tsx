@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createVendorBillingMockService, createVendorBillingPreviewService, type VendorBillingService } from '@/shared/api'
 import * as checkout from '@/shared/payments/razorpay-checkout'
 import { VendorBillingPanel } from './VendorBillingPanel'
@@ -12,7 +12,7 @@ const vendorId = '900001'
 const config = { keyId: 'rzp_test_fixture', immediateSubscriptionId: 'sub_immediate', futureSubscriptionId: 'sub_future', futureStartAt: '2026-10-15T10:00:00Z' }
 const callback = { razorpay_payment_id: 'pay_fixture', razorpay_subscription_id: 'sub_future', razorpay_signature: 'unverified-fixture' }
 
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('VendorBillingPanel', () => {
   it('shows independent trial, authorisation and fee facts; simulated setup preserves the trial', async () => {
@@ -383,6 +383,9 @@ describe('VendorBillingPanel', () => {
   })
 
   it('queues the boundary read when a billing action is still in flight', async () => {
+    // The test owns the clock: on a real one the boundary timer raced the findBy* timeout.
+    vi.useFakeTimers()
+    const wait = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
     const service = createVendorBillingMockService('trial_active')
     const originalRead = service.getStatus
     const initial = await originalRead(vendorId)
@@ -395,12 +398,15 @@ describe('VendorBillingPanel', () => {
     let resolvePrepare!: (attempt: typeof prepared) => void
     vi.spyOn(service, 'prepareCheckout').mockImplementation(() => new Promise((resolve) => { resolvePrepare = resolve }))
     render(<VendorBillingPanel service={service} vendorId={vendorId} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Pay Now' }))
-    await screen.findByText(/Last confirmed billing snapshot is stale/)
+    await wait()
+    fireEvent.click(screen.getByRole('button', { name: 'Pay Now' }))
+    await wait(1000)
+    expect(screen.getByText(/Last confirmed billing snapshot is stale/)).toBeTruthy()
     expect(read).toHaveBeenCalledTimes(1)
     resolvePrepare({ ...prepared, expected: { ...prepared.expected, chargeAt: boundary } })
-    await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(screen.queryByText(/Last confirmed billing snapshot is stale/)).toBeNull())
+    await wait()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText(/Last confirmed billing snapshot is stale/)).toBeNull()
   })
 
   it('explains restricted access from the supplied visibility and capabilities', async () => {
