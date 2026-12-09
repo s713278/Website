@@ -160,7 +160,7 @@ package, and edits to it are picked up by `vite dev` immediately.
 
 | File | Job |
 |---|---|
-| `config.ts` | Module-level config singleton: `baseURL`, `timeoutMs` (15 s), `onUnauthorized`. `getApiBaseUrl()` reads `VITE_API_BASE_URL`, falling back to the hardcoded Render staging URL. |
+| `config.ts` | Module-level config singleton: `baseURL`, `timeoutMs` (15 s), `onUnauthorized`. `getApiBaseUrl()` reads `VITE_API_BASE_URL`, falling back to the hardcoded QA API URL. |
 | `http.ts` | Creates the Axios instance and both interceptors; exports the `apiGet`/`apiPost`/`apiPut`/`apiPatch`/`apiDelete` primitives plus `apiRequest`, `unwrapData`, `getHttp`, `resetHttpClient`. |
 | `refresh.ts` | `refreshAccessToken()` — single-flight refresh against `POST /v1/auth/refresh`. |
 | `tokens.ts` | localStorage token store, keys `mithra_access_token` / `mithra_refresh_token`. All access is try/catch-wrapped so SSR/private-mode never throws. |
@@ -1458,10 +1458,10 @@ backend change and commit the diff.
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `VITE_API_BASE_URL` | Backend base URL | `https://subscriptionapp-wgf8.onrender.com/api` — also hardcoded as the fallback in `getApiBaseUrl()`, so an unset var silently points at staging |
+| `VITE_API_BASE_URL` | Backend base URL | `https://qa-api.mithradirect.com/api` — also hardcoded as the fallback in `getApiBaseUrl()`, so an unset var silently points at QA |
 | `VITE_USE_API` | `'true'`/`'1'` → live API; anything else → demo mode | **`false`** in both `.env` and `.env.example` — the app runs on fixtures unless you change this |
 | `VITE_APP_ENV` | General environment label | `development` |
-| `OPENAPI_URL` | Overrides the Swagger URL `fetch-openapi.mjs` pulls | `https://subscriptionapp-wgf8.onrender.com/api/v3/api-docs` |
+| `OPENAPI_URL` | Overrides the Swagger URL `fetch-openapi.mjs` pulls | `https://qa-api.mithradirect.com/api/v3/api-docs` |
 
 `VITE_SAMPLE_VENDOR_ID` is referenced in `API_GAPS.md` as a workaround but is **not read by
 any code in this repo** — treat it as a proposal, not a supported knob.

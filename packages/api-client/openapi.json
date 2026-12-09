@@ -20,7 +20,7 @@
   },
   "servers": [
     {
-      "url": "https://qa.mithradirect.com/api",
+      "url": "https://qa-api.mithradirect.com/api",
       "description": "Generated server url"
     }
   ],

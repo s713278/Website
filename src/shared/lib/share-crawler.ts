@@ -6,7 +6,7 @@ import {
 } from './share-preview'
 
 /** Same host as `VITE_API_BASE_URL` when the worker has no `API_BASE_URL`. */
-export const DEFAULT_API_BASE = 'https://qa.mithradirect.com/api'
+export const DEFAULT_API_BASE = 'https://qa-api.mithradirect.com/api'
 
 /**
  * HTML for a link-preview crawler. A normal browser gets null and the app.
