@@ -92,10 +92,19 @@ _Avoid_: custom product, private product, vendor product
 ### Platform administration
 
 **Administrator**:
-A person who maintains the **platform categories** and **platform products** for the whole
-marketplace; their edits to a platform product are its **catalog default**. A person can be an
-administrator and a vendor at once; the two roles never edit each other's records.
+A person who maintains **platform categories** and **platform products** for the whole marketplace
+(their edits to a platform product are its **catalog default**) and can open any vendor's store as
+a **managed store** to inspect or edit it while remaining an administrator. A person may also hold
+a vendor role incidentally; switching to their own vendor role is separate from managing another
+vendor's store.
 _Avoid_: admin (in prose), superuser, staff, operator
+
+**Managed store**:
+A vendor's store opened by an **administrator** from the platform vendor list to inspect orders,
+customers and settings or edit catalog and storefront assets on the vendor's behalf, while keeping
+the administrator's own identity. **Platform membership** and billing stay on the vendor's own
+sign-in.
+_Avoid_: impersonation, mimic, act-as, spoofed vendor
 
 ### Modes
 
