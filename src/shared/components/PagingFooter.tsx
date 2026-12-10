@@ -6,12 +6,13 @@ import { cn } from '@/shared/lib/utils'
  * A list's footer: Previous and Next, and where the list is. `page` is 0-based. Passing `onPageSize`
  * adds the rows-per-page picker the admin lists offer.
  */
-export function PagingFooter({ page, totalPages, onPage, pageSize, onPageSize }: {
+export function PagingFooter({ page, totalPages, onPage, pageSize, onPageSize, pageSizes = PAGE_SIZES }: {
   page: number
   totalPages: number
   onPage: (page: number) => void
   pageSize?: number
   onPageSize?: (pageSize: number) => void
+  pageSizes?: readonly number[]
 }) {
   const controls = (
     <>
@@ -56,7 +57,7 @@ export function PagingFooter({ page, totalPages, onPage, pageSize, onPageSize }:
           value={pageSize}
           onChange={(event) => onPageSize(Number(event.target.value))}
         >
-          {PAGE_SIZES.map((size) => (
+          {pageSizes.map((size) => (
             <option key={size} value={size}>
               {size}
             </option>

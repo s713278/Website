@@ -1,81 +1,92 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
+import {
+  BILLING_STATE_FILTER_OPTIONS,
+  formatVendorJoinedDate,
+  formatVendorPhone,
+  presentVendorBillingState,
+  presentVendorStoreState,
+  STORE_STATE_FILTER_OPTIONS,
+  VENDOR_PAGE_SIZES,
+} from '@/modules/admin/lib/vendor-list'
 import { PagingFooter } from '@/shared/components/PagingFooter'
-import { PAGE_SIZES } from '@/shared/lib/list-paging'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import { getErrorMessage, platformVendorsService, type PlatformPage, type PlatformVendorRow } from '@/shared/api'
-import { LoadError, SearchField, Spinner } from '@/shared/components'
+import { Badge, Button, LoadError, SearchField, Spinner } from '@/shared/components'
+import { LIST_SELECT_CLASS } from '@/shared/lib/list-paging'
 import { cn } from '@/shared/lib/utils'
 
-const SEARCH_DELAY_MS = 300
-
-
-/**
- * A store's condition, in the words the vendor dashboard uses, from the two states the vendor
- * list carries. It follows the vendor side's ranking: suspension and rejection first, then an
- * account that is not active yet is still setting up, then approval decides open or under
- * review. The list carries no setup progress, so an active store with setup steps left reads by
- * its approval. Approval is shown as recorded: `PENDING` is under review here, without the vendor
- * side's interim reading of it as approved. `null` when the response cannot decide it.
- */
-function vendorStoreState(vendor: Pick<PlatformVendorRow, 'vendorStatus' | 'approvalStatus'>): string | null {
-  const status = vendor.vendorStatus?.toUpperCase() ?? null
-  const approval = vendor.approvalStatus?.toUpperCase() ?? null
-  if (status === 'SUSPENDED') return 'Suspended'
-  if (approval === 'REJECTED') return 'Rejected'
-  if (status === null) return null
-  if (status !== 'ACTIVE') return 'Setting up'
-  if (approval === 'APPROVED' || approval === 'ACTIVE') return 'Open'
-  return approval === null ? null : 'Under review'
-}
-
+const FIELD_LABEL = 'grid gap-1.5 text-sm font-semibold text-foreground'
 const HEAD_CELL = 'px-2.5 pb-2 text-left text-xs font-bold tracking-wide text-[var(--md-muted)] uppercase first:pl-0'
 const CELL = 'px-2.5 py-3 align-top first:pl-0'
 
-/** One vendor. Read-only: the row neither opens nor offers any action. */
+function QuietDash() {
+  return <span className="text-[var(--md-muted)]">—</span>
+}
+
+/** One vendor row in the 6-column platform directory. */
 function VendorRow({ vendor }: { vendor: PlatformVendorRow }) {
-  const [area, ...moreAreas] = vendor.areas
+  const phone = formatVendorPhone(vendor.phone)
+  const storeState = presentVendorStoreState(vendor)
+  const billingState = presentVendorBillingState(vendor.subscriptionStatus)
+  const joined = formatVendorJoinedDate(vendor.createdAt)
+
   return (
     <tr className="border-b border-[var(--vc-edge)]">
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
         <span className="block leading-snug font-medium [overflow-wrap:anywhere]">{vendor.name}</span>
-        {vendor.phone ? <span className="vc-num block text-xs text-[var(--md-muted)]">{vendor.phone}</span> : null}
+        {phone ? <span className="vc-num block text-xs text-[var(--md-muted)]">{phone}</span> : null}
       </th>
-      <td className={cn(CELL, 'vc-num whitespace-nowrap')} title={moreAreas.length ? vendor.areas.join(', ') : undefined}>
-        {area ?? null}
-        {moreAreas.length ? <span className="text-[var(--md-muted)]"> +{moreAreas.length}</span> : null}
+      <td className={cn(CELL, '[overflow-wrap:anywhere]')}>
+        {vendor.ownerName ?? <QuietDash />}
       </td>
-      <td className={CELL}>{vendorStoreState(vendor)}</td>
+      <td className={cn(CELL, '[overflow-wrap:anywhere]')}>
+        {vendor.businessType ?? <QuietDash />}
+      </td>
+      <td className={cn(CELL, 'whitespace-nowrap')}>
+        {storeState ? <Badge tone={storeState.tone}>{storeState.label}</Badge> : <QuietDash />}
+      </td>
+      <td className={cn(CELL, 'whitespace-nowrap')}>
+        {billingState ? <Badge tone={billingState.tone}>{billingState.label}</Badge> : <QuietDash />}
+      </td>
+      <td className={cn(CELL, 'vc-num whitespace-nowrap text-[var(--md-muted)]')}>
+        {joined ?? <QuietDash />}
+      </td>
     </tr>
   )
 }
 
+type AppliedFilters = {
+  searchKey: string
+  status: string
+  subscriptionStatus: string
+}
+
+const EMPTY_FILTERS: AppliedFilters = {
+  searchKey: '',
+  status: '',
+  subscriptionStatus: '',
+}
+
 /**
- * Every vendor on the platform: a read-only, paged list searchable by business name (the backend's
- * search matches nothing else; see API_GAPS.md). Rows show only what the response carried; the
- * list has no plan state, so the reference's Plan column waits on the backend (API_GAPS.md).
+ * Every vendor on the platform: a searchable, filterable 6-column directory with explicit Search
+ * submission and 10/20 paging. Fields not yet returned by the Live API show a quiet dash (`—`).
  */
 export function AdminVendorsPage() {
-  const [search, setSearch] = useState('')
-  const [searchKey, setSearchKey] = useState('')
+  const searchId = useId()
+  const [searchDraft, setSearchDraft] = useState('')
+  const [statusDraft, setStatusDraft] = useState('')
+  const [subscriptionDraft, setSubscriptionDraft] = useState('')
+  const [applied, setApplied] = useState<AppliedFilters>(EMPTY_FILTERS)
   const [page, setPage] = useState(0)
-  const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0])
+  const [pageSize, setPageSize] = useState<number>(VENDOR_PAGE_SIZES[0])
 
   const [vendors, setVendors] = useState<PlatformPage<PlatformVendorRow> | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadToken, setReloadToken] = useState(0)
 
-  // The search applies once typing pauses, and only when the words actually changed.
-  useEffect(() => {
-    const next = search.trim()
-    if (next === searchKey) return
-    const id = window.setTimeout(() => {
-      setSearchKey(next)
-      setPage(0)
-    }, SEARCH_DELAY_MS)
-    return () => window.clearTimeout(id)
-  }, [search, searchKey])
+  const hasActiveFilters = Boolean(applied.searchKey || applied.status || applied.subscriptionStatus)
 
   useEffect(() => {
     let cancelled = false
@@ -83,7 +94,16 @@ export function AdminVendorsPage() {
     setLoading(true)
     setError('')
     void platformVendorsService
-      .list({ page, pageSize, searchKey }, { signal: controller.signal })
+      .list(
+        {
+          page,
+          pageSize,
+          searchKey: applied.searchKey,
+          status: applied.status,
+          subscriptionStatus: applied.subscriptionStatus,
+        },
+        { signal: controller.signal },
+      )
       .then((read) => {
         if (!cancelled) setVendors(read)
       })
@@ -97,7 +117,25 @@ export function AdminVendorsPage() {
       cancelled = true
       controller.abort()
     }
-  }, [page, pageSize, searchKey, reloadToken])
+  }, [page, pageSize, applied.searchKey, applied.status, applied.subscriptionStatus, reloadToken])
+
+  const handleSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setApplied({
+      searchKey: searchDraft.trim(),
+      status: statusDraft,
+      subscriptionStatus: subscriptionDraft,
+    })
+    setPage(0)
+  }
+
+  const handleClearFilters = () => {
+    setSearchDraft('')
+    setStatusDraft('')
+    setSubscriptionDraft('')
+    setApplied(EMPTY_FILTERS)
+    setPage(0)
+  }
 
   const reload = useCallback(() => setReloadToken((token) => token + 1), [])
   const totalPages = Math.max(1, vendors?.totalPages ?? 1)
@@ -107,16 +145,70 @@ export function AdminVendorsPage() {
       title="Platform vendors"
       action={loading && vendors !== null ? <Spinner label="Updating vendors" /> : null}
     >
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <SearchField
-          className="w-full sm:max-w-md"
-          value={search}
-          onChange={setSearch}
-          placeholder="Search by business name…"
-          aria-label="Search vendors"
-          minChars={1}
-        />
-      </div>
+      <form
+        role="search"
+        onSubmit={handleSearch}
+        className="flex flex-col gap-3 md:flex-row md:items-end"
+      >
+        <div className={cn(FIELD_LABEL, 'min-w-0 flex-1')}>
+          <label htmlFor={searchId}>Search</label>
+          <SearchField
+            id={searchId}
+            className="w-full"
+            value={searchDraft}
+            onChange={setSearchDraft}
+            placeholder="Search by store, phone, or owner…"
+            aria-label="Search vendors"
+            minChars={1}
+          />
+        </div>
+
+        <label className={cn(FIELD_LABEL, 'w-full md:w-36 lg:w-44')}>
+          Store state
+          <select
+            className={cn(LIST_SELECT_CLASS, 'w-full font-normal')}
+            value={statusDraft}
+            onChange={(event) => setStatusDraft(event.target.value)}
+          >
+            {STORE_STATE_FILTER_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className={cn(FIELD_LABEL, 'w-full md:w-36 lg:w-44')}>
+          Billing state
+          <select
+            className={cn(LIST_SELECT_CLASS, 'w-full font-normal')}
+            value={subscriptionDraft}
+            onChange={(event) => setSubscriptionDraft(event.target.value)}
+          >
+            {BILLING_STATE_FILTER_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <div className="flex flex-col gap-2 md:shrink-0 md:flex-row">
+          <Button type="submit" className="h-11 w-full md:w-auto">
+            Search
+          </Button>
+          {hasActiveFilters ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full bg-white md:w-auto"
+              onClick={handleClearFilters}
+            >
+              Clear filters
+            </Button>
+          ) : null}
+        </div>
+      </form>
 
       <div className="mt-3.5">
         {vendors === null ? (
@@ -133,29 +225,29 @@ export function AdminVendorsPage() {
               className={cn('transition-opacity motion-reduce:transition-none', loading && 'opacity-60')}
             >
               {vendors.items.length ? (
-                <table className="w-full table-fixed border-collapse text-sm">
-                  <colgroup>
-                    <col />
-                    <col className="w-24 sm:w-[28%]" />
-                    <col className="w-28 sm:w-[28%]" />
-                  </colgroup>
-                  <thead className="border-b border-[var(--vc-edge)]">
-                    <tr>
-                      <th scope="col" className={HEAD_CELL}>Store</th>
-                      <th scope="col" className={HEAD_CELL}>Area</th>
-                      <th scope="col" className={HEAD_CELL}>Store state</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {vendors.items.map((vendor) => (
-                      <VendorRow key={vendor.id} vendor={vendor} />
-                    ))}
-                  </tbody>
-                </table>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[44rem] border-collapse text-sm">
+                    <thead className="border-b border-[var(--vc-edge)]">
+                      <tr>
+                        <th scope="col" className={HEAD_CELL}>Store</th>
+                        <th scope="col" className={HEAD_CELL}>Owner</th>
+                        <th scope="col" className={HEAD_CELL}>Type</th>
+                        <th scope="col" className={HEAD_CELL}>Store state</th>
+                        <th scope="col" className={HEAD_CELL}>Subscription</th>
+                        <th scope="col" className={HEAD_CELL}>Joined</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {vendors.items.map((vendor) => (
+                        <VendorRow key={vendor.id} vendor={vendor} />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               ) : (
                 <p className="px-4 py-8 text-center text-sm text-[var(--md-muted)]">
                   <span className="mb-1 block font-semibold text-foreground">No vendors match</span>
-                  Try another business name.
+                  Try another search or clear filters.
                 </p>
               )}
             </div>
@@ -166,6 +258,7 @@ export function AdminVendorsPage() {
           page={page}
           totalPages={totalPages}
           pageSize={pageSize}
+          pageSizes={VENDOR_PAGE_SIZES}
           onPage={setPage}
           onPageSize={(size) => {
             setPageSize(size)

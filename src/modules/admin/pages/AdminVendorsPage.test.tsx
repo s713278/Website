@@ -10,12 +10,41 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((res) => { resolve = res })
+  return { promise, resolve }
+}
+
 function pageOf(items: PlatformVendorRow[], extra: Partial<PlatformPage<PlatformVendorRow>> = {}): PlatformPage<PlatformVendorRow> {
   return { items, page: 0, pageSize: 10, totalElements: items.length, totalPages: 1, ...extra }
 }
 
-const PICKLES: PlatformVendorRow = { id: 9001, name: 'Sample Pickle House', phone: '5550000101', vendorStatus: 'ACTIVE', approvalStatus: 'APPROVED', areas: ['560038'] }
-const BARE: PlatformVendorRow = { id: 9002, name: 'Sample Spice Corner', phone: null, vendorStatus: null, approvalStatus: null, areas: [] }
+const PICKLES: PlatformVendorRow = {
+  id: 9001,
+  name: 'Sample Pickle House',
+  phone: '5550000101',
+  ownerName: 'Meera Nair',
+  businessType: 'Traditional Foods',
+  vendorStatus: 'ACTIVE',
+  approvalStatus: 'APPROVED',
+  subscriptionStatus: 'ACTIVE',
+  createdAt: '05-01-2026',
+  areas: ['560038'],
+}
+
+const BARE: PlatformVendorRow = {
+  id: 9002,
+  name: 'Sample Spice Corner',
+  phone: null,
+  ownerName: null,
+  businessType: null,
+  vendorStatus: null,
+  approvalStatus: null,
+  subscriptionStatus: null,
+  createdAt: null,
+  areas: [],
+}
 
 function vendorRow(name: string) {
   return screen.findByRole('row', { name: new RegExp(`^${name}`) })
@@ -36,23 +65,48 @@ function lastQuery() {
 }
 
 describe('AdminVendorsPage', () => {
-  it('lists vendors as store, area and store state, without a vendor total', async () => {
+  it('lists vendors in 6 columns with formatted phone and quiet dashes for omitted fields', async () => {
     render(<AdminVendorsPage />)
 
     const table = await screen.findByRole('table')
-    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Store', 'Area', 'Store state'])
-    expect(cellsOf(await vendorRow('Sample Pickle House'))).toEqual(['Sample Pickle House5550000101', '560038', 'Open'])
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+      'Store',
+      'Owner',
+      'Type',
+      'Store state',
+      'Subscription',
+      'Joined',
+    ])
+    expect(cellsOf(await vendorRow('Sample Pickle House'))).toEqual([
+      'Sample Pickle House+91 55500 00101',
+      'Meera Nair',
+      'Traditional Foods',
+      'Open',
+      'Paid',
+      '5 Jan 2026',
+    ])
 
-    // A field the backend did not send is left out, never guessed.
-    expect(cellsOf(await vendorRow('Sample Spice Corner'))).toEqual(['Sample Spice Corner', '', ''])
+    // Fields omitted by the Live API show a quiet dash, never guessed values.
+    expect(cellsOf(await vendorRow('Sample Spice Corner'))).toEqual([
+      'Sample Spice Corner',
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
+    ])
 
-    expect(screen.queryByText(/\b14\b/)).toBeNull()
-    expect(lastQuery()).toEqual({ page: 0, pageSize: 10, searchKey: '' })
+    expect(lastQuery()).toEqual({ page: 0, pageSize: 10, searchKey: '', status: '', subscriptionStatus: '' })
   })
 
-  it('reads the store state from the account and approval states, as the vendor side ranks them', async () => {
-    const row = (id: number, vendorStatus: string | null, approvalStatus: string | null): PlatformVendorRow =>
-      ({ id, name: `Store ${id}`, phone: null, vendorStatus, approvalStatus, areas: [] })
+  it('reads all store states from account and approval status with quiet dash when unknown', async () => {
+    const row = (id: number, vendorStatus: string | null, approvalStatus: string | null): PlatformVendorRow => ({
+      ...BARE,
+      id,
+      name: `Store ${id}`,
+      vendorStatus,
+      approvalStatus,
+    })
     listVendors.mockResolvedValue(pageOf([
       row(1, 'ACTIVE', 'APPROVED'),
       row(2, 'INACTIVE', 'PENDING'),
@@ -63,56 +117,115 @@ describe('AdminVendorsPage', () => {
     ]))
     render(<AdminVendorsPage />)
 
-    const states = await Promise.all([1, 2, 3, 4, 5, 6].map(async (id) => cellsOf(await vendorRow(`Store ${id}`))[2]))
-    expect(states).toEqual(['Open', 'Setting up', 'Under review', 'Suspended', 'Rejected', ''])
+    const states = await Promise.all([1, 2, 3, 4, 5, 6].map(async (id) => cellsOf(await vendorRow(`Store ${id}`))[3]))
+    expect(states).toEqual(['Open', 'Setting up', 'Under review', 'Suspended', 'Rejected', '—'])
   })
 
-  it('shows the first area a store serves and how many more', async () => {
-    listVendors.mockResolvedValue(pageOf([{ ...PICKLES, areas: ['560001', '560025', '560034'] }]))
-    render(<AdminVendorsPage />)
-    const area = cellsOf(await vendorRow('Sample Pickle House'))[1]
-    expect(area).toBe('560001 +2')
-  })
-
-  it('offers nothing that changes a vendor', async () => {
+  it('offers no Add vendor, Import catalog, or vendor-mutating controls', async () => {
     render(<AdminVendorsPage />)
     const pickles = await vendorRow('Sample Pickle House')
     expect(within(pickles).queryByRole('button')).toBeNull()
     expect(within(pickles).queryByRole('link')).toBeNull()
+    expect(screen.queryByRole('button', { name: /add vendor/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /import catalog/i })).toBeNull()
   })
 
-  it('searches by business name from the first page', async () => {
+  it('runs queries only on explicit Search submit, resets to page 1, and clears active filters', async () => {
     render(<AdminVendorsPage />)
     await vendorRow('Sample Pickle House')
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
+
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     await waitFor(() => expect(lastQuery()?.page).toBe(1))
+    const callsBeforeEdits = listVendors.mock.calls.length
 
     const search = screen.getByRole('searchbox', { name: 'Search vendors' }) as HTMLInputElement
-    // The backend's search matches the business name only, so the box promises no more.
-    expect(search.placeholder).toBe('Search by business name…')
-    fireEvent.change(search, { target: { value: ' Pickle ' } })
+    const storeState = screen.getByLabelText('Store state') as HTMLSelectElement
+    const billingState = screen.getByLabelText('Billing state') as HTMLSelectElement
 
-    await waitFor(() => expect(lastQuery()).toEqual({ page: 0, pageSize: 10, searchKey: 'Pickle' }))
+    // Typing or changing dropdowns must not refetch until Search is submitted.
+    fireEvent.change(search, { target: { value: ' Pickle ' } })
+    fireEvent.change(storeState, { target: { value: 'OPEN' } })
+    fireEvent.change(billingState, { target: { value: 'ACTIVE' } })
+    expect(listVendors).toHaveBeenCalledTimes(callsBeforeEdits)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+    await waitFor(() => expect(lastQuery()).toEqual({
+      page: 0,
+      pageSize: 10,
+      searchKey: 'Pickle',
+      status: 'OPEN',
+      subscriptionStatus: 'ACTIVE',
+    }))
+
+    const clearButton = await screen.findByRole('button', { name: 'Clear filters' })
+    fireEvent.click(clearButton)
+
+    await waitFor(() => expect(lastQuery()).toEqual({
+      page: 0,
+      pageSize: 10,
+      searchKey: '',
+      status: '',
+      subscriptionStatus: '',
+    }))
+    expect(search.value).toBe('')
+    expect(storeState.value).toBe('')
+    expect(billingState.value).toBe('')
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
   })
 
-  it('pages through and changes how many rows a page shows', async () => {
+  it('offers 10 and 20 rows per page (default 10) and resets to page 1 on page-size change', async () => {
     render(<AdminVendorsPage />)
     await vendorRow('Sample Pickle House')
     expect(screen.getByText('Page 1 of 2')).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(true)
 
+    const sizeSelect = screen.getByLabelText('Rows per page') as HTMLSelectElement
+    expect(Array.from(sizeSelect.options, (option) => option.value)).toEqual(['10', '20'])
+    expect(sizeSelect.value).toBe('10')
+
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     await waitFor(() => expect(lastQuery()).toMatchObject({ page: 1, pageSize: 10 }))
 
-    fireEvent.change(screen.getByLabelText('Rows per page'), { target: { value: '25' } })
-    await waitFor(() => expect(lastQuery()).toMatchObject({ page: 0, pageSize: 25 }))
+    fireEvent.change(sizeSelect, { target: { value: '20' } })
+    await waitFor(() => expect(lastQuery()).toMatchObject({ page: 0, pageSize: 20 }))
+  })
+
+  it('aborts prior in-flight queries and ignores stale responses on rapid searches', async () => {
+    const firstSearch = deferred<PlatformPage<PlatformVendorRow>>()
+    const secondSearch = deferred<PlatformPage<PlatformVendorRow>>()
+
+    render(<AdminVendorsPage />)
+    await vendorRow('Sample Pickle House')
+
+    listVendors
+      .mockReturnValueOnce(firstSearch.promise)
+      .mockReturnValueOnce(secondSearch.promise)
+
+    const search = screen.getByRole('searchbox', { name: 'Search vendors' })
+    fireEvent.change(search, { target: { value: 'Old' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    const firstSignal = listVendors.mock.lastCall?.[1]?.signal
+    expect(firstSignal?.aborted).toBe(false)
+
+    fireEvent.change(search, { target: { value: 'Fresh' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(firstSignal?.aborted).toBe(true)
+
+    secondSearch.resolve(pageOf([{ ...PICKLES, id: 9102, name: 'Fresh Match Store' }]))
+    expect(await vendorRow('Fresh Match Store')).toBeTruthy()
+
+    // Stale earlier response resolves later and must not overwrite the current list.
+    firstSearch.resolve(pageOf([{ ...PICKLES, id: 9101, name: 'Stale Match Store' }]))
+    await waitFor(() => expect(screen.queryByText('Stale Match Store')).toBeNull())
+    expect(screen.getByText('Fresh Match Store')).toBeTruthy()
   })
 
   it('says so when no vendor matches', async () => {
     listVendors.mockResolvedValue(pageOf([]))
     render(<AdminVendorsPage />)
     expect(await screen.findByText('No vendors match')).toBeTruthy()
-    expect(screen.getByText('Try another business name.')).toBeTruthy()
   })
 
   it('shows a skeleton while loading, and a retryable error when the list fails', async () => {

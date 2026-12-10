@@ -1,0 +1,127 @@
+import {
+  classifyPlatformVendorBillingState,
+  derivePlatformVendorStoreState,
+  type PlatformVendorRow,
+  type PlatformVendorStoreState,
+} from '@/shared/api'
+
+export type VendorBadgeTone = 'neutral' | 'success' | 'warning' | 'danger'
+
+export type VendorBadgePresentation = {
+  label: string
+  tone: VendorBadgeTone
+}
+
+export const VENDOR_PAGE_SIZES = [10, 20] as const
+
+export const STORE_STATE_FILTER_OPTIONS = [
+  { value: '', label: 'All store states' },
+  { value: 'OPEN', label: 'Open' },
+  { value: 'SETTING_UP', label: 'Setting up' },
+  { value: 'UNDER_REVIEW', label: 'Under review' },
+  { value: 'REJECTED', label: 'Rejected' },
+  { value: 'SUSPENDED', label: 'Suspended' },
+] as const
+
+export const BILLING_STATE_FILTER_OPTIONS = [
+  { value: '', label: 'All billing states' },
+  { value: 'ACTIVE', label: 'Paid' },
+  { value: 'TRIAL_ACTIVE', label: 'Trialling' },
+  { value: 'LAPSED', label: 'Lapsed' },
+] as const
+
+const STORE_STATE_PRESENTATION: Record<PlatformVendorStoreState, VendorBadgePresentation> = {
+  OPEN: { label: 'Open', tone: 'success' },
+  SETTING_UP: { label: 'Setting up', tone: 'neutral' },
+  UNDER_REVIEW: { label: 'Under review', tone: 'warning' },
+  REJECTED: { label: 'Rejected', tone: 'danger' },
+  SUSPENDED: { label: 'Suspended', tone: 'danger' },
+}
+
+const UTC_DATE_FORMAT = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+
+const IST_DATE_FORMAT = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+
+const DMY_PATTERN = /^(\d{2})-(\d{2})-(\d{4})$/
+const YMD_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
+
+export function formatVendorPhone(raw: string | null): string | null {
+  const trimmed = raw?.trim()
+  if (!trimmed) return null
+  const digits = trimmed.replace(/\D/g, '')
+  if (digits.length === 12 && digits.startsWith('91')) {
+    const local = digits.slice(2)
+    return `+91 ${local.slice(0, 5)} ${local.slice(5)}`
+  }
+  if (digits.length === 10) {
+    return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`
+  }
+  return trimmed
+}
+
+function validCalendarUtc(year: number, month: number, day: number): Date | null {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (
+    date.getUTCFullYear() !== year
+    || date.getUTCMonth() !== month - 1
+    || date.getUTCDate() !== day
+  ) {
+    return null
+  }
+  return date
+}
+
+export function formatVendorJoinedDate(value: string | null): string | null {
+  const trimmed = value?.trim()
+  if (!trimmed) return null
+
+  const dmy = DMY_PATTERN.exec(trimmed)
+  if (dmy) {
+    const date = validCalendarUtc(Number(dmy[3]), Number(dmy[2]), Number(dmy[1]))
+    if (date) return UTC_DATE_FORMAT.format(date)
+  }
+
+  const ymd = YMD_PATTERN.exec(trimmed)
+  if (ymd) {
+    const date = validCalendarUtc(Number(ymd[1]), Number(ymd[2]), Number(ymd[3]))
+    if (date) return UTC_DATE_FORMAT.format(date)
+  }
+
+  const parsed = Date.parse(trimmed)
+  if (Number.isFinite(parsed)) {
+    return IST_DATE_FORMAT.format(new Date(parsed))
+  }
+
+  return trimmed
+}
+
+export function presentVendorStoreState(
+  vendor: Pick<PlatformVendorRow, 'vendorStatus' | 'approvalStatus'>,
+): VendorBadgePresentation | null {
+  const state = derivePlatformVendorStoreState(vendor)
+  return state ? STORE_STATE_PRESENTATION[state] : null
+}
+
+export function presentVendorBillingState(status: string | null): VendorBadgePresentation | null {
+  const trimmed = status?.trim()
+  if (!trimmed) return null
+  const upper = trimmed.toUpperCase()
+  if (upper === 'PAST_DUE') return { label: 'Retrying', tone: 'warning' }
+  if (upper === 'PAYMENT_PENDING') return { label: 'Confirming', tone: 'warning' }
+  const bucket = classifyPlatformVendorBillingState(trimmed)
+  if (bucket === 'PAID') return { label: 'Paid', tone: 'success' }
+  if (bucket === 'TRIALLING') return { label: 'Trialling', tone: 'neutral' }
+  if (bucket === 'LAPSED') return { label: 'Lapsed', tone: 'danger' }
+  return { label: trimmed, tone: 'neutral' }
+}

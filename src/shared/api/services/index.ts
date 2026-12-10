@@ -108,7 +108,13 @@ export { platformProductsService, type PlatformProductQuery } from './platform-p
 export type { RequestOptions } from '../types'
 export { platformCategoriesService } from './platform-categories.service'
 export { platformVendorsService, type PlatformVendorQuery } from './platform-vendors.service'
-export type { PlatformVendorRow } from '../mappers/platform-vendors'
+export {
+  classifyPlatformVendorBillingState,
+  derivePlatformVendorStoreState,
+  type PlatformVendorBillingState,
+  type PlatformVendorRow,
+  type PlatformVendorStoreState,
+} from '../mappers/platform-vendors'
 export type {
   PlatformBusinessType,
   PlatformCategory,
