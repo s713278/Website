@@ -6,6 +6,7 @@ import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom'
 import { configureApiClient } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import type { User } from '@/shared/types'
+import type { Store } from '@/modules/storefront/types'
 import { StorefrontHeader } from './StorefrontHeader'
 
 const CUSTOMER: User = {
@@ -132,5 +133,32 @@ describe('StorefrontHeader actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
     expect(screen.getByTestId('back-result').textContent).toBe('POP /stores')
     expect(screen.queryByRole('button', { name: 'Go back' })).toBeNull()
+  })
+
+  it('shows the shop location under the store name', () => {
+    setMode(false)
+    const store: Store = {
+      id: '273',
+      name: 'SRK Organics',
+      location: 'Siddipet, Telangana',
+      category: '',
+      rating: 0,
+      etaMins: 0,
+      distanceKm: 0,
+      image: '',
+      products: [],
+    }
+    render(
+      <MemoryRouter initialEntries={['/stores/273']}>
+        <StorefrontHeader store={store} />
+      </MemoryRouter>,
+    )
+
+    const name = screen.getByText('SRK Organics')
+    const place = screen.getByText('Siddipet, Telangana')
+    expect(place.closest('p')?.previousElementSibling).toBe(name)
+    expect(name.className).toContain('truncate')
+    expect(name.className).toContain('text-sm')
+    expect(place.className).toContain('truncate')
   })
 })
