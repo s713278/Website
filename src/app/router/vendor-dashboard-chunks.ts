@@ -33,11 +33,26 @@ export function preloadVendorDashboard(): void {
   loadVendorOverviewPage().catch(() => {})
 }
 
-/** The in-shell page chunk the router renders at `pathname`, mirroring the `/vendor` routes. */
+/** The in-shell page chunk the router renders at `pathname`, mirroring `/vendor` and `/admin/stores/:vendorId`. */
 function vendorPageLoader(pathname: string): (() => Promise<unknown>) | null {
-  const [, root, section, child, ...rest] = pathname.replace(/\/+$/, '').split('/')
-  if (root !== 'vendor' || rest.length > 0) return null
+  const parts = pathname.replace(/\/+$/, '').split('/').slice(1)
+  let section: string | undefined
+  let child: string | undefined
+  let rest: string[]
+  let managed = false
+
+  if (parts[0] === 'vendor') {
+    ;[, section, child, ...rest] = parts
+  } else if (parts[0] === 'admin' && parts[1] === 'stores' && parts[2]) {
+    managed = true
+    ;[section, child, ...rest] = parts.slice(3)
+  } else {
+    return null
+  }
+
+  if (rest.length > 0) return null
   if (!section) return loadVendorOverviewPage
+  if (managed && section === 'overview' && !child) return loadVendorOverviewPage
   if (section === 'orders') {
     if (!child) return loadVendorOrdersPage
     return child === 'subscriptions' ? loadVendorSubscriptionsPage : loadVendorOrderDetailPage
@@ -45,7 +60,7 @@ function vendorPageLoader(pathname: string): (() => Promise<unknown>) | null {
   if (child) return null
   const pages: Record<string, () => Promise<unknown>> = {
     products: loadVendorProductsPage,
-    plan: loadVendorPlanPage,
+    ...(managed ? {} : { plan: loadVendorPlanPage }),
     storefront: loadVendorStorefrontPage,
     settings: loadVendorSettingsPage,
   }

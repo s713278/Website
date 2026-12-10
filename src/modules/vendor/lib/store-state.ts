@@ -146,3 +146,38 @@ export function storeStateAction(state: StoreState, basePath = '/vendor'): Store
       return null
   }
 }
+
+/**
+ * Non-blocking store-state notice shown to an administrator inspecting a non-open store.
+ * Uses third-person wording and offers no vendor-only setup action.
+ */
+export function presentManagedStoreStateNotice(
+  state: Exclude<StoreState, 'OPEN'>,
+): StoreStatePresentation {
+  switch (state) {
+    case 'SETTING_UP':
+      return {
+        label: 'Setting up',
+        description: 'This store has not finished setup yet. You can still inspect its pages and catalog.',
+        tone: 'neutral',
+      }
+    case 'UNDER_REVIEW':
+      return {
+        label: 'Under review',
+        description: 'This store has been submitted and is awaiting approval. Customers cannot open it yet.',
+        tone: 'warning',
+      }
+    case 'REJECTED':
+      return {
+        label: 'Rejected',
+        description: 'This store was not approved. Customers cannot open it until setup changes are approved.',
+        tone: 'danger',
+      }
+    case 'SUSPENDED':
+      return {
+        label: 'Suspended',
+        description: 'This store is suspended and hidden from customers. You can still inspect its pages and catalog.',
+        tone: 'danger',
+      }
+  }
+}

@@ -436,16 +436,50 @@ describe('VendorOverviewPage store state', () => {
     expect(screen.queryByRole('link')).toBeNull()
   })
 
-  it('resolves the rejected store settings link against basePath', async () => {
+  it('resolves the rejected store settings link against basePath in vendor mode', async () => {
     stubOrders([])
 
-    renderFor({ storeState: 'REJECTED', vendorId: '42', mode: 'managed', basePath: '/admin/stores/42' })
+    renderFor({ storeState: 'REJECTED', vendorId: '42', mode: 'vendor', basePath: '/vendor' })
     await settle()
 
     expect(screen.getByRole('link', { name: 'Check your store details' }).getAttribute('href')).toBe(
-      '/admin/stores/42/settings',
+      '/vendor/settings',
     )
   })
+
+  it.each([
+    ['SETTING_UP', 'Setting up'],
+    ['UNDER_REVIEW', 'Under review'],
+    ['REJECTED', 'Rejected'],
+    ['SUSPENDED', 'Suspended'],
+  ] as const)(
+    'shows normal overview content with a non-blocking %s notice in managed mode and never blocks with Continue setup',
+    async (storeState, expectedLabel) => {
+      const list = stubOrders([order('4021', 'PENDING', '2026-09-06')])
+      const listSizes = vi.spyOn(vendorProductsService, 'listSizes').mockResolvedValue([size('1', 'p1')])
+
+      renderFor({
+        storeState,
+        vendorId: '42',
+        mode: 'managed',
+        basePath: '/admin/stores/42',
+        storeIdentifier: 'sample-store',
+      })
+      await settle()
+
+      const notice = screen.getByRole('status', { name: 'Store state' })
+      expect(notice.textContent).toContain(expectedLabel)
+      expect(screen.queryByRole('link', { name: 'Continue setup' })).toBeNull()
+      expect(screen.queryByRole('link', { name: /Open storefront/ })).toBeNull()
+      expect(list).toHaveBeenCalledWith('42', { page: 0 })
+      expect(listSizes).toHaveBeenCalledWith('42', expect.any(AbortSignal))
+      expect(screen.getByRole('link', { name: 'Orders 1' }).getAttribute('href')).toBe('/admin/stores/42/orders')
+      expect(screen.getByRole('link', { name: 'Products 1' }).getAttribute('href')).toBe('/admin/stores/42/products')
+      expect(within(latestPanel()).getByRole('link', { name: 'Order #4021' }).getAttribute('href')).toBe(
+        '/admin/stores/42/orders/4021',
+      )
+    },
+  )
 })
 
 describe('VendorOverviewPage under StrictMode', () => {

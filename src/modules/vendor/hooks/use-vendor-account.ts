@@ -27,6 +27,12 @@ export type VendorAccount = {
 
 export const VendorAccountContext = createContext<VendorAccount | null>(null)
 
+/**
+ * True inside `ManagedStoreShell`, which renders the non-blocking store-state notice in its
+ * banner slot across every tab so individual pages do not duplicate it.
+ */
+export const ManagedShellNoticeContext = createContext(false)
+
 export function useVendorAccount(): VendorAccount {
   const account = useContext(VendorAccountContext)
   if (!account) {

@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import {
   BILLING_STATE_FILTER_OPTIONS,
   formatVendorJoinedDate,
   formatVendorPhone,
   presentVendorBillingState,
   presentVendorStoreState,
+  readAdminVendorsListState,
   STORE_STATE_FILTER_OPTIONS,
   VENDOR_PAGE_SIZES,
+  type AdminVendorsListState,
 } from '@/modules/admin/lib/vendor-list'
 import { PagingFooter } from '@/shared/components/PagingFooter'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
@@ -25,7 +28,7 @@ function QuietDash() {
 }
 
 /** One vendor row in the 6-column platform directory. */
-function VendorRow({ vendor }: { vendor: PlatformVendorRow }) {
+function VendorRow({ vendor, listState }: { vendor: PlatformVendorRow; listState: AdminVendorsListState }) {
   const phone = formatVendorPhone(vendor.phone)
   const storeState = presentVendorStoreState(vendor)
   const billingState = presentVendorBillingState(vendor.subscriptionStatus)
@@ -34,7 +37,13 @@ function VendorRow({ vendor }: { vendor: PlatformVendorRow }) {
   return (
     <tr className="border-b border-[var(--vc-edge)]">
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
-        <span className="block leading-snug font-medium [overflow-wrap:anywhere]">{vendor.name}</span>
+        <Link
+          to={`/admin/stores/${vendor.id}/overview`}
+          state={{ vendorsList: listState }}
+          className="block leading-snug font-medium text-foreground underline decoration-[var(--vc-tint-line)] underline-offset-4 transition hover:text-[var(--vc-tint-ink)] hover:decoration-[var(--vc-tint-ink)] [overflow-wrap:anywhere]"
+        >
+          {vendor.name}
+        </Link>
         {phone ? <span className="vc-num block text-xs text-[var(--md-muted)]">{phone}</span> : null}
       </th>
       <td className={cn(CELL, '[overflow-wrap:anywhere]')}>
@@ -73,13 +82,23 @@ const EMPTY_FILTERS: AppliedFilters = {
  * submission and 10/20 paging. Fields not yet returned by the Live API show a quiet dash (`—`).
  */
 export function AdminVendorsPage() {
+  const location = useLocation()
+  const [initial] = useState(() => readAdminVendorsListState(location.state))
   const searchId = useId()
-  const [searchDraft, setSearchDraft] = useState('')
-  const [statusDraft, setStatusDraft] = useState('')
-  const [subscriptionDraft, setSubscriptionDraft] = useState('')
-  const [applied, setApplied] = useState<AppliedFilters>(EMPTY_FILTERS)
-  const [page, setPage] = useState(0)
-  const [pageSize, setPageSize] = useState<number>(VENDOR_PAGE_SIZES[0])
+  const [searchDraft, setSearchDraft] = useState(initial?.searchKey ?? '')
+  const [statusDraft, setStatusDraft] = useState(initial?.status ?? '')
+  const [subscriptionDraft, setSubscriptionDraft] = useState(initial?.subscriptionStatus ?? '')
+  const [applied, setApplied] = useState<AppliedFilters>(() => (
+    initial
+      ? {
+          searchKey: initial.searchKey,
+          status: initial.status,
+          subscriptionStatus: initial.subscriptionStatus,
+        }
+      : EMPTY_FILTERS
+  ))
+  const [page, setPage] = useState(initial?.page ?? 0)
+  const [pageSize, setPageSize] = useState<number>(initial?.pageSize ?? VENDOR_PAGE_SIZES[0])
 
   const [vendors, setVendors] = useState<PlatformPage<PlatformVendorRow> | null>(null)
   const [loading, setLoading] = useState(true)
@@ -87,6 +106,16 @@ export function AdminVendorsPage() {
   const [reloadToken, setReloadToken] = useState(0)
 
   const hasActiveFilters = Boolean(applied.searchKey || applied.status || applied.subscriptionStatus)
+  const listState = useMemo<AdminVendorsListState>(
+    () => ({
+      searchKey: applied.searchKey,
+      status: applied.status,
+      subscriptionStatus: applied.subscriptionStatus,
+      page,
+      pageSize,
+    }),
+    [applied.searchKey, applied.status, applied.subscriptionStatus, page, pageSize],
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -239,7 +268,7 @@ export function AdminVendorsPage() {
                     </thead>
                     <tbody>
                       {vendors.items.map((vendor) => (
-                        <VendorRow key={vendor.id} vendor={vendor} />
+                        <VendorRow key={vendor.id} vendor={vendor} listState={listState} />
                       ))}
                     </tbody>
                   </table>

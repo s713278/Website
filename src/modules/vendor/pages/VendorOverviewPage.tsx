@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
+import { ManagedStoreStateNotice } from '@/modules/vendor/components/ManagedStoreStateNotice'
 import { OrderLedger } from '@/modules/vendor/components/OrderLedger'
 import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import { StoreStatusScreen } from '@/modules/vendor/components/StoreStatusScreen'
-import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
+import { ManagedShellNoticeContext, useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import { groupByProduct } from '@/modules/vendor/lib/product-groups'
 import { isoDay } from '@/modules/vendor/lib/work-queue'
 import type { VendorOrderPage } from '@/modules/vendor/types/dashboard'
@@ -274,7 +275,23 @@ function OpenStoreOverview({
 }
 
 export function VendorOverviewPage() {
-  const { vendorId, basePath, storeState, context } = useVendorAccount()
+  const { vendorId, mode, basePath, storeState, context } = useVendorAccount()
+  const shellShowsStateNotice = useContext(ManagedShellNoticeContext)
+
+  if (mode === 'managed') {
+    return (
+      <div className="grid gap-4">
+        {storeState !== 'OPEN' && !shellShowsStateNotice ? (
+          <ManagedStoreStateNotice state={storeState} />
+        ) : null}
+        <OpenStoreOverview
+          vendorId={vendorId}
+          basePath={basePath}
+          storeIdentifier={storeState === 'OPEN' ? context.storeIdentifier : null}
+        />
+      </div>
+    )
+  }
 
   /*
     The four non-open states share one screen and show nothing else. A vendor who cannot

@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { platformVendorsService, type PlatformPage, type PlatformVendorRow } from '@/shared/api'
 import { AdminVendorsPage } from './AdminVendorsPage'
 
@@ -64,9 +65,30 @@ function lastQuery() {
   return listVendors.mock.lastCall?.[0]
 }
 
+function renderPage(initialEntry: string | { pathname: string; state?: unknown } = '/admin/vendors') {
+  function ManagedTarget() {
+    const location = useLocation()
+    return (
+      <div>
+        <output aria-label="Target path">{location.pathname}</output>
+        <output aria-label="Target state">{JSON.stringify(location.state)}</output>
+      </div>
+    )
+  }
+
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <Routes>
+        <Route path="/admin/vendors" element={<AdminVendorsPage />} />
+        <Route path="/admin/stores/:vendorId/overview" element={<ManagedTarget />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
 describe('AdminVendorsPage', () => {
   it('lists vendors in 6 columns with formatted phone and quiet dashes for omitted fields', async () => {
-    render(<AdminVendorsPage />)
+    renderPage()
 
     const table = await screen.findByRole('table')
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
@@ -115,23 +137,91 @@ describe('AdminVendorsPage', () => {
       row(5, 'ACTIVE', 'REJECTED'),
       row(6, 'ACTIVE', null),
     ]))
-    render(<AdminVendorsPage />)
+    renderPage()
 
     const states = await Promise.all([1, 2, 3, 4, 5, 6].map(async (id) => cellsOf(await vendorRow(`Store ${id}`))[3]))
     expect(states).toEqual(['Open', 'Setting up', 'Under review', 'Suspended', 'Rejected', '—'])
   })
 
   it('offers no Add vendor, Import catalog, or vendor-mutating controls', async () => {
-    render(<AdminVendorsPage />)
+    renderPage()
     const pickles = await vendorRow('Sample Pickle House')
     expect(within(pickles).queryByRole('button')).toBeNull()
-    expect(within(pickles).queryByRole('link')).toBeNull()
+    expect(within(pickles).getByRole('link', { name: 'Sample Pickle House' }).getAttribute('href')).toBe(
+      '/admin/stores/9001/overview',
+    )
     expect(screen.queryByRole('button', { name: /add vendor/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /import catalog/i })).toBeNull()
   })
 
+  it('links each store name to its managed overview carrying active search, filters, page, and page size', async () => {
+    renderPage()
+    await vendorRow('Sample Pickle House')
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search vendors' }), { target: { value: 'Pickle' } })
+    fireEvent.change(screen.getByLabelText('Store state'), { target: { value: 'OPEN' } })
+    fireEvent.change(screen.getByLabelText('Billing state'), { target: { value: 'ACTIVE' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await waitFor(() => expect(lastQuery()).toMatchObject({
+      searchKey: 'Pickle',
+      status: 'OPEN',
+      subscriptionStatus: 'ACTIVE',
+      page: 0,
+      pageSize: 10,
+    }))
+
+    fireEvent.change(screen.getByLabelText('Rows per page'), { target: { value: '20' } })
+    await waitFor(() => expect(lastQuery()).toMatchObject({ page: 0, pageSize: 20 }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(lastQuery()).toMatchObject({ page: 1, pageSize: 20 }))
+
+    fireEvent.click(screen.getByRole('link', { name: 'Sample Pickle House' }))
+
+    expect((await screen.findByLabelText('Target path')).textContent).toBe('/admin/stores/9001/overview')
+    expect(JSON.parse(screen.getByLabelText('Target state').textContent ?? 'null')).toEqual({
+      vendorsList: {
+        searchKey: 'Pickle',
+        status: 'OPEN',
+        subscriptionStatus: 'ACTIVE',
+        page: 1,
+        pageSize: 20,
+      },
+    })
+  })
+
+  it('restores search, filters, page, and page size when returning with router state', async () => {
+    renderPage({
+      pathname: '/admin/vendors',
+      state: {
+        vendorsList: {
+          searchKey: 'Dairy',
+          status: 'UNDER_REVIEW',
+          subscriptionStatus: 'TRIAL_ACTIVE',
+          page: 1,
+          pageSize: 20,
+        },
+      },
+    })
+
+    await vendorRow('Sample Pickle House')
+
+    expect(lastQuery()).toEqual({
+      page: 1,
+      pageSize: 20,
+      searchKey: 'Dairy',
+      status: 'UNDER_REVIEW',
+      subscriptionStatus: 'TRIAL_ACTIVE',
+    })
+    expect((screen.getByRole('searchbox', { name: 'Search vendors' }) as HTMLInputElement).value).toBe('Dairy')
+    expect((screen.getByLabelText('Store state') as HTMLSelectElement).value).toBe('UNDER_REVIEW')
+    expect((screen.getByLabelText('Billing state') as HTMLSelectElement).value).toBe('TRIAL_ACTIVE')
+    expect((screen.getByLabelText('Rows per page') as HTMLSelectElement).value).toBe('20')
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeTruthy()
+  })
+
   it('runs queries only on explicit Search submit, resets to page 1, and clears active filters', async () => {
-    render(<AdminVendorsPage />)
+    renderPage()
     await vendorRow('Sample Pickle House')
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
 
@@ -176,7 +266,7 @@ describe('AdminVendorsPage', () => {
   })
 
   it('offers 10 and 20 rows per page (default 10) and resets to page 1 on page-size change', async () => {
-    render(<AdminVendorsPage />)
+    renderPage()
     await vendorRow('Sample Pickle House')
     expect(screen.getByText('Page 1 of 2')).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(true)
@@ -196,7 +286,7 @@ describe('AdminVendorsPage', () => {
     const firstSearch = deferred<PlatformPage<PlatformVendorRow>>()
     const secondSearch = deferred<PlatformPage<PlatformVendorRow>>()
 
-    render(<AdminVendorsPage />)
+    renderPage()
     await vendorRow('Sample Pickle House')
 
     listVendors
@@ -224,13 +314,13 @@ describe('AdminVendorsPage', () => {
 
   it('says so when no vendor matches', async () => {
     listVendors.mockResolvedValue(pageOf([]))
-    render(<AdminVendorsPage />)
+    renderPage()
     expect(await screen.findByText('No vendors match')).toBeTruthy()
   })
 
   it('shows a skeleton while loading, and a retryable error when the list fails', async () => {
     listVendors.mockRejectedValueOnce(new Error('offline'))
-    render(<AdminVendorsPage />)
+    renderPage()
     expect(screen.getByRole('status', { name: 'Loading vendors' })).toBeTruthy()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))

@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { ApiError } from '@mithra/api-client'
+import { deriveStoreState } from '@/modules/vendor/lib/store-state'
 import { mapVendorContext } from '../mappers/vendor-onboarding'
 import { mapVendorBillingStatus } from '../mappers/vendor-billing'
 import {
@@ -322,5 +324,50 @@ describe('demo writes change what the next demo read returns', () => {
     expect(mapVendorStoreProfile(demoVendorStoreProfile('96')).businessName).toBe(
       'Green Bowl Grocers',
     )
+  })
+})
+
+describe('demo platform vendors lookup for managed stores', () => {
+  beforeEach(resetDemoState)
+
+  it.each([
+    ['9001', 'Sample Pickle House', 'OPEN', 'sample-pickle-house'],
+    ['9003', 'Sample Dairy Farm', 'UNDER_REVIEW', null],
+    ['9004', 'Sample Millet Kitchen', 'SETTING_UP', null],
+    ['9006', 'Sample Fresh Greens', 'SUSPENDED', null],
+    ['9008', 'Sample Filter Coffee', 'REJECTED', null],
+  ] as const)(
+    'returns %s (%s) with derived store state %s from demoVendorContext',
+    (vendorId, expectedName, expectedState, expectedIdentifier) => {
+      const mapped = mapVendorContext(demoVendorContext(vendorId))
+
+      expect(mapped.vendorId).toBe(vendorId)
+      expect(mapped.businessName).toBe(expectedName)
+      expect(mapped.storeIdentifier).toBe(expectedIdentifier)
+      expect(deriveStoreState(mapped, { coercePendingApproval: false })).toBe(expectedState)
+    },
+  )
+
+  it('throws a 404 ApiError from demoVendorContext for unknown numeric vendor IDs', () => {
+    let thrown: unknown
+    try {
+      demoVendorContext('999999')
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toBeInstanceOf(ApiError)
+    expect((thrown as ApiError).status).toBe(404)
+  })
+
+  it('returns the platform vendor profile fields from demoVendorStoreProfile', () => {
+    const profile = mapVendorStoreProfile(demoVendorStoreProfile('9001'))
+
+    expect(profile.vendorId).toBe('9001')
+    expect(profile.businessName).toBe('Sample Pickle House')
+    expect(profile.ownerName).toBe('Meera Nair')
+    expect(profile.businessType).toBe('Traditional Foods')
+    expect(profile.contactNumber).toBe('5550000101')
+    expect(profile.storeIdentifier).toBe('sample-pickle-house')
+    expect(profile.address).toContain('560038')
   })
 })

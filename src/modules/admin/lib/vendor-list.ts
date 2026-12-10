@@ -14,6 +14,36 @@ export type VendorBadgePresentation = {
 
 export const VENDOR_PAGE_SIZES = [10, 20] as const
 
+export type AdminVendorsListState = {
+  searchKey: string
+  status: string
+  subscriptionStatus: string
+  page: number
+  pageSize: number
+}
+
+/**
+ * Extracts a validated `/admin/vendors` filter/paging snapshot from React Router location state.
+ * Returns `null` when arriving via direct link, cold reload, or malformed state.
+ */
+export function readAdminVendorsListState(state: unknown): AdminVendorsListState | null {
+  if (!state || typeof state !== 'object' || !('vendorsList' in state)) return null
+  const raw = (state as { vendorsList?: unknown }).vendorsList
+  if (!raw || typeof raw !== 'object') return null
+  const record = raw as Record<string, unknown>
+  const searchKey = typeof record.searchKey === 'string' ? record.searchKey : ''
+  const status = typeof record.status === 'string' ? record.status : ''
+  const subscriptionStatus = typeof record.subscriptionStatus === 'string' ? record.subscriptionStatus : ''
+  const page = typeof record.page === 'number' && Number.isSafeInteger(record.page) && record.page >= 0
+    ? record.page
+    : 0
+  const pageSize = typeof record.pageSize === 'number'
+    && (VENDOR_PAGE_SIZES as readonly number[]).includes(record.pageSize)
+    ? record.pageSize
+    : VENDOR_PAGE_SIZES[0]
+  return { searchKey, status, subscriptionStatus, page, pageSize }
+}
+
 export const STORE_STATE_FILTER_OPTIONS = [
   { value: '', label: 'All store states' },
   { value: 'OPEN', label: 'Open' },

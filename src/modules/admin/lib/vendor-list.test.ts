@@ -4,6 +4,7 @@ import {
   formatVendorPhone,
   presentVendorBillingState,
   presentVendorStoreState,
+  readAdminVendorsListState,
 } from './vendor-list'
 
 describe('admin vendor list presentation helpers', () => {
@@ -46,5 +47,35 @@ describe('admin vendor list presentation helpers', () => {
     expect(presentVendorBillingState('PAUSED')).toEqual({ label: 'PAUSED', tone: 'neutral' })
     expect(presentVendorBillingState('  ')).toBeNull()
     expect(presentVendorBillingState(null)).toBeNull()
+  })
+
+  it('reads and validates saved Admin Vendors router state', () => {
+    expect(readAdminVendorsListState(null)).toBeNull()
+    expect(readAdminVendorsListState({})).toBeNull()
+    expect(readAdminVendorsListState({ vendorsList: 'bad' })).toBeNull()
+    expect(readAdminVendorsListState({
+      vendorsList: {
+        searchKey: 'Pickle',
+        status: 'OPEN',
+        subscriptionStatus: 'ACTIVE',
+        page: 2,
+        pageSize: 20,
+      },
+    })).toEqual({
+      searchKey: 'Pickle',
+      status: 'OPEN',
+      subscriptionStatus: 'ACTIVE',
+      page: 2,
+      pageSize: 20,
+    })
+    expect(readAdminVendorsListState({
+      vendorsList: { page: -3, pageSize: 99 },
+    })).toEqual({
+      searchKey: '',
+      status: '',
+      subscriptionStatus: '',
+      page: 0,
+      pageSize: 10,
+    })
   })
 })
