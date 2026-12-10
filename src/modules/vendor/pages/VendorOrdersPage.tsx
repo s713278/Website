@@ -42,7 +42,7 @@ import { cn } from '@/shared/lib/utils'
  * and browser history both restore the exact filtered view.
  */
 export function VendorOrdersPage() {
-  const { vendorId, basePath } = useVendorAccount()
+  const { vendorId, mode, basePath } = useVendorAccount()
   const [searchParams, setSearchParams] = useSearchParams()
   const { search } = useLocation()
 
@@ -105,6 +105,7 @@ export function VendorOrdersPage() {
   useEffect(() => {
     if (rangeIssue) {
       setResult(null)
+      setLoadError('')
       setLoading(false)
       return
     }
@@ -225,7 +226,9 @@ export function VendorOrdersPage() {
             </span>
             {hasFilters
               ? 'Nothing matches these filters. Adjust your search or clear filters.'
-              : 'When a customer orders from your store, it will show up here.'}
+              : mode === 'managed'
+                ? 'When a customer orders from this store, it will show up here.'
+                : 'When a customer orders from your store, it will show up here.'}
           </p>
         ) : null}
 

@@ -126,7 +126,7 @@ function OrderDetailSkeleton() {
 export function VendorOrderDetailPage() {
   const { orderId = '' } = useParams()
   const { state } = useLocation()
-  const { vendorId, basePath } = useVendorAccount()
+  const { vendorId, mode, basePath } = useVendorAccount()
   const [order, setOrder] = useState<VendorOrderDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -269,7 +269,11 @@ export function VendorOrderDetailPage() {
     return (
       <EmptyState
         title="Order not found"
-        description="There is no order with this number on your store."
+        description={
+          mode === 'managed'
+            ? 'There is no order with this number on this store.'
+            : 'There is no order with this number on your store.'
+        }
         action={backButton}
       />
     )
