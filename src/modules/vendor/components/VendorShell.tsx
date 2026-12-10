@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ClipboardList, Gauge, LayoutDashboard, Package, Settings, Share2 } from 'lucide-react'
+import { ClipboardList, Gauge, LayoutDashboard, Package, Settings, Share2, Users } from 'lucide-react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { AdminChromeFrame } from '@/modules/admin/components/AdminShell'
 import {
@@ -42,6 +42,7 @@ function buildVendorNav(basePath: string, mode: VendorWorkspaceMode): DashboardN
   const items: DashboardNavItem[] = [
     { to: overviewPath, label: 'Overview', short: 'Overview', icon: LayoutDashboard, end: true },
     { to: `${basePath}/orders`, label: 'Orders', short: 'Orders', icon: ClipboardList, end: false },
+    { to: `${basePath}/customers`, label: 'Customers', short: 'Customers', icon: Users, end: false },
     { to: `${basePath}/products`, label: 'Products', short: 'Products', icon: Package, end: false },
     { to: `${basePath}/storefront`, label: 'Store & Share', short: 'Share', icon: Share2, end: false },
     ...(mode === 'vendor'
@@ -85,6 +86,7 @@ function pageTitle(pathname: string, basePath = '/vendor'): string {
   const order = /^\/orders\/([^/]+)\/?$/.exec(relative)
   if (order) return `Order #${order[1]}`
   if (relative.startsWith('/orders')) return 'Orders'
+  if (relative.startsWith('/customers')) return 'Customers'
   if (relative.startsWith('/products')) return 'Products'
   if (relative.startsWith('/storefront')) return 'Store & Share'
   if (relative.startsWith('/plan')) return 'Plan'

@@ -598,6 +598,7 @@ describe('managed store routes (/admin/stores/:vendorId/*)', () => {
     ['/admin/stores/9001/orders/4021', '/admin/stores/9001/orders/4021', 'Order #4021'],
     ['/admin/stores/9001/products', '/admin/stores/9001/products', 'Products'],
     ['/admin/stores/9001/storefront', '/admin/stores/9001/storefront', 'Store & Share'],
+    ['/admin/stores/9001/customers', '/admin/stores/9001/customers', 'Customers'],
     ['/admin/stores/9001/settings', '/admin/stores/9001/settings', 'Settings'],
   ])('deep-links %s directly to %s (%s) without visiting Vendors first', async (entry, expectedPath, heading) => {
     signIn({ role: 'admin', roles: ['admin'], vendors: [], vendorId: undefined })

@@ -76,6 +76,7 @@ function renderManagedShell(initialEntry: string | { pathname: string; state?: u
           <Route path="orders" element={<p>Orders surface</p>} />
           <Route path="orders/subscriptions" element={<p>Subscriptions surface</p>} />
           <Route path="orders/:orderId" element={<p>Order detail surface</p>} />
+          <Route path="customers" element={<p>Customers surface</p>} />
           <Route path="products" element={<p>Products surface</p>} />
           <Route path="storefront" element={<p>Storefront surface</p>} />
           <Route path="settings" element={<p>Settings surface</p>} />
@@ -122,17 +123,27 @@ describe('ManagedStoreShell chrome and isolation', () => {
     const backLink = within(banner).getByRole('link', { name: 'Back to all stores' })
     expect(backLink.getAttribute('href')).toBe('/admin/vendors')
 
-    // Sidebar nav: 5 items (no Plan), pinned to Admin side switch
+    // Sidebar nav: 6 items with Customers in slot 3 (no Plan), pinned to Admin side switch
     const rail = within(screen.getByRole('complementary', { name: 'Admin navigation' }))
     const navLinks = rail.getAllByRole('link').filter((link) => link.closest('nav'))
     expect(navLinks.map((link) => link.textContent)).toEqual([
       'Overview',
       'Orders',
+      'Customers',
       'Products',
       'Store & Share',
       'Settings',
     ])
     expect(rail.queryByRole('link', { name: 'Plan' })).toBeNull()
+
+    // Mobile bottom bar: 4 tabs with Customers in slot 3
+    const mobileBar = within(screen.getByRole('navigation', { name: 'Admin sections' }))
+    expect(mobileBar.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Overview',
+      'Orders',
+      'Customers',
+      'Products',
+    ])
 
     const sideSwitch = rail.getByRole('group', { name: 'Dashboard side' })
     expect(within(sideSwitch).getByRole('button', { name: 'Admin' }).getAttribute('aria-pressed')).toBe('true')
@@ -168,6 +179,7 @@ describe('ManagedStoreShell chrome and isolation', () => {
     ['/admin/stores/9001/orders', 'Orders'],
     ['/admin/stores/9001/orders/subscriptions', 'Subscriptions'],
     ['/admin/stores/9001/orders/4021', 'Order #4021'],
+    ['/admin/stores/9001/customers', 'Customers'],
     ['/admin/stores/9001/products', 'Products'],
     ['/admin/stores/9001/storefront', 'Store & Share'],
     ['/admin/stores/9001/settings', 'Settings'],

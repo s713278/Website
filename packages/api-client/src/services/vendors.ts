@@ -9,6 +9,13 @@ export type VendorListQuery = NonNullable<operations['getAllVendors']['parameter
   /** Billing state filter (unshipped in OpenAPI; forwarded once backend supports it). */
   subscription_status?: string;
 };
+export type VendorCustomerQuery = Omit<
+  NonNullable<operations['getVendorCustomers']['parameters']['query']>,
+  'mobile'
+> & {
+  /** Optional mobile number to filter customers. Accepts digits string or number on the query string. */
+  mobile?: number | string;
+};
 
 /** Vendor profile + catalog assignment (tag 07) + public listing (tag 02) */
 export const vendorsService = {
@@ -118,8 +125,11 @@ export const vendorsService = {
   updateServiceArea: (vendorId: number | string, body: Record<string, unknown>) =>
     apiPatch<ApiEnvelope>(`/v1/vendors/${vendorId}/geo/service_area`, body),
 
-  getCustomers: (vendorId: number | string) =>
-    apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}/customers`),
+  getCustomers: (
+    vendorId: number | string,
+    params: VendorCustomerQuery = {},
+    config: Pick<RequestConfig, 'signal'> = {},
+  ) => apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}/customers`, { ...config, params }),
   createCustomers: (vendorId: number | string, body: unknown) =>
     apiPost<ApiEnvelope>(`/v1/vendors/${vendorId}/customers`, body),
   inviteCustomer: (vendorId: number | string, body: Record<string, unknown>) =>

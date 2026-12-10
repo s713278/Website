@@ -18,6 +18,7 @@ export const loadVendorOverviewPage = pageChunk(() => import('@/modules/vendor/p
 export const loadVendorOrdersPage = pageChunk(() => import('@/modules/vendor/pages/VendorOrdersPage'))
 export const loadVendorOrderDetailPage = pageChunk(() => import('@/modules/vendor/pages/VendorOrderDetailPage'))
 export const loadVendorSubscriptionsPage = pageChunk(() => import('@/modules/vendor/pages/VendorSubscriptionsPage'))
+export const loadVendorCustomersPage = pageChunk(() => import('@/modules/vendor/pages/VendorCustomersPage'))
 export const loadVendorProductsPage = pageChunk(() => import('@/modules/vendor/pages/VendorProductsPage'))
 export const loadVendorPlanPage = pageChunk(() => import('@/modules/vendor/pages/VendorPlanPage'))
 export const loadVendorStorefrontPage = pageChunk(() => import('@/modules/vendor/pages/VendorStorefrontPage'))
@@ -59,6 +60,7 @@ function vendorPageLoader(pathname: string): (() => Promise<unknown>) | null {
   }
   if (child) return null
   const pages: Record<string, () => Promise<unknown>> = {
+    customers: loadVendorCustomersPage,
     products: loadVendorProductsPage,
     ...(managed ? {} : { plan: loadVendorPlanPage }),
     storefront: loadVendorStorefrontPage,

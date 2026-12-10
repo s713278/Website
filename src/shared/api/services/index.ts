@@ -86,6 +86,17 @@ export {
   type VendorOrderQuery,
 } from './vendor-orders.service'
 export {
+  listVendorCustomers,
+  vendorCustomersService,
+  type VendorCustomersQuery,
+} from './vendor-customers.service'
+export {
+  mapVendorCustomerPage,
+  mapVendorCustomerRow,
+  type VendorCustomerPage,
+  type VendorCustomerRow,
+} from '../mappers/vendor-customers'
+export {
   listVendorSubscriptions,
   vendorSubscriptionsService,
   type VendorSubscriptionQuery,

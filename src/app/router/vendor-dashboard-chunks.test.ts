@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const PAGES = [
   'VendorOverviewPage', 'VendorOrdersPage', 'VendorOrderDetailPage', 'VendorSubscriptionsPage',
-  'VendorProductsPage', 'VendorPlanPage', 'VendorStorefrontPage', 'VendorSettingsPage',
+  'VendorCustomersPage', 'VendorProductsPage', 'VendorPlanPage', 'VendorStorefrontPage', 'VendorSettingsPage',
 ] as const
 
 afterEach(() => {
@@ -63,6 +63,7 @@ describe('preloadVendorPage', () => {
     ['/vendor/orders', ['VendorOrdersPage']],
     ['/vendor/orders/subscriptions', ['VendorSubscriptionsPage']],
     ['/vendor/orders/ord-42', ['VendorOrderDetailPage']],
+    ['/vendor/customers', ['VendorCustomersPage']],
     ['/vendor/products', ['VendorProductsPage']],
     ['/vendor/plan', ['VendorPlanPage']],
     ['/vendor/storefront', ['VendorStorefrontPage']],
@@ -77,6 +78,7 @@ describe('preloadVendorPage', () => {
     ['/admin/stores/9001/orders', ['VendorOrdersPage']],
     ['/admin/stores/9001/orders/subscriptions', ['VendorSubscriptionsPage']],
     ['/admin/stores/9001/orders/ord-42', ['VendorOrderDetailPage']],
+    ['/admin/stores/9001/customers', ['VendorCustomersPage']],
     ['/admin/stores/9001/products', ['VendorProductsPage']],
     ['/admin/stores/9001/storefront', ['VendorStorefrontPage']],
     ['/admin/stores/9001/settings', ['VendorSettingsPage']],

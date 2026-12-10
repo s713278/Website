@@ -4,6 +4,7 @@ import { RootLayout } from '@/app/layouts'
 import { ProtectedRoute } from '@/app/router/ProtectedRoute'
 import { RouteErrorBoundary } from '@/app/router/RouteErrorBoundary'
 import {
+  loadVendorCustomersPage,
   loadVendorOrderDetailPage,
   loadVendorOrdersPage,
   loadVendorOverviewPage,
@@ -86,6 +87,7 @@ const VendorOverviewPage = shellPage(loadVendorOverviewPage, (module) => module.
 const VendorOrdersPage = shellPage(loadVendorOrdersPage, (module) => module.VendorOrdersPage)
 const VendorOrderDetailPage = shellPage(loadVendorOrderDetailPage, (module) => module.VendorOrderDetailPage)
 const VendorSubscriptionsPage = shellPage(loadVendorSubscriptionsPage, (module) => module.VendorSubscriptionsPage)
+const VendorCustomersPage = shellPage(loadVendorCustomersPage, (module) => module.VendorCustomersPage)
 const VendorProductsPage = shellPage(loadVendorProductsPage, (module) => module.VendorProductsPage)
 const VendorPlanPage = shellPage(loadVendorPlanPage, (module) => module.VendorPlanPage)
 const VendorBillingPreviewPage = import.meta.env.DEV
@@ -130,6 +132,7 @@ export function AppRouter() {
               <Route path="orders" element={<VendorOrdersPage />} />
               <Route path="orders/subscriptions" element={<VendorSubscriptionsPage />} />
               <Route path="orders/:orderId" element={<VendorOrderDetailPage />} />
+              <Route path="customers" element={<VendorCustomersPage />} />
               <Route path="products" element={<VendorProductsPage />} />
               <Route path="plan" element={<VendorPlanPage />} />
               <Route path="storefront" element={<VendorStorefrontPage />} />
@@ -166,6 +169,7 @@ export function AppRouter() {
               <Route path="orders" element={<VendorOrdersPage />} />
               <Route path="orders/subscriptions" element={<VendorSubscriptionsPage />} />
               <Route path="orders/:orderId" element={<VendorOrderDetailPage />} />
+              <Route path="customers" element={<VendorCustomersPage />} />
               <Route path="products" element={<VendorProductsPage />} />
               <Route path="storefront" element={<VendorStorefrontPage />} />
               <Route path="settings" element={<VendorSettingsPage />} />
