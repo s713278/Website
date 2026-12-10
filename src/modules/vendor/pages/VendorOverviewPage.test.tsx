@@ -471,7 +471,7 @@ describe('VendorOverviewPage store state', () => {
       expect(notice.textContent).toContain(expectedLabel)
       expect(screen.queryByRole('link', { name: 'Continue setup' })).toBeNull()
       expect(screen.queryByRole('link', { name: /Open storefront/ })).toBeNull()
-      expect(list).toHaveBeenCalledWith('42', { page: 0 })
+      expect(list).toHaveBeenCalledWith('42', { page: 0 }, { signal: expect.any(AbortSignal) })
       expect(listSizes).toHaveBeenCalledWith('42', expect.any(AbortSignal))
       expect(screen.getByRole('link', { name: 'Orders 1' }).getAttribute('href')).toBe('/admin/stores/42/orders')
       expect(screen.getByRole('link', { name: 'Products 1' }).getAttribute('href')).toBe('/admin/stores/42/products')
