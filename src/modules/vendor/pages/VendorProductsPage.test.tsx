@@ -1367,3 +1367,106 @@ describe('vendor product details editor', () => {
     })
   })
 })
+
+describe('VendorProductsPage in managed mode', () => {
+  function managedAccountFor(vendorId: string): VendorAccount {
+    return {
+      ...accountFor(vendorId),
+      mode: 'managed',
+      basePath: `/admin/stores/${vendorId}`,
+    }
+  }
+
+  function renderManaged(vendorId: string) {
+    return render(
+      <MemoryRouter>
+        <VendorAccountContext.Provider value={managedAccountFor(vendorId)}>
+          <VendorProductsPage />
+        </VendorAccountContext.Provider>
+      </MemoryRouter>,
+    )
+  }
+
+  it('hides Edit in setup while loading and once loaded', async () => {
+    const pending = deferred<VendorSize[]>()
+    vi.spyOn(vendorProductsService, 'listSizes').mockReturnValueOnce(pending.promise)
+
+    renderManaged('managed-42')
+
+    expect(screen.getByText('Your catalog')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Edit in setup' })).toBeNull()
+
+    await act(async () => {
+      pending.resolve([size('Rice')])
+      await Promise.resolve()
+    })
+
+    expect(screen.getByText('Rice')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Edit in setup' })).toBeNull()
+  })
+
+  it('edits existing product photo, description, features, and size price against the managed vendorId', async () => {
+    const listSizes = vi.spyOn(vendorProductsService, 'listSizes').mockResolvedValue([size('Rice')])
+    const getDetails = vi.spyOn(vendorProductsService, 'getProductDetails').mockResolvedValue({
+      description: 'Old rice description.',
+      features: [{ label: 'Origin', detail: 'Mandya' }],
+    })
+    const updateDetails = vi.spyOn(vendorProductsService, 'updateProductDetails').mockResolvedValue(undefined)
+    const uploadPhoto = vi.mocked(vendorImagesService.uploadProductImage).mockResolvedValue(
+      'https://images.example.test/managed-rice.png',
+    )
+    const updatePrice = vi.spyOn(vendorProductsService, 'updatePrice').mockResolvedValue(undefined)
+
+    renderManaged('managed-42')
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(listSizes).toHaveBeenCalledWith('managed-42', expect.any(AbortSignal))
+    expect(vendorImagesService.getProductImage).toHaveBeenCalledWith('managed-42', 'p-Rice', expect.any(Object))
+
+    // Edit photo, description, and features in the shared editor
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Edit details of Rice' }))
+      await Promise.resolve()
+    })
+    expect(getDetails).toHaveBeenCalledWith('managed-42', 'p-Rice', expect.any(Object))
+
+    const editor = screen.getByRole('dialog', { name: 'Rice' })
+    const file = new File(['png'], 'managed-rice.png', { type: 'image/png' })
+    fireEvent.change(editor.querySelector('input[type="file"]') as HTMLInputElement, {
+      target: { files: [file] },
+    })
+    fireEvent.change(within(editor).getByLabelText('Product description'), {
+      target: { value: 'Aged sona masoori.' },
+    })
+    fireEvent.change(within(editor).getByLabelText('Feature detail 1'), {
+      target: { value: 'Mysuru' },
+    })
+    await act(async () => {
+      fireEvent.click(within(editor).getByRole('button', { name: 'Save' }))
+      await Promise.resolve()
+    })
+
+    expect(uploadPhoto).toHaveBeenCalledWith('managed-42', 'p-Rice', file)
+    expect(updateDetails).toHaveBeenCalledWith('managed-42', 'p-Rice', {
+      description: 'Aged sona masoori.',
+      features: [{ label: 'Origin', detail: 'Mysuru' }],
+    })
+
+    // Edit inline size price
+    fireEvent.click(screen.getByRole('button', { name: /^Rice/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit price' }))
+    fireEvent.change(screen.getByLabelText('Selling price'), { target: { value: '82' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save price' }))
+      await Promise.resolve()
+    })
+
+    expect(updatePrice).toHaveBeenCalledWith('price-Rice', {
+      skuId: 'sku-Rice',
+      listPrice: 100,
+      salePrice: 82,
+    })
+  })
+})

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { VendorAccountContext, type VendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
-import { resetLiveBilling, resetLiveBillingPlansForTests } from '@/modules/vendor/store/live-billing'
+import { readLiveBilling, resetLiveBilling, resetLiveBillingPlansForTests } from '@/modules/vendor/store/live-billing'
 import type { StoreState, VendorStoreProfile } from '@/modules/vendor/types/dashboard'
 import { apiErrorFromResponse, liveBillingService, vendorImagesService, vendorService } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
@@ -398,5 +398,248 @@ describe('VendorSettingsPage', () => {
       .toBe('https://images.example.test/v2-logo.png')
     expect(screen.getByRole('img', { name: 'Home banner' }).getAttribute('src'))
       .toBe('https://images.example.test/v2-banner.png')
+  })
+})
+
+describe('VendorSettingsPage in managed mode', () => {
+  const managedAccount = {
+    ...account,
+    vendorId: 'managed-42',
+    mode: 'managed',
+    basePath: '/admin/stores/managed-42',
+    storeState: 'OPEN',
+  } as unknown as VendorAccount
+
+  const managedProfile: VendorStoreProfile = {
+    ...profile,
+    vendorId: 'managed-42',
+    businessName: 'Managed Spice House',
+  }
+
+  function signInAdminOnly() {
+    useAuthStore.getState().applySession({
+      token: 'admin-token',
+      refreshToken: null,
+      user: {
+        id: 'admin-only-1',
+        name: 'Platform Admin',
+        email: 'admin@example.test',
+        role: 'admin',
+        roles: ['admin'],
+        vendors: [],
+        vendorId: undefined,
+      },
+    })
+  }
+
+  function signInDualRole() {
+    useAuthStore.getState().applySession({
+      token: 'dual-token',
+      refreshToken: null,
+      user: {
+        id: 'dual-1',
+        name: 'Dual Role User',
+        email: 'dual@example.test',
+        role: 'admin',
+        roles: ['admin', 'vendor'],
+        vendors: [{ vendorId: 'vendor-1' }],
+        vendorId: 'vendor-1',
+      },
+    })
+  }
+
+  it('hides Edit setup, setup footnote, and Account/Sign out while keeping profile read-only', async () => {
+    signInAdminOnly()
+    const profileRead = deferred<VendorStoreProfile>()
+    vi.spyOn(vendorService, 'getStoreProfile').mockReturnValueOnce(profileRead.promise)
+    vi.mocked(liveBillingService.readSubscription).mockResolvedValueOnce({ kind: 'not-live' })
+
+    renderPage(managedAccount)
+
+    // Loading state: no Edit setup and no Account / Sign out
+    expect(screen.queryByRole('button', { name: 'Edit setup' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Edit setup' })).toBeNull()
+    expect(document.querySelector('a[href="/onboarding"]')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
+    expect(screen.queryByText('Account')).toBeNull()
+
+    await act(async () => {
+      profileRead.resolve(managedProfile)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    // Loaded state: read-only profile shown, branding shown, vendor-only chrome hidden
+    expect(screen.getByText('Managed Spice House')).toBeTruthy()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Edit setup' })).toBeNull()
+    expect(document.querySelector('a[href="/onboarding"]')).toBeNull()
+    expect(screen.queryByText(/Changes made in setup/i)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
+    expect(screen.queryByText('Account')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Store logo' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Home banner' })).toBeTruthy()
+  })
+
+  it('keeps Account/Sign out hidden even when loading the managed store profile fails', async () => {
+    signInAdminOnly()
+    vi.spyOn(vendorService, 'getStoreProfile').mockRejectedValueOnce(new Error('Store read failed'))
+
+    renderPage(managedAccount)
+    await settle()
+
+    expect(screen.getByRole('alert')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
+    expect(screen.queryByText('Account')).toBeNull()
+  })
+
+  it('reads and displays the managed store plan without requiring user.vendorId or listPaidPlans', async () => {
+    signInAdminOnly()
+    vi.spyOn(vendorService, 'getStoreProfile').mockResolvedValue(managedProfile)
+    const readSub = vi.mocked(liveBillingService.readSubscription).mockResolvedValueOnce({
+      kind: 'subscription',
+      subscription: { status: 'ACTIVE', plan_name: 'Shop Plan' },
+    })
+    const listPlans = vi.mocked(liveBillingService.listPaidPlans)
+
+    renderPage(managedAccount)
+    await settle()
+
+    expect(readSub).toHaveBeenCalledWith('managed-42', expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(listPlans).not.toHaveBeenCalled()
+    expect(screen.getByText('Shop Plan')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('degrades the read-only Plan row quietly to Not set on 403 with no error banner', async () => {
+    signInAdminOnly()
+    vi.spyOn(vendorService, 'getStoreProfile').mockResolvedValue(managedProfile)
+    vi.mocked(liveBillingService.readSubscription).mockRejectedValueOnce(
+      apiErrorFromResponse(403, { success: false, message: 'Forbidden' }),
+    )
+
+    renderPage(managedAccount)
+    await settle()
+
+    const planTerm = screen.getByText('Plan')
+    expect(planTerm.nextElementSibling?.textContent).toBe('Not set')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('degrades the read-only Plan row quietly to Not set when subscription is not-live or unavailable', async () => {
+    signInAdminOnly()
+    vi.spyOn(vendorService, 'getStoreProfile').mockResolvedValue(managedProfile)
+    vi.mocked(liveBillingService.readSubscription).mockResolvedValueOnce({ kind: 'not-live' })
+
+    renderPage(managedAccount)
+    await settle()
+
+    expect(screen.getByText('Plan').nextElementSibling?.textContent).toBe('Not set')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('does not clobber a dual-role admin+vendor own cached billing state when viewing a managed store', async () => {
+    signInDualRole()
+    const readSub = vi.mocked(liveBillingService.readSubscription)
+    const listPlans = vi.mocked(liveBillingService.listPaidPlans)
+
+    // Populate the dual-role user's own vendor billing cache for vendor-1.
+    readSub.mockResolvedValueOnce({
+      kind: 'subscription',
+      subscription: {
+        status: 'ACTIVE',
+        plan_name: 'Owner Growth Plan',
+        cancel_at_period_end: false,
+        current_period_end: '2099-01-01T00:00:00Z',
+      },
+    })
+    listPlans.mockResolvedValueOnce([
+      { billing_cycle: 'MONTHLY', plan_code: 'SHOP_MONTHLY', plan_name: 'Owner Growth Plan', sale_price: 399 },
+    ])
+    await readLiveBilling('vendor-1')
+    expect(readSub).toHaveBeenCalledTimes(1)
+    expect(listPlans).toHaveBeenCalledTimes(1)
+
+    // Open managed store Settings where subscription returns 403.
+    vi.spyOn(vendorService, 'getStoreProfile').mockImplementation(async (vendorId) =>
+      vendorId === 'managed-42' ? managedProfile : profile,
+    )
+    readSub.mockRejectedValueOnce(apiErrorFromResponse(403, { success: false, message: 'Forbidden' }))
+
+    const { rerender } = renderPage(managedAccount)
+    await settle()
+
+    expect(screen.getByText('Managed Spice House')).toBeTruthy()
+    expect(screen.getByText('Plan').nextElementSibling?.textContent).toBe('Not set')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(readSub).toHaveBeenCalledTimes(2)
+    expect(readSub).toHaveBeenLastCalledWith('managed-42', expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    expect(listPlans).toHaveBeenCalledTimes(1)
+
+    // Returning to the dual-role user's own vendor Settings still reads their untouched cache with no extra fetch.
+    readSub.mockRejectedValueOnce(new Error('Should not refetch untouched vendor cache'))
+    rerender(
+      <MemoryRouter>
+        <VendorAccountContext.Provider value={account}>
+          <VendorSettingsPage />
+        </VendorAccountContext.Provider>
+      </MemoryRouter>,
+    )
+    await settle()
+
+    expect(screen.getByText('Test Store')).toBeTruthy()
+    expect(screen.getByText('Plan').nextElementSibling?.textContent).toBe('Owner Growth Plan')
+    expect(readSub).toHaveBeenCalledTimes(2)
+  })
+
+  it('aborts and ignores a stale managed plan response when switching managed stores', async () => {
+    signInAdminOnly()
+    vi.spyOn(vendorService, 'getStoreProfile').mockImplementation(async (vendorId) => ({
+      ...managedProfile,
+      vendorId: String(vendorId),
+      businessName: String(vendorId) === 'managed-42' ? 'First Store' : 'Second Store',
+    }))
+
+    const firstSub = deferred<{ kind: 'subscription'; subscription: { plan_name: string } }>()
+    const signals: AbortSignal[] = []
+    vi.mocked(liveBillingService.readSubscription).mockImplementation((vendorId, config) => {
+      if (config?.signal) signals.push(config.signal)
+      if (vendorId === 'managed-42') return firstSub.promise
+      return Promise.resolve({
+        kind: 'subscription',
+        subscription: { status: 'ACTIVE', plan_name: 'Second Plan' },
+      })
+    })
+
+    const { rerender } = renderPage(managedAccount)
+    await settle()
+    expect(signals).toHaveLength(1)
+    expect(signals[0].aborted).toBe(false)
+
+    rerender(
+      <MemoryRouter>
+        <VendorAccountContext.Provider
+          value={{
+            ...managedAccount,
+            vendorId: 'managed-99',
+            basePath: '/admin/stores/managed-99',
+          } as unknown as VendorAccount}
+        >
+          <VendorSettingsPage />
+        </VendorAccountContext.Provider>
+      </MemoryRouter>,
+    )
+    await settle()
+
+    expect(signals[0].aborted).toBe(true)
+    expect(screen.getByText('Second Plan')).toBeTruthy()
+
+    await act(async () => {
+      firstSub.resolve({ kind: 'subscription', subscription: { plan_name: 'Stale First Plan' } })
+      await Promise.resolve()
+    })
+
+    expect(screen.getByText('Second Plan')).toBeTruthy()
+    expect(screen.queryByText('Stale First Plan')).toBeNull()
   })
 })
