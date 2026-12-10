@@ -3,32 +3,34 @@ import { Link } from 'react-router-dom'
 import logoLightMd from '@/assets/logo_light_md.png'
 import { InstagramLogo, WhatsAppLogo, YouTubeLogo } from './ChannelLogos'
 
-const footerGroups = [
+type FooterLink = { label: string; href: string } | { label: string; support: true }
+
+const footerGroups: { title: string; links: FooterLink[] }[] = [
   {
     title: 'Products',
     links: [
-      ['Vendor Onboarding', '/onboarding'],
+      { label: 'Vendor Onboarding', href: '/onboarding' },
       // Hidden for the first production phase. Rename the label (e.g. 'Browse Stores') before restoring.
-      // ['Demo Storefront', '/stores'],
-      ['Features', '#features'],
-      ['Pricing', '#pricing'],
+      // { label: 'Demo Storefront', href: '/stores' },
+      { label: 'Features', href: '#features' },
+      { label: 'Pricing', href: '#pricing' },
     ],
   },
   {
     title: 'Company',
     links: [
-      ['About Us', '#about'],
-      ['Stories', '#testimonials'],
-      ['Why MithraDirect', '#comparison'],
-      ['Partner With Us', 'mailto:mithradirect@gmail.com'],
+      { label: 'About Us', href: '#about' },
+      { label: 'Stories', href: '#testimonials' },
+      { label: 'Why MithraDirect', href: '#comparison' },
+      { label: 'Partner With Us', href: 'mailto:mithradirect@gmail.com' },
     ],
   },
   {
     title: 'Help',
     links: [
-      ['Support', 'mailto:mithradirect@gmail.com?subject=Support'],
-      ['Privacy Policy', 'mailto:mithradirect@gmail.com?subject=Privacy'],
-      ['Terms & Conditions', 'mailto:mithradirect@gmail.com?subject=Terms'],
+      { label: 'Support', support: true },
+      { label: 'Privacy Policy', href: 'mailto:mithradirect@gmail.com?subject=Privacy' },
+      { label: 'Terms & Conditions', href: 'mailto:mithradirect@gmail.com?subject=Terms' },
     ],
   },
 ]
@@ -42,9 +44,9 @@ const socials: { label: string; href: string; Logo: ComponentType<{ className?: 
 const focusRing =
   'rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300'
 
-export function MarketingFooter() {
+export function MarketingFooter({ onOpenSupport }: { onOpenSupport: (opener: HTMLElement) => void }) {
   return (
-    <footer className="marketing-gutter bg-[#0b1220] pt-12 pb-6 text-sm text-slate-400">
+    <footer className="marketing-gutter bg-[#0b1220] pt-12 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] text-sm text-slate-400 md:pb-6">
       <div className="marketing-measure">
         {/* Phones put the brand on its own row and the link groups two across; from `md` everything
             shares one row, as in the design reference. */}
@@ -82,15 +84,23 @@ export function MarketingFooter() {
             <nav key={group.title} aria-label={group.title}>
               <h2 className="font-display text-[0.95rem] font-semibold text-white">{group.title}</h2>
               <ul className="mt-3 space-y-2 leading-6">
-                {group.links.map(([label, href]) => (
-                  <li key={label}>
-                    {href.startsWith('/') ? (
-                      <Link to={href} className={`transition-colors hover:text-emerald-200 ${focusRing}`}>
-                        {label}
+                {group.links.map((link) => (
+                  <li key={link.label}>
+                    {'support' in link ? (
+                      <button
+                        type="button"
+                        className={`text-left transition-colors hover:text-emerald-200 ${focusRing}`}
+                        onClick={(event) => onOpenSupport(event.currentTarget)}
+                      >
+                        {link.label}
+                      </button>
+                    ) : link.href.startsWith('/') ? (
+                      <Link to={link.href} className={`transition-colors hover:text-emerald-200 ${focusRing}`}>
+                        {link.label}
                       </Link>
                     ) : (
-                      <a href={href} className={`transition-colors hover:text-emerald-200 ${focusRing}`}>
-                        {label}
+                      <a href={link.href} className={`transition-colors hover:text-emerald-200 ${focusRing}`}>
+                        {link.label}
                       </a>
                     )}
                   </li>
@@ -100,7 +110,7 @@ export function MarketingFooter() {
           ))}
         </div>
 
-        <div className="mt-9 flex flex-col gap-1 border-t border-white/8 pt-5 text-xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-9 flex flex-col gap-1 border-t border-white/8 pt-5 text-xs sm:flex-row sm:items-center sm:justify-between md:pr-52">
           <p>© {new Date().getFullYear()} MithraDirect. All rights reserved.</p>
           <p>Made for India’s local businesses</p>
         </div>
