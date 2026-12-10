@@ -23,7 +23,12 @@
 
   var orderFilter = 'all';
   var orderPage = 0;
+  /** Matches the orders read's page_size; 3 is the measured live sample. */
   var ORDERS_PAGE_SIZE = 5;
+  /** Same query fields as GET …/orders/: mobile_no, start_date, end_date. */
+  var orderMobile = '';
+  var orderStartDate = '';
+  var orderEndDate = '';
   var expandedOrders = {};
   var openOrderId = null;
   var openProductId = null;
@@ -248,59 +253,111 @@
     ];
     var pair = [orderLine(first, 2, firstPrice), orderLine(second, 1, secondPrice)];
 
+    function dayOffset(days) {
+      var d = new Date();
+      d.setDate(d.getDate() + days);
+      var m = String(d.getMonth() + 1).padStart(2, '0');
+      var day = String(d.getDate()).padStart(2, '0');
+      return d.getFullYear() + '-' + m + '-' + day;
+    }
+
+    /**
+     * Demo rows in the measured list-row shape from GET …/orders/:
+     * order_id, mobile, delivery_date, items_count, amount, order_status, payment_status,
+     * delivery_method, gross_amount, discount, delivery_charges, payment_method,
+     * order_timing_type, delivery_window_start, delivery_window_end.
+     * `customer` / `when` / `lines` stay for the sheet and overview.
+     */
     return [
       {
-        id: 'ORD-1042',
-        customer: 'Ananya R.',
-        phone: '98XXXX3210',
+        id: '2026',
+        customer: '',
+        phone: '9912149047',
         lines: single,
-        amount: orderAmount(single),
+        amount: 500,
         status: 'new',
-        when: 'Just now'
+        when: 'Just now',
+        itemsCount: 1,
+        deliveryMethod: 'HOME_DELIVERY',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        timingType: 'FIXED_WINDOW',
+        deliveryDate: dayOffset(3),
+        windowStart: dayOffset(2),
+        windowEnd: dayOffset(4),
+        discount: 0,
+        deliveryCharges: 100
       },
       {
-        id: 'ORD-1041',
-        customer: 'Ravi K.',
-        phone: '99XXXX8844',
+        id: '2024',
+        customer: '',
+        phone: '9723708163',
         lines: basket,
-        amount: orderAmount(basket),
-        status: 'confirmed',
-        when: '25 min ago'
+        amount: 4928,
+        status: 'new',
+        when: 'Today',
+        itemsCount: 9,
+        deliveryMethod: 'HOME_DELIVERY',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        timingType: 'FIXED_WINDOW',
+        deliveryDate: dayOffset(-25),
+        windowStart: dayOffset(-25),
+        windowEnd: dayOffset(-23),
+        discount: 402,
+        deliveryCharges: 0
       },
       {
-        id: 'ORD-1038',
-        customer: 'Sneha M.',
-        phone: '97XXXX1122',
+        id: '2022',
+        customer: '',
+        phone: '9723465631',
         lines: pair,
-        amount: orderAmount(pair),
-        status: 'out',
-        when: 'Today'
+        amount: 5789,
+        status: 'delivered',
+        when: 'Yesterday',
+        itemsCount: 15,
+        deliveryMethod: 'HOME_DELIVERY',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        timingType: 'FIXED_WINDOW',
+        deliveryDate: dayOffset(-31),
+        windowStart: dayOffset(-31),
+        windowEnd: dayOffset(-29),
+        discount: 581,
+        deliveryCharges: 0
       },
       {
-        id: 'ORD-1031',
+        id: '2018',
         customer: 'Karthik P.',
         phone: '96XXXX5566',
         lines: [orderLine('Gift pack', 1, Math.round(firstPrice * 1.2))],
         amount: Math.round(firstPrice * 1.2),
-        status: 'delivered',
-        when: 'Yesterday'
+        status: 'confirmed',
+        when: '25 min ago',
+        itemsCount: 1,
+        deliveryMethod: 'HOME_DELIVERY',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        timingType: 'FIXED_WINDOW',
+        deliveryDate: dayOffset(1),
+        windowStart: dayOffset(0),
+        windowEnd: dayOffset(2),
+        discount: 0,
+        deliveryCharges: 30
       }
     ].concat(
       [
-        ['ORD-1028', 'Meera S.', '95XXXX2201', 'new', '1 hr ago', 'single'],
-        ['ORD-1024', 'Arun V.', '94XXXX7781', 'confirmed', '2 hr ago', 'basket'],
-        ['ORD-1019', 'Divya T.', '93XXXX4410', 'out', 'Today', 'pair'],
-        ['ORD-1015', 'Vikram J.', '92XXXX9033', 'delivered', 'Yesterday', 'single'],
-        ['ORD-1011', 'Priya N.', '91XXXX6620', 'cancelled', 'Yesterday', 'single'],
-        ['ORD-1008', 'Kiran D.', '90XXXX1188', 'new', 'Today', 'pair'],
-        ['ORD-1004', 'Lakshmi A.', '89XXXX3344', 'confirmed', 'Yesterday', 'basket'],
-        ['ORD-0998', 'Naveen B.', '88XXXX7755', 'new', '2 days ago', 'single'],
-        ['ORD-0994', 'Farah Q.', '87XXXX2290', 'delivered', '2 days ago', 'pair'],
-        ['ORD-0990', 'Imran H.', '86XXXX6612', 'out', '3 days ago', 'single'],
-        ['ORD-0986', 'Swathi C.', '85XXXX4409', 'new', '3 days ago', 'basket'],
-        ['ORD-0982', 'Rohit G.', '84XXXX1177', 'new', '3 days ago', 'single']
+        /* id, customer, phone, status, when, lines, items, discount, delivery₹, timing, windowStartΔ, windowEndΔ, method */
+        ['2014', '', '95XXXX2201', 'out', '1 hr ago', 'single', 2, 0, 30, 'FIXED_WINDOW', -2, 0, 'HOME_DELIVERY'],
+        ['2010', 'Arun V.', '94XXXX7781', 'confirmed', '2 hr ago', 'basket', 4, 50, 0, 'FIXED_WINDOW', 0, 2, 'HOME_DELIVERY'],
+        ['2006', '', '93XXXX4410', 'delivered', 'Today', 'pair', 2, 0, 0, 'CUSTOMER_SELECT_DATE', null, null, 'SELF_PICKUP'],
+        ['2002', 'Vikram J.', '92XXXX9033', 'delivered', 'Yesterday', 'single', 1, 0, 30, 'FIXED_WINDOW', -4, -2, 'HOME_DELIVERY'],
+        ['1998', '', '91XXXX6620', 'cancelled', 'Yesterday', 'single', 1, 0, 30, 'FIXED_WINDOW', -5, -3, 'HOME_DELIVERY'],
+        ['1994', 'Kiran D.', '90XXXX1188', 'new', 'Today', 'pair', 3, 0, 100, 'FIXED_WINDOW', 1, 3, 'HOME_DELIVERY'],
+        ['1990', '', '89XXXX3344', 'confirmed', 'Yesterday', 'basket', 5, 120, 0, 'FIXED_WINDOW', -1, 1, 'HOME_DELIVERY'],
+        ['1986', 'Naveen B.', '88XXXX7755', 'new', '2 days ago', 'single', 1, 0, 30, 'FIXED_WINDOW', 2, 4, 'HOME_DELIVERY'],
+        ['1982', '', '87XXXX2290', 'delivered', '2 days ago', 'pair', 2, 0, 0, 'CUSTOMER_SELECT_DATE', null, null, 'SELF_PICKUP']
       ].map(function (row) {
         var lines = row[5] === 'basket' ? basket : row[5] === 'pair' ? pair : single;
+        var startOff = row[10];
+        var endOff = row[11];
+        var due = typeof startOff === 'number' ? dayOffset(startOff) : dayOffset(0);
         return {
           id: row[0],
           customer: row[1],
@@ -308,10 +365,100 @@
           lines: lines,
           amount: orderAmount(lines),
           status: row[3],
-          when: row[4]
+          when: row[4],
+          itemsCount: row[6],
+          deliveryMethod: row[12],
+          paymentMethod: 'CASH_ON_DELIVERY',
+          timingType: row[9],
+          deliveryDate: due,
+          windowStart: typeof startOff === 'number' ? dayOffset(startOff) : null,
+          windowEnd: typeof endOff === 'number' ? dayOffset(endOff) : null,
+          discount: row[7],
+          deliveryCharges: row[8]
         };
       })
     );
+  }
+
+  function orderDayLabel(iso) {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+    var parts = iso.split('-');
+    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return Number(parts[2]) + ' ' + months[Number(parts[1]) - 1];
+  }
+
+  function todayIso() {
+    return dayOffsetLocal(0);
+  }
+
+  function dayOffsetLocal(days) {
+    var d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + days);
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+
+  function orderIsOpen(status) {
+    return status === 'new' || status === 'confirmed' || status === 'out';
+  }
+
+  function orderIsOverdue(o) {
+    if (!orderIsOpen(o.status)) return false;
+    var end = o.windowEnd || o.deliveryDate || '';
+    return !!(end && end < todayIso());
+  }
+
+  function paymentMethodLabel(method) {
+    if (method === 'CASH_ON_DELIVERY') return 'Cash on delivery';
+    if (!method) return '';
+    return String(method).replace(/_/g, ' ');
+  }
+
+  function orderDeliveryHtml(o) {
+    var method =
+      o.deliveryMethod === 'SELF_PICKUP' || o.deliveryMethod === 'STORE_PICKUP'
+        ? 'Store pickup'
+        : 'Home delivery';
+    var overdue = orderIsOverdue(o);
+    var html = '';
+    if (overdue) {
+      html += '<div class="dash-overdue">Overdue</div>';
+    }
+    if (o.timingType === 'FIXED_WINDOW' && o.windowStart && o.windowEnd) {
+      html +=
+        '<div>' +
+        escapeHtml(orderDayLabel(o.windowStart) + '–' + orderDayLabel(o.windowEnd)) +
+        '</div>';
+      if (o.deliveryDate) {
+        html += '<div class="dash-muted">Due ' + escapeHtml(orderDayLabel(o.deliveryDate)) + '</div>';
+      }
+    } else if (o.deliveryDate) {
+      html += '<div>' + escapeHtml(orderDayLabel(o.deliveryDate)) + '</div>';
+    } else {
+      html += '<div class="dash-muted">Not set</div>';
+    }
+    html += '<div class="dash-muted">' + escapeHtml(method) + '</div>';
+    return html;
+  }
+
+  function orderAmountHtml(o) {
+    var html = '<div>' + escapeHtml(formatInr(o.amount)) + '</div>';
+    if (o.discount > 0) html += '<div class="dash-muted">' + escapeHtml(formatInr(o.discount)) + ' off</div>';
+    if (o.deliveryCharges > 0) {
+      html += '<div class="dash-muted">' + escapeHtml(formatInr(o.deliveryCharges)) + ' delivery</div>';
+    }
+    return html;
+  }
+
+  function orderMobileHtml(o) {
+    var pay = paymentMethodLabel(o.paymentMethod);
+    var lead = o.customer
+      ? escapeHtml(o.customer) + '<div class="dash-muted">' + escapeHtml(o.phone) + '</div>'
+      : escapeHtml(o.phone);
+    if (pay) lead += '<div class="dash-muted">' + escapeHtml(pay) + '</div>';
+    return lead;
   }
 
   function statusClass(status) {
@@ -389,52 +536,123 @@
   }
 
   function orderRowHtml(o, withAction) {
-    var step = nextStep(o.status);
+    var units =
+      o.itemsCount != null
+        ? o.itemsCount === 1
+          ? '1 unit'
+          : o.itemsCount + ' units'
+        : o.when;
     return (
       '<tr data-order-id="' +
       escapeHtml(o.id) +
       '">' +
       '<td><button type="button" class="dash-order-id" data-open-order="' +
       escapeHtml(o.id) +
-      '">' +
+      '">#' +
       escapeHtml(o.id) +
       '</button><div class="dash-muted">' +
-      escapeHtml(o.when) +
+      escapeHtml(units) +
       '</div>' +
-      itemsSummaryHtml(o, withAction) +
+      (withAction ? '' : itemsSummaryHtml(o, false)) +
       '</td>' +
       '<td>' +
-      escapeHtml(o.customer) +
-      '<div class="dash-muted">' +
-      escapeHtml(o.phone) +
-      '</div></td>' +
+      orderMobileHtml(o) +
+      '</td>' +
+      (withAction ? '<td>' + orderDeliveryHtml(o) + '</td>' : '') +
       '<td>' +
-      escapeHtml(formatInr(o.amount)) +
+      (withAction ? orderAmountHtml(o) : escapeHtml(formatInr(o.amount))) +
       '</td>' +
       '<td><span class="dash-status ' +
       statusClass(o.status) +
       '">' +
       escapeHtml(statusLabel(o.status)) +
       '</span></td>' +
-      (withAction
-        ? '<td>' +
-          (step
-            ? '<button type="button" class="btn btn-secondary btn-sm dash-order-next" data-advance-order="' +
-              escapeHtml(o.id) +
-              '">' +
-              escapeHtml(step.label) +
-              '</button>'
-            : '<span class="dash-muted">—</span>') +
-          '</td>'
-        : '') +
       '</tr>'
     );
   }
 
+  function deliveryDatesInvalid() {
+    return !!(orderStartDate && orderEndDate && orderStartDate > orderEndDate);
+  }
+
+  function syncOrderDateBounds() {
+    var start = qs('orders-start');
+    var end = qs('orders-end');
+    if (start) {
+      start.max = orderEndDate || '';
+      start.value = orderStartDate;
+    }
+    if (end) {
+      end.min = orderStartDate || '';
+      end.value = orderEndDate;
+    }
+    var err = qs('orders-date-error');
+    if (err) err.hidden = !deliveryDatesInvalid();
+  }
+
+  function orderFiltersActive() {
+    return !!(orderMobile || orderStartDate || orderEndDate || orderFilter !== 'all');
+  }
+
+  function formatFilterDay(iso) {
+    return orderDayLabel(iso) || iso;
+  }
+
+  function renderOrderActiveFilters() {
+    var active = qs('orders-active');
+    var clear = qs('orders-clear');
+    var parts = [];
+    var digits = orderPhoneDigits(orderMobile);
+    if (digits) parts.push('Mobile ' + digits);
+    if (orderStartDate || orderEndDate) {
+      if (orderStartDate && orderEndDate) {
+        parts.push('Delivery ' + formatFilterDay(orderStartDate) + '–' + formatFilterDay(orderEndDate));
+      } else if (orderStartDate) {
+        parts.push('Delivery from ' + formatFilterDay(orderStartDate));
+      } else {
+        parts.push('Delivery to ' + formatFilterDay(orderEndDate));
+      }
+    }
+    if (orderFilter !== 'all') parts.push(statusLabel(orderFilter));
+    var show = parts.length > 0;
+    if (active) {
+      active.hidden = !show;
+      active.textContent = show ? parts.join(' · ') : '';
+    }
+    if (clear) clear.hidden = !show;
+  }
+
+  function clearOrderFilters() {
+    orderMobile = '';
+    orderStartDate = '';
+    orderEndDate = '';
+    orderFilter = 'all';
+    orderPage = 0;
+    var mobile = qs('orders-mobile');
+    if (mobile) mobile.value = '';
+    document.querySelectorAll('[data-order-filter]').forEach(function (chip) {
+      var on = (chip.getAttribute('data-order-filter') || 'all') === 'all';
+      chip.classList.toggle('is-active', on);
+      chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    syncOrderDateBounds();
+    renderOrders();
+  }
+
+  function orderPhoneDigits(value) {
+    return String(value || '').replace(/\D/g, '');
+  }
+
   function filteredOrders() {
-    if (orderFilter === 'all') return state.orders;
+    if (deliveryDatesInvalid()) return [];
+    var mobile = orderPhoneDigits(orderMobile);
     return state.orders.filter(function (o) {
-      return o.status === orderFilter;
+      if (orderFilter !== 'all' && o.status !== orderFilter) return false;
+      if (mobile && orderPhoneDigits(o.phone).indexOf(mobile) === -1) return false;
+      var day = o.deliveryDate || '';
+      if (orderStartDate && (!day || day < orderStartDate)) return false;
+      if (orderEndDate && (!day || day > orderEndDate)) return false;
+      return true;
     });
   }
 
@@ -460,17 +678,30 @@
     var status = qs('orders-page-status');
     var prev = qs('orders-page-prev');
     var next = qs('orders-page-next');
+    var size = qs('orders-page-size');
+    var total = qs('orders-total');
     if (!pager) return;
-    var pages = orderPageCount(list);
-    if (pages <= 1) {
+    var pages = Math.max(1, orderPageCount(list));
+    renderOrderActiveFilters();
+    if (!list.length) {
       pager.hidden = true;
       if (status) status.textContent = '';
+      if (total) {
+        var narrowedEmpty = orderFiltersActive() || deliveryDatesInvalid();
+        total.hidden = !narrowedEmpty;
+        total.textContent = narrowedEmpty ? '0 orders' : '';
+      }
       return;
     }
     pager.hidden = false;
+    if (total) {
+      total.hidden = false;
+      total.textContent = list.length === 1 ? '1 order' : list.length + ' orders';
+    }
     if (status) status.textContent = 'Page ' + (orderPage + 1) + ' of ' + pages;
     if (prev) prev.disabled = orderPage === 0;
     if (next) next.disabled = orderPage >= pages - 1;
+    if (size) size.value = String(ORDERS_PAGE_SIZE);
   }
 
   function goToOrderPage(nextPage) {
@@ -493,7 +724,17 @@
         return orderRowHtml(o, true);
       }).join('');
     }
-    if (empty) empty.hidden = list.length > 0;
+    if (empty) {
+      empty.hidden = list.length > 0;
+      if (deliveryDatesInvalid()) {
+        empty.textContent = 'Last delivery date is before the first one.';
+      } else if (orderFiltersActive()) {
+        empty.textContent = 'Nothing matches these filters. Widen the delivery dates or clear the status and mobile number.';
+      } else {
+        empty.textContent = 'No orders yet.';
+      }
+    }
+    syncOrderDateBounds();
     renderOrderPager(list);
 
     if (overviewBody) {
@@ -1812,7 +2053,9 @@
         orderFilter = chip.getAttribute('data-order-filter') || 'all';
         orderPage = 0;
         document.querySelectorAll('[data-order-filter]').forEach(function (c) {
-          c.classList.toggle('is-active', c === chip);
+          var on = c === chip;
+          c.classList.toggle('is-active', on);
+          c.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
         renderOrders();
       });
@@ -1830,6 +2073,58 @@
         if (orderPage < pages - 1) goToOrderPage(orderPage + 1);
       });
     }
+    var orderPageSize = qs('orders-page-size');
+    if (orderPageSize) {
+      orderPageSize.addEventListener('change', function () {
+        ORDERS_PAGE_SIZE = Number(orderPageSize.value) || 5;
+        orderPage = 0;
+        renderOrders();
+      });
+    }
+    var ordersMobile = qs('orders-mobile');
+    if (ordersMobile) {
+      ordersMobile.addEventListener('input', function () {
+        orderMobile = ordersMobile.value.replace(/\D/g, '').slice(0, 10);
+        ordersMobile.value = orderMobile;
+        orderPage = 0;
+        renderOrders();
+      });
+    }
+    var ordersStart = qs('orders-start');
+    if (ordersStart) {
+      ordersStart.addEventListener('change', function () {
+        orderStartDate = ordersStart.value;
+        orderPage = 0;
+        renderOrders();
+      });
+    }
+    var ordersEnd = qs('orders-end');
+    if (ordersEnd) {
+      ordersEnd.addEventListener('change', function () {
+        orderEndDate = ordersEnd.value;
+        orderPage = 0;
+        renderOrders();
+      });
+    }
+    var ordersClear = qs('orders-clear');
+    if (ordersClear) {
+      ordersClear.addEventListener('click', clearOrderFilters);
+    }
+    document.querySelectorAll('[data-order-preset]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var preset = btn.getAttribute('data-order-preset');
+        if (preset === 'today') {
+          orderStartDate = dayOffsetLocal(0);
+          orderEndDate = dayOffsetLocal(0);
+        } else if (preset === 'next7') {
+          orderStartDate = dayOffsetLocal(0);
+          orderEndDate = dayOffsetLocal(7);
+        }
+        orderPage = 0;
+        syncOrderDateBounds();
+        renderOrders();
+      });
+    });
 
     var menuBtn = qs('dash-menu-btn');
     if (menuBtn) menuBtn.addEventListener('click', openMobileNav);

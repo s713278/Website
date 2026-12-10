@@ -14,6 +14,35 @@ const NAV: ({ label: string; href: string } | { label: string; to: string })[] =
   { label: 'Pricing', href: '#pricing' },
 ]
 
+function SectionLink({
+  hash,
+  pathname,
+  className,
+  onClick,
+  children,
+}: {
+  hash: string
+  pathname: string
+  className?: string
+  onClick?: () => void
+  children: string
+}) {
+  // On the home page a hash only scrolls. From any other page a plain address reloads the app,
+  // so the router link changes the page without loading it again.
+  if (pathname === '/') {
+    return (
+      <a href={hash} className={className} onClick={onClick}>
+        {children}
+      </a>
+    )
+  }
+  return (
+    <Link to={{ pathname: '/', hash: hash.slice(1) }} className={className} onClick={onClick}>
+      {children}
+    </Link>
+  )
+}
+
 function BrandMark() {
   return (
     <Link to="/" aria-label="Mithra Direct home">
@@ -77,9 +106,9 @@ export function MarketingHeader() {
                     {item.label}
                   </Link>
                 ) : (
-                  <a key={item.label} href={item.href} className="hover:text-emerald-700">
+                  <SectionLink key={item.label} hash={item.href} pathname={pathname} className="hover:text-emerald-700">
                     {item.label}
-                  </a>
+                  </SectionLink>
                 ),
               )}
               <div className="relative">
@@ -93,13 +122,14 @@ export function MarketingHeader() {
                 </button>
                 {resourcesOpen ? (
                   <div className="absolute right-0 top-full mt-2 w-44 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
-                    <a
-                      href="#how-it-works"
+                    <SectionLink
+                      hash="#how-it-works"
+                      pathname={pathname}
                       className="block rounded-lg px-3 py-2 text-sm hover:bg-emerald-50"
                       onClick={() => setResourcesOpen(false)}
                     >
                       How it works
-                    </a>
+                    </SectionLink>
                     <a
                       href="mailto:mithradirect@gmail.com?subject=Support"
                       className="block rounded-lg px-3 py-2 text-sm hover:bg-emerald-50"
@@ -152,9 +182,9 @@ export function MarketingHeader() {
                 {item.label}
               </Link>
             ) : (
-              <a key={item.label} href={item.href} onClick={() => setOpen(false)}>
+              <SectionLink key={item.label} hash={item.href} pathname={pathname} onClick={() => setOpen(false)}>
                 {item.label}
-              </a>
+              </SectionLink>
             ),
           )}
           {actions.map((action) => (

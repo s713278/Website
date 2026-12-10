@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { LayoutGrid } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CategoryIcon } from '@/modules/storefront/components/CategoryIcon'
@@ -38,7 +38,7 @@ function CategoryCircle({
           'flex size-full items-center justify-center overflow-hidden rounded-full transition-all duration-200',
           active
             ? 'bg-[var(--store-accent-soft,rgba(249,115,22,0.16))] ring-2 ring-inset ring-[var(--store-accent,#f97316)]'
-            : 'bg-[#efe7df] ring-1 ring-inset ring-black/5',
+            : 'bg-transparent',
         )}
       >
         {children}
@@ -129,19 +129,39 @@ export function CategoryScroller({
   className,
 }: CategoryScrollerProps) {
   const allActive = showAllOption && activeFilter === ALL_CATEGORY
+  const railRef = useRef<HTMLDivElement>(null)
+  const [overflows, setOverflows] = useState(false)
+
+  useEffect(() => {
+    const rail = railRef.current
+    if (!rail) return
+
+    function measure() {
+      if (!rail) return
+      setOverflows(rail.scrollWidth > rail.clientWidth + 1)
+    }
+
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(rail)
+    return () => observer.disconnect()
+  }, [categories, showAllOption])
 
   return (
     <section className={cn(className)}>
       <SectionHeader
         compact
         title="Shop by Category"
-        actionLabel={onViewAll ? actionLabel : undefined}
-        onAction={onViewAll}
+        actionLabel={onViewAll && overflows ? actionLabel : undefined}
+        onAction={onViewAll && overflows ? onViewAll : undefined}
         titleClassName="min-w-0 truncate"
       />
 
       <div className="rounded-2xl bg-[#f4f4f5] px-4 py-4 sm:rounded-[1.25rem] sm:px-5 sm:py-5">
-        <div className="store-category-scroller flex gap-5 overflow-x-auto py-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-6 lg:gap-7">
+        <div
+          ref={railRef}
+          className="store-category-scroller flex gap-5 overflow-x-auto py-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-6 lg:gap-7"
+        >
           {showAllOption ? (
             <AllCategoryTile
               active={allActive}

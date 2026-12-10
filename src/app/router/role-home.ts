@@ -25,13 +25,15 @@ export function homePathForUser(user: User) {
   return homePathForRole(user.role)
 }
 
+const SHOP_ROLES: readonly User['role'][] = ['customer', 'vendor', 'admin']
+
 /**
  * Shop cart, add, checkout, and orders.
- * The active login is the audience. A vendor login for the same phone is a different
- * session and must not shop until the customer screen is used.
+ * Any signed-in role can shop. The active role stays as it is: a vendor stays a vendor
+ * and an admin stays an admin. A signed-out visitor still has to use the customer login.
  */
-export function canShopAsCustomer(user: User | null | undefined): user is User {
-  return user?.role === 'customer'
+export function canShopAsCustomer(user: User | null | undefined): boolean {
+  return !!user && SHOP_ROLES.includes(user.role)
 }
 
 /**

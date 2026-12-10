@@ -6,6 +6,7 @@ import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom'
 import { configureApiClient } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import type { User } from '@/shared/types'
+import type { Store } from '@/modules/storefront/types'
 import { StorefrontHeader } from './StorefrontHeader'
 
 const CUSTOMER: User = {
@@ -71,6 +72,19 @@ describe('StorefrontHeader cart', () => {
 
     expect(screen.getByRole('link', { name: 'Cart, 2 items' }).getAttribute('href')).toBe('/stores/test-store/cart')
   })
+
+  it.each([
+    ['vendor', { id: 'vendor-user', name: 'Test Vendor', email: 'vendor@example.test', role: 'vendor' as const, roles: ['vendor' as const], vendors: [] }],
+    ['admin', { id: 'admin-user', name: 'Test Admin', email: 'admin@example.test', role: 'admin' as const, roles: ['admin' as const], vendors: [] }],
+  ])('opens the shop cart for a live %s without sending them to customer login', (_label, user) => {
+    setMode(true)
+    useAuthStore.getState().applySession({ token: 'test-token', refreshToken: null, user })
+    renderHeader()
+
+    expect(screen.getByRole('link', { name: 'Cart, 2 items' }).getAttribute('href')).toBe('/stores/test-store/cart')
+    expect(screen.getByRole('button', { name: 'Account' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull()
+  })
 })
 
 /** The header's controls after the shop logo, left to right. */
@@ -119,5 +133,32 @@ describe('StorefrontHeader actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
     expect(screen.getByTestId('back-result').textContent).toBe('POP /stores')
     expect(screen.queryByRole('button', { name: 'Go back' })).toBeNull()
+  })
+
+  it('shows the shop location under the store name', () => {
+    setMode(false)
+    const store: Store = {
+      id: '273',
+      name: 'SRK Organics',
+      location: 'Siddipet, Telangana',
+      category: '',
+      rating: 0,
+      etaMins: 0,
+      distanceKm: 0,
+      image: '',
+      products: [],
+    }
+    render(
+      <MemoryRouter initialEntries={['/stores/273']}>
+        <StorefrontHeader store={store} />
+      </MemoryRouter>,
+    )
+
+    const name = screen.getByText('SRK Organics')
+    const place = screen.getByText('Siddipet, Telangana')
+    expect(place.closest('p')?.previousElementSibling).toBe(name)
+    expect(name.className).toContain('truncate')
+    expect(name.className).toContain('text-sm')
+    expect(place.className).toContain('truncate')
   })
 })

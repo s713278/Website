@@ -1,11 +1,12 @@
-import { Leaf } from 'lucide-react'
+import { Leaf, MapPin } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 type StoreBrandLogoProps = {
   storeName: string
   logoUrl?: string
-   pending?: boolean
-    variant?: 'compact' | 'full'
+  location?: string
+  pending?: boolean
+  variant?: 'compact' | 'full'
   className?: string
 }
 
@@ -13,10 +14,12 @@ type StoreBrandLogoProps = {
 export function StoreBrandLogo({
   storeName,
   logoUrl,
+  location,
   pending = false,
   variant = 'full',
   className,
 }: StoreBrandLogoProps) {
+  const place = location?.trim()
   return (
     <div className={cn('flex min-w-0 items-center gap-2.5 sm:gap-3', className)}>
       {logoUrl ? (
@@ -40,9 +43,15 @@ export function StoreBrandLogo({
       )}
 
       <div className={cn('min-w-0 leading-tight', variant === 'compact' && 'hidden sm:block')}>
-        <p className="truncate font-display text-[15px] font-bold tracking-tight text-slate-900 sm:text-base">
+        <p className="truncate font-display text-sm font-bold leading-4 tracking-tight text-slate-900 sm:text-base sm:leading-tight">
           {storeName}
         </p>
+        {place ? (
+          <p className="mt-0.5 flex min-w-0 items-center gap-0.5 text-[11px] font-medium leading-4 text-slate-500 sm:gap-1 sm:text-xs">
+            <MapPin className="size-3 shrink-0 text-slate-400" strokeWidth={2} aria-hidden />
+            <span className="min-w-0 truncate">{place}</span>
+          </p>
+        ) : null}
       </div>
     </div>
   )
