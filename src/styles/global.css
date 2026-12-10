@@ -121,6 +121,59 @@
   max-width: var(--marketing-measure);
 }
 
+/* vendor support.  */
+@keyframes vendor-support-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.vendor-support-panel {
+  max-height: calc(100dvh - var(--header-height) - 5.75rem - env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 768px) {
+  .vendor-support-panel {
+    max-height: min(37rem, calc(100dvh - var(--header-height) - 5.75rem - env(safe-area-inset-bottom, 0px)));
+  }
+}
+
+@media (max-height: 520px) {
+  .vendor-support-panel .vendor-support-subtitle,
+  .vendor-support-panel .vendor-support-answer,
+  .vendor-support-panel .vendor-support-note,
+  .vendor-support-panel .vendor-support-art,
+  .vendor-support-panel .vendor-support-banner,
+  .vendor-support-panel .vendor-support-wave {
+    display: none;
+  }
+
+  .vendor-support-panel .vendor-support-head {
+    padding-block: 0.5rem;
+  }
+
+  .vendor-support-panel .vendor-support-back {
+    min-height: 2rem;
+  }
+
+  .vendor-support-panel .vendor-support-actions {
+    padding-block: 0.45rem;
+  }
+
+  .vendor-support-panel .vendor-support-actions a {
+    height: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0.45rem 0.6rem;
+    white-space: normal;
+  }
+}
+
 /* Pricing deck. usePricingStage sets data-pricing-stage on the section while stage mode applies and
    measures the heading block (--pricing-head-h), the tallest card (--pricing-card-h) and, on
    desktop, the plan card (--pricing-plan-h); without the attribute the cards stay an ordinary
