@@ -21,9 +21,9 @@ import { Button } from '@/shared/components'
  * has no work queue to show, and putting counts on this screen would suggest otherwise.
  */
 export function StoreStatusScreen({ state }: { state: Exclude<StoreState, 'OPEN'> }) {
-  const { context } = useVendorAccount()
+  const { context, basePath } = useVendorAccount()
   const presentation = presentStoreState(state)
-  const action = storeStateAction(state)
+  const action = storeStateAction(state, basePath)
   const progress = setupProgress(context.onboarding.nextStep)
 
   return (

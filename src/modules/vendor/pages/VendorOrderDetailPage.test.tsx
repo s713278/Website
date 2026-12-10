@@ -49,11 +49,14 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function account(): VendorAccount {
+function account(overrides: Partial<Pick<VendorAccount, 'vendorId' | 'mode' | 'basePath'>> = {}): VendorAccount {
+  const vendorId = overrides.vendorId ?? 'vendor-1'
   return {
-    vendorId: 'vendor-1',
+    vendorId,
+    mode: overrides.mode ?? 'vendor',
+    basePath: overrides.basePath ?? '/vendor',
     context: {
-      vendorId: 'vendor-1',
+      vendorId,
       businessName: 'Test Store',
       storeIdentifier: null,
       vendorStatus: 'ACTIVE',
@@ -93,12 +96,16 @@ function account(): VendorAccount {
   }
 }
 
-function renderDetail(entry: string | { pathname: string; state: unknown } = '/vendor/orders/4021') {
+function renderDetail(
+  entry: string | { pathname: string; state: unknown } = '/vendor/orders/4021',
+  overrides: Partial<Pick<VendorAccount, 'vendorId' | 'mode' | 'basePath'>> = {},
+) {
+  const basePath = overrides.basePath ?? '/vendor'
   return render(
     <MemoryRouter initialEntries={[entry]}>
-      <VendorAccountContext.Provider value={account()}>
+      <VendorAccountContext.Provider value={account(overrides)}>
         <Routes>
-          <Route path="/vendor/orders/:orderId" element={<VendorOrderDetailPage />} />
+          <Route path={`${basePath}/orders/:orderId`} element={<VendorOrderDetailPage />} />
         </Routes>
       </VendorAccountContext.Provider>
     </MemoryRouter>,
@@ -238,6 +245,22 @@ describe('VendorOrderDetailPage back link', () => {
 
     expect(screen.getByRole('link', { name: 'Back to orders' }).getAttribute('href')).toBe(
       '/vendor/orders',
+    )
+  })
+
+  it('falls back to the managed workspace orders list when opened directly under managed basePath', async () => {
+    const get = vi.spyOn(vendorOrdersService, 'get').mockResolvedValue(detail())
+
+    renderDetail('/admin/stores/42/orders/4021', {
+      vendorId: '42',
+      mode: 'managed',
+      basePath: '/admin/stores/42',
+    })
+    await settle()
+
+    expect(get).toHaveBeenCalledWith('42', '4021')
+    expect(screen.getByRole('link', { name: 'Back to orders' }).getAttribute('href')).toBe(
+      '/admin/stores/42/orders',
     )
   })
 })

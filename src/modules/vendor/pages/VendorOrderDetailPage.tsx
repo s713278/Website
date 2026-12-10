@@ -123,7 +123,7 @@ function OrderDetailSkeleton() {
 export function VendorOrderDetailPage() {
   const { orderId = '' } = useParams()
   const { state } = useLocation()
-  const { vendorId } = useVendorAccount()
+  const { vendorId, basePath } = useVendorAccount()
   const [order, setOrder] = useState<VendorOrderDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -145,7 +145,7 @@ export function VendorOrderDetailPage() {
   const backTo =
     typeof (state as { from?: unknown } | null)?.from === 'string'
       ? (state as { from: string }).from
-      : '/vendor/orders'
+      : `${basePath}/orders`
 
   useEffect(() => {
     let cancelled = false

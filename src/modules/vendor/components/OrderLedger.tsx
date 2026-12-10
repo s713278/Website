@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { CustomerContact } from '@/modules/vendor/components/CustomerContact'
+import { VendorAccountContext } from '@/modules/vendor/hooks/use-vendor-account'
 import { shortCustomerName } from '@/modules/vendor/lib/customer-contact'
 import {
   presentDeliveryStatus,
@@ -131,6 +132,8 @@ export type OrderLedgerProps = {
   showAmount?: boolean
   /** Carried into history so the detail screen's own "Back to orders" restores this view. */
   linkState?: unknown
+  /** Workspace base path for order links; defaults to active vendor account or `/vendor`. */
+  basePath?: string
   /**
    * The one move the row is waiting for. Its column holds nothing else, so the right edge of
    * the ledger reads as a single list of what to do next.
@@ -146,9 +149,13 @@ export function OrderLedger({
   caption,
   showAmount = false,
   linkState,
+  basePath,
   renderNextStep,
   renderPaymentAction,
 }: OrderLedgerProps) {
+  const account = useContext(VendorAccountContext)
+  const resolvedBasePath = basePath ?? account?.basePath ?? '/vendor'
+
   // TEMP(vendor-orders-minimal-rows): no status or delivery date, so one row for both pages.
   if (!VENDOR_ORDER_DETAILS_SHOWN) {
     return (
@@ -156,6 +163,7 @@ export function OrderLedger({
         orders={orders}
         caption={caption}
         linkState={linkState}
+        basePath={resolvedBasePath}
         renderNextStep={renderNextStep}
         renderPaymentAction={renderPaymentAction}
       />
@@ -235,7 +243,7 @@ export function OrderLedger({
                     "#4021" without it. The label carries the word the column would.
                   */}
                   <Link
-                    to={`/vendor/orders/${order.id}`}
+                    to={`${resolvedBasePath}/orders/${order.id}`}
                     state={linkState}
                     aria-label={`Order #${order.id}`}
                     className="vc-num font-semibold hover:underline"
@@ -368,7 +376,9 @@ const MINIMAL = {
 type MinimalOrderLedgerProps = Pick<
   OrderLedgerProps,
   'orders' | 'caption' | 'linkState' | 'renderNextStep' | 'renderPaymentAction'
->
+> & {
+  basePath: string
+}
 
 function itemCountLabel(count: number): string {
   return `${count} ${count === 1 ? 'item' : 'items'}`
@@ -378,6 +388,7 @@ function MinimalOrderLedger({
   orders,
   caption,
   linkState,
+  basePath,
   renderNextStep,
   renderPaymentAction,
 }: MinimalOrderLedgerProps) {
@@ -411,7 +422,7 @@ function MinimalOrderLedger({
               >
                 <td className={MINIMAL.order}>
                   <Link
-                    to={`/vendor/orders/${order.id}`}
+                    to={`${basePath}/orders/${order.id}`}
                     state={linkState}
                     aria-label={`Order #${order.id}`}
                     className="vc-num font-semibold hover:underline"

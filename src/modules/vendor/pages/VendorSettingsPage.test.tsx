@@ -39,6 +39,8 @@ afterEach(() => {
 
 const account = {
   vendorId: 'vendor-1',
+  mode: 'vendor',
+  basePath: '/vendor',
   plan: { code: 'FREE', name: 'Free' },
   context: { businessName: null },
 } as unknown as VendorAccount

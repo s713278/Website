@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router-dom'
+import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import { cn } from '@/shared/lib/utils'
 
 /**
@@ -18,12 +19,14 @@ function tabClass({ isActive }: { isActive: boolean }) {
 }
 
 export function OrdersSectionTabs() {
+  const { basePath } = useVendorAccount()
+
   return (
     <nav aria-label="Orders sections" className="flex gap-1">
-      <NavLink to="/vendor/orders" end className={tabClass}>
+      <NavLink to={`${basePath}/orders`} end className={tabClass}>
         Orders
       </NavLink>
-      <NavLink to="/vendor/orders/subscriptions" end className={tabClass}>
+      <NavLink to={`${basePath}/orders/subscriptions`} end className={tabClass}>
         Subscriptions
       </NavLink>
     </nav>

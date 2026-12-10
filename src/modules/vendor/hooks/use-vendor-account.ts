@@ -2,6 +2,8 @@ import { createContext, useContext } from 'react'
 import type { VendorContext } from '@/shared/api'
 import type { StoreState, VendorPlan } from '@/modules/vendor/types/dashboard'
 
+export type VendorWorkspaceMode = 'vendor' | 'managed'
+
 /**
  * The vendor's account, read once for the whole dashboard.
  *
@@ -11,6 +13,8 @@ import type { StoreState, VendorPlan } from '@/modules/vendor/types/dashboard'
  */
 export type VendorAccount = {
   vendorId: string
+  mode: VendorWorkspaceMode
+  basePath: string
   context: VendorContext
   storeState: StoreState
   plan: VendorPlan

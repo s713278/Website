@@ -32,7 +32,7 @@ function context(scenario: 'trial_active' | 'current_context', vendorId = 'vendo
 
 function accountFor(value: VendorContext, refreshContext: () => Promise<VendorContext> = vi.fn(async () => value)): VendorAccount {
   return {
-    vendorId: value.vendorId, context: value, storeState: 'OPEN', plan: mapVendorPlan(value),
+    vendorId: value.vendorId, mode: 'vendor', basePath: '/vendor', context: value, storeState: 'OPEN', plan: mapVendorPlan(value),
     refreshContext, contextStale: false, reload: () => {},
   }
 }

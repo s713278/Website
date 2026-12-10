@@ -78,4 +78,21 @@ describe('OrderLedger minimal rows', () => {
     expect(within(row).getByText('Amount not available')).toBeTruthy()
     expect(within(row).getByRole('link', { name: 'Call' })).toBeTruthy()
   })
+
+  it('resolves order detail links from a custom workspace basePath', () => {
+    render(
+      <MemoryRouter>
+        <OrderLedger
+          orders={[order()]}
+          todayIso="2026-09-06"
+          caption="Orders"
+          basePath="/admin/stores/42"
+        />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByRole('link', { name: 'Order #4021' }).getAttribute('href')).toBe(
+      '/admin/stores/42/orders/4021',
+    )
+  })
 })

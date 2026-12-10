@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { VendorAccountContext, type VendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import type { VendorOrderPage, VendorOrderSummary } from '@/modules/vendor/types/dashboard'
 import { OrderAdvancePartialError, OrderTransitionRefusedError, vendorOrdersService, type VendorOrderQuery } from '@/shared/api'
@@ -48,11 +48,14 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function account(): VendorAccount {
+function account(overrides: Partial<Pick<VendorAccount, 'vendorId' | 'mode' | 'basePath'>> = {}): VendorAccount {
+  const vendorId = overrides.vendorId ?? 'vendor-1'
   return {
-    vendorId: 'vendor-1',
+    vendorId,
+    mode: overrides.mode ?? 'vendor',
+    basePath: overrides.basePath ?? '/vendor',
     context: {
-      vendorId: 'vendor-1',
+      vendorId,
       businessName: 'Test Store',
       storeIdentifier: null,
       vendorStatus: 'ACTIVE',
@@ -92,10 +95,13 @@ function account(): VendorAccount {
   }
 }
 
-function renderAt(url = '/vendor/orders') {
+function renderAt(
+  url = '/vendor/orders',
+  overrides: Partial<Pick<VendorAccount, 'vendorId' | 'mode' | 'basePath'>> = {},
+) {
   return render(
     <MemoryRouter initialEntries={[url]}>
-      <VendorAccountContext.Provider value={account()}>
+      <VendorAccountContext.Provider value={account(overrides)}>
         <VendorOrdersPage />
       </VendorAccountContext.Provider>
     </MemoryRouter>,
@@ -684,5 +690,45 @@ describe('VendorOrdersPage minimal rows', () => {
     expect(screen.getByText('No orders yet.')).toBeTruthy()
     expect(screen.queryByText('No orders here')).toBeNull()
     expect(screen.queryByText(/Nothing matches these filters/)).toBeNull()
+  })
+})
+
+describe('VendorOrdersPage workspace basePath', () => {
+  function TargetStateEcho() {
+    const location = useLocation()
+    const from = (location.state as { from?: string } | null)?.from ?? ''
+    return <output aria-label="Target location">{`${location.pathname}|${from}`}</output>
+  }
+
+  it('resolves section tabs, order row links, and linkState.from against managed basePath', async () => {
+    const list = vi.spyOn(vendorOrdersService, 'list').mockResolvedValue(pageOf([order('4021')]))
+
+    render(
+      <MemoryRouter initialEntries={['/admin/stores/42/orders?page=1']}>
+        <VendorAccountContext.Provider
+          value={account({ vendorId: '42', mode: 'managed', basePath: '/admin/stores/42' })}
+        >
+          <Routes>
+            <Route path="/admin/stores/:vendorId/orders" element={<VendorOrdersPage />} />
+            <Route path="/admin/stores/:vendorId/orders/:orderId" element={<TargetStateEcho />} />
+          </Routes>
+        </VendorAccountContext.Provider>
+      </MemoryRouter>,
+    )
+    await settle()
+
+    expect(list).toHaveBeenCalledWith('42', expect.objectContaining({ page: 1 }))
+    expect(screen.getByRole('link', { name: 'Orders' }).getAttribute('href')).toBe('/admin/stores/42/orders')
+    expect(screen.getByRole('link', { name: 'Subscriptions' }).getAttribute('href')).toBe(
+      '/admin/stores/42/orders/subscriptions',
+    )
+
+    const orderLink = screen.getByRole('link', { name: 'Order #4021' })
+    expect(orderLink.getAttribute('href')).toBe('/admin/stores/42/orders/4021')
+    fireEvent.click(orderLink)
+
+    expect(screen.getByLabelText('Target location').textContent).toBe(
+      '/admin/stores/42/orders/4021|/admin/stores/42/orders?page=1',
+    )
   })
 })

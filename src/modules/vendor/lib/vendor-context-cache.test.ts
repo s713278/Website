@@ -195,6 +195,19 @@ describe('loadVendorContext', () => {
       expect(readVendorHeaderHint('96')).toBeNull()
       expect(readVendorHeaderHint('97')).toBeNull()
     })
+
+    it('not when rememberHeaderHint is false, leaving an existing vendor hint untouched', async () => {
+      await loadVendorContext('96', async () => ({ ...contextFor('96'), vendorStatus: 'ACTIVE' }))
+
+      await loadVendorContext(
+        '97',
+        async () => ({ ...contextFor('97'), vendorStatus: 'SUSPENDED' }),
+        { rememberHeaderHint: false },
+      )
+
+      expect(readVendorHeaderHint('96')).toMatchObject({ vendorId: '96', vendorStatus: 'ACTIVE' })
+      expect(readVendorHeaderHint('97')).toBeNull()
+    })
   })
 })
 

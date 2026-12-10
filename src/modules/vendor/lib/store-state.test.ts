@@ -248,6 +248,14 @@ describe('storeStateAction', () => {
     const action = storeStateAction('REJECTED')
     expect(action?.label.toLowerCase()).not.toContain('resubmit')
     expect(action?.label.toLowerCase()).not.toContain('submit again')
+    expect(action?.to).toBe('/vendor/settings')
+  })
+
+  it('resolves the rejected store settings link against a custom workspace base path', () => {
+    expect(storeStateAction('REJECTED', '/admin/stores/42')).toEqual({
+      label: 'Check your store details',
+      to: '/admin/stores/42/settings',
+    })
   })
 
   it('offers nothing for an open store, which gets the work queue instead', () => {

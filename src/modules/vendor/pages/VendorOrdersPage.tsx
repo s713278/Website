@@ -101,7 +101,7 @@ function DeliveryWindowSubtotal({ heading, state }: { heading: string; state: Su
 }
 
 export function VendorOrdersPage() {
-  const { vendorId } = useVendorAccount()
+  const { vendorId, basePath } = useVendorAccount()
   const [searchParams, setSearchParams] = useSearchParams()
   const { search } = useLocation()
 
@@ -324,7 +324,8 @@ export function VendorOrdersPage() {
                 orders" returns to this exact view. Browser back already would; a vendor who uses
                 the button on screen should not be punished for it by losing the range they typed.
               */
-              linkState={{ from: `/vendor/orders${search}` }}
+              linkState={{ from: `${basePath}/orders${search}` }}
+              basePath={basePath}
               /*
                 TEMP(vendor-orders-read-only): both row controls wait on the order-writes switch.
                 Without them the ledger drops its "Next step" column; the handlers stay.

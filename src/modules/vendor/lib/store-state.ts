@@ -132,14 +132,14 @@ export type StoreStateAction = { label: string; to: string }
  * `OPEN` has none because an open store does not get this screen at all — it gets the work
  * queue.
  */
-export function storeStateAction(state: StoreState): StoreStateAction | null {
+export function storeStateAction(state: StoreState, basePath = '/vendor'): StoreStateAction | null {
   switch (state) {
     case 'SETTING_UP':
       return { label: 'Continue setup', to: '/onboarding' }
     case 'REJECTED':
       // Not "resubmit": nothing in the contract re-opens a rejected application from here.
       // Reading back what was submitted is the one thing this console can honestly offer.
-      return { label: 'Check your store details', to: '/vendor/settings' }
+      return { label: 'Check your store details', to: `${basePath}/settings` }
     case 'UNDER_REVIEW':
     case 'SUSPENDED':
     case 'OPEN':

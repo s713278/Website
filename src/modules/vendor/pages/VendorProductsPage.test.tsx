@@ -37,6 +37,8 @@ beforeEach(() => {
 function accountFor(vendorId: string): VendorAccount {
   return {
     vendorId,
+    mode: 'vendor',
+    basePath: '/vendor',
     context: {
       vendorId,
       businessName: 'Test Store',
