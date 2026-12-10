@@ -123,12 +123,20 @@ describe('vendor order routes', () => {
 
     expect(await screen.findByRole('heading', { name: 'Orders' })).toBeTruthy()
     // The heading is the shell's; the page's read can land a moment after it under load.
-    await waitFor(() => expect(listOrders).toHaveBeenCalledWith('vendor-1', {
-      page: 0,
-      status: null,
-      startDate: null,
-      endDate: null,
-    }))
+    await waitFor(() =>
+      expect(listOrders).toHaveBeenCalledWith(
+        'vendor-1',
+        {
+          page: 0,
+          size: 5,
+          mobile: null,
+          status: null,
+          startDate: null,
+          endDate: null,
+        },
+        { signal: expect.any(AbortSignal) },
+      ),
+    )
   })
 })
 

@@ -264,6 +264,60 @@ describe('cancelVendorOrder', () => {
   })
 })
 
+describe('listVendorOrders filters and paging', () => {
+  it('forwards mobile_no (digits only), dates, status, page, size and AbortSignal in live mode', async () => {
+    apiGet.mockResolvedValue(listPage([row('1931', 'DUE')]))
+    const controller = new AbortController()
+
+    await listVendorOrders(
+      262,
+      {
+        page: 2,
+        size: 10,
+        mobile: '90000 00001',
+        status: 'IN_PROCESS',
+        startDate: '2026-09-01',
+        endDate: '2026-09-09',
+      },
+      { signal: controller.signal },
+    )
+
+    expect(apiGet).toHaveBeenCalledWith(
+      '/v1/vendors/262/orders/?page=2&size=10&mobile_no=9000000001&order_status=IN_PROCESS&start_date=2026-09-01&end_date=2026-09-09',
+      { signal: controller.signal },
+    )
+  })
+
+  it('defaults to page 0 and size 5 and omits empty filters in live mode', async () => {
+    apiGet.mockResolvedValue(listPage([]))
+
+    await listVendorOrders(262, { mobile: '   ', status: null, startDate: null, endDate: null })
+
+    expect(apiGet).toHaveBeenCalledWith('/v1/vendors/262/orders/?page=0&size=5', undefined)
+  })
+
+  it('filters by mobile, status, date range and pages in demo mode', async () => {
+    vi.mocked(isLiveApi).mockReturnValue(false)
+    vi.useFakeTimers()
+
+    const byMobilePromise = listVendorOrders(262, { mobile: '90000 00003', page: 0, size: 5 })
+    await vi.runAllTimersAsync()
+    const byMobile = await byMobilePromise
+
+    expect(byMobile.orders.map((entry) => entry.id)).toEqual(['4019'])
+    expect(byMobile.totalElements).toBe(1)
+
+    const pagedPromise = listVendorOrders(262, { page: 1, size: 3 })
+    await vi.runAllTimersAsync()
+    const paged = await pagedPromise
+
+    expect(paged.orders).toHaveLength(3)
+    expect(paged.page).toBe(1)
+    expect(paged.totalPages).toBe(3)
+    expect(apiGet).not.toHaveBeenCalled()
+  })
+})
+
 describe('getVendorOrder', () => {
   it('reports a missing order as absent, not as a failure', async () => {
     // The screen says different things for the two, and only one is worth a retry.

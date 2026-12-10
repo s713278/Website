@@ -189,13 +189,23 @@ describe('VendorOverviewPage store-scoped reads', () => {
     await settle()
 
     expect(list).toHaveBeenCalledTimes(1)
-    expect(list).toHaveBeenCalledWith('vendor-1', { page: 0 })
+    expect(list).toHaveBeenCalledWith('vendor-1', { page: 0 }, { signal: expect.any(AbortSignal) })
     expect(vendorService.getInsights).not.toHaveBeenCalled()
+    expect(
+      within(latestPanel())
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Order', 'Mobile', 'Delivery', 'Amount', 'Status'])
     expect(within(latestPanel()).getByRole('link', { name: 'Order #4021' }).getAttribute('href')).toBe(
       '/vendor/orders/4021',
     )
     expect(within(latestPanel()).getByRole('link', { name: 'Order #4010' })).toBeTruthy()
+    expect(within(latestPanel()).getByText('Today')).toBeTruthy()
+    expect(within(latestPanel()).getByText('New')).toBeTruthy()
+    expect(within(latestPanel()).getByText('Delivered')).toBeTruthy()
     expect(within(latestPanel()).getAllByText(formatCurrency(320))).toHaveLength(2)
+    expect(within(latestPanel()).queryByRole('link', { name: /whatsapp/i })).toBeNull()
+    expect(latestPanel().querySelector('a[href*="wa.me"]')).toBeNull()
     expect(within(latestPanel()).getByRole('link', { name: 'See all' }).getAttribute('href')).toBe(
       '/vendor/orders',
     )
@@ -295,7 +305,7 @@ describe('VendorOverviewPage store-scoped reads', () => {
     })
     await settle()
 
-    expect(list).toHaveBeenCalledWith('42', { page: 0 })
+    expect(list).toHaveBeenCalledWith('42', { page: 0 }, { signal: expect.any(AbortSignal) })
     expect(listSizes).toHaveBeenCalledWith('42', expect.any(AbortSignal))
     expect(vendorService.getInsights).not.toHaveBeenCalled()
     expect(screen.getByRole('link', { name: 'Orders 1' }).getAttribute('href')).toBe('/admin/stores/42/orders')
@@ -323,7 +333,7 @@ describe('VendorOverviewPage store-scoped reads', () => {
     const staleSizes = deferred<VendorSize[]>()
     const freshSizes = deferred<VendorSize[]>()
 
-    vi.spyOn(vendorOrdersService, 'list')
+    const list = vi.spyOn(vendorOrdersService, 'list')
       .mockReturnValueOnce(staleOrders.promise)
       .mockReturnValueOnce(freshOrders.promise)
     vi.spyOn(vendorProductsService, 'listSizes')
@@ -332,6 +342,8 @@ describe('VendorOverviewPage store-scoped reads', () => {
 
     const view = renderFor({ vendorId: '42', mode: 'managed', basePath: '/admin/stores/42' })
     await settle()
+    const staleSignal = list.mock.calls[0][2]?.signal as AbortSignal
+    expect(staleSignal.aborted).toBe(false)
 
     view.rerender(
       <MemoryRouter>
@@ -343,6 +355,7 @@ describe('VendorOverviewPage store-scoped reads', () => {
       </MemoryRouter>,
     )
     await settle()
+    expect(staleSignal.aborted).toBe(true)
 
     await act(async () => {
       freshOrders.resolve(pageOf([order('5501', 'PENDING', '2026-09-06')]))

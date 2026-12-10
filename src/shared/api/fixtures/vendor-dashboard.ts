@@ -27,6 +27,7 @@ function envelope<T>(data: T) {
 }
 
 export type DemoOrderQuery = {
+  mobile?: string | null
   status?: string
   startDate?: string | null
   endDate?: string | null
@@ -41,7 +42,12 @@ export type DemoOrderQuery = {
 export function demoVendorOrdersPage(page = 0, size = 20, query: DemoOrderQuery = {}) {
   consumeDemoFailure()
 
+  const mobileQuery = query.mobile?.replace(/\D/g, '') ?? ''
   const filtered = demoOrders().filter((order) => {
+    if (mobileQuery) {
+      const orderMobile = typeof order.mobile === 'string' ? order.mobile.replace(/\D/g, '') : ''
+      if (!orderMobile.includes(mobileQuery)) return false
+    }
     if (query.status && order.order_status !== query.status) return false
     const date = typeof order.delivery_date === 'string' ? order.delivery_date : null
     if (query.startDate && (!date || date < query.startDate)) return false

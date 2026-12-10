@@ -1,136 +1,65 @@
 import { describe, expect, it } from 'vitest'
 import {
-  describeDeliveryRange,
+  DEFAULT_ORDER_PAGE_SIZE,
+  hasActiveOrderFilters,
   hasDeliveryRange,
-  matchingPreset,
+  normalizeOrderMobile,
+  ORDER_PAGE_SIZES,
   ORDER_STATUS_FILTERS,
+  parseOrderPageSize,
   parseStatusFilter,
-  presetRange,
-  RANGE_PRESETS,
   rangeError,
   readOrdersQuery,
-  subtotalHeading,
+  todayRange,
   writeOrdersQuery,
 } from './order-filters'
 
-/** A Wednesday, so the week preset has days on both sides of it. */
-const TODAY = new Date(2026, 8, 9, 14, 30)
-
-describe('presetRange', () => {
+describe('todayRange', () => {
   it('reads today from local calendar fields, not from UTC', () => {
     // `toISOString()` would hand a vendor in IST yesterday's date before 05:30.
     const beforeDawn = new Date(2026, 8, 9, 2, 0)
 
-    expect(presetRange('today', beforeDawn)).toEqual({
+    expect(todayRange(beforeDawn)).toEqual({
       startDate: '2026-09-09',
       endDate: '2026-09-09',
     })
   })
+})
 
-  it('runs the week from Monday to Sunday around today', () => {
-    expect(presetRange('this-week', TODAY)).toEqual({
-      startDate: '2026-09-07',
-      endDate: '2026-09-13',
-    })
+describe('normalizeOrderMobile', () => {
+  it('strips spaces and punctuation to leave digits only', () => {
+    expect(normalizeOrderMobile('90000 00001')).toBe('9000000001')
+    expect(normalizeOrderMobile('+91-90000-00001')).toBe('919000000001')
   })
 
-  it('keeps a Sunday inside the week it ends, not the one it precedes', () => {
-    const sunday = new Date(2026, 8, 13, 9, 0)
-
-    expect(presetRange('this-week', sunday)).toEqual({
-      startDate: '2026-09-07',
-      endDate: '2026-09-13',
-    })
-  })
-
-  it('counts the next seven days from today inclusive', () => {
-    expect(presetRange('next-7', TODAY)).toEqual({
-      startDate: '2026-09-09',
-      endDate: '2026-09-15',
-    })
-  })
-
-  it('crosses a month boundary without arithmetic of its own', () => {
-    expect(presetRange('next-7', new Date(2026, 8, 30, 9, 0))).toEqual({
-      startDate: '2026-09-30',
-      endDate: '2026-10-06',
-    })
+  it('returns an empty string for blank or non-digit input', () => {
+    expect(normalizeOrderMobile('   ')).toBe('')
+    expect(normalizeOrderMobile('abc')).toBe('')
+    expect(normalizeOrderMobile(null)).toBe('')
   })
 })
 
-describe('matchingPreset', () => {
-  it('lights the chip whose range is applied', () => {
-    expect(matchingPreset(presetRange('this-week', TODAY), TODAY)).toBe('this-week')
+describe('parseOrderPageSize', () => {
+  it('supports 3, 5, and 10 rows per page, defaulting to 5', () => {
+    expect(ORDER_PAGE_SIZES).toEqual([3, 5, 10])
+    expect(DEFAULT_ORDER_PAGE_SIZE).toBe(5)
+    expect(parseOrderPageSize('3')).toBe(3)
+    expect(parseOrderPageSize('5')).toBe(5)
+    expect(parseOrderPageSize('10')).toBe(10)
   })
 
-  it('lights nothing for a range typed by hand', () => {
-    expect(matchingPreset({ startDate: '2026-09-01', endDate: '2026-09-03' }, TODAY)).toBeNull()
-  })
-
-  it('lights nothing when no range is applied, because there is no default', () => {
-    expect(matchingPreset({ startDate: null, endDate: null }, TODAY)).toBeNull()
-  })
-
-  it('covers every chip it offers', () => {
-    for (const preset of RANGE_PRESETS) {
-      expect(matchingPreset(presetRange(preset.key, TODAY), TODAY)).toBe(preset.key)
-    }
-  })
-})
-
-describe('describeDeliveryRange', () => {
-  it('names a single day once', () => {
-    expect(describeDeliveryRange({ startDate: '2026-09-08', endDate: '2026-09-08' })).toBe('8 Sep')
-  })
-
-  it('names a range inside one month without repeating it', () => {
-    expect(describeDeliveryRange({ startDate: '2026-09-08', endDate: '2026-09-14' })).toBe(
-      '8–14 Sep',
-    )
-  })
-
-  it('names both months when the range crosses one', () => {
-    expect(describeDeliveryRange({ startDate: '2026-08-28', endDate: '2026-09-03' })).toBe(
-      '28 Aug – 3 Sep',
-    )
-  })
-
-  it('adds the years when the range crosses one, because Dec–Jan is otherwise ambiguous', () => {
-    expect(describeDeliveryRange({ startDate: '2026-12-28', endDate: '2027-01-03' })).toBe(
-      '28 Dec 2026 – 3 Jan 2027',
-    )
-  })
-
-  it('says which end is open when only one is set', () => {
-    expect(describeDeliveryRange({ startDate: '2026-09-08', endDate: null })).toBe('from 8 Sep')
-    expect(describeDeliveryRange({ startDate: null, endDate: '2026-09-14' })).toBe('up to 14 Sep')
-  })
-
-  it('describes nothing when nothing is applied', () => {
-    expect(describeDeliveryRange({ startDate: null, endDate: null })).toBeNull()
-  })
-})
-
-describe('subtotalHeading', () => {
-  it('says what the figure is a total of, and calls the date a delivery date', () => {
-    const heading = subtotalHeading({ startDate: '2026-09-08', endDate: '2026-09-14' }, null)
-
-    expect(heading).toBe('Orders delivering 8–14 Sep')
-    // No creation timestamp exists anywhere in the contract, so nothing here may read as
-    // a booking or sales figure.
-    expect(heading).not.toMatch(/sales|revenue|earned|booked/i)
-  })
-
-  it('names the status filter too, so the figure cannot look like the whole range', () => {
-    expect(subtotalHeading({ startDate: '2026-09-08', endDate: '2026-09-14' }, 'PENDING')).toBe(
-      'New orders delivering 8–14 Sep',
-    )
+  it('falls back to the default size for absent or unsupported values', () => {
+    expect(parseOrderPageSize(null)).toBe(5)
+    expect(parseOrderPageSize('20')).toBe(5)
+    expect(parseOrderPageSize('abc')).toBe(5)
+    expect(parseOrderPageSize('0')).toBe(5)
   })
 })
 
 describe('rangeError', () => {
-  it('accepts an ordered range and an open-ended one', () => {
+  it('accepts an ordered range, single-day range, and open-ended ranges', () => {
     expect(rangeError({ startDate: '2026-09-08', endDate: '2026-09-14' })).toBeNull()
+    expect(rangeError({ startDate: '2026-09-08', endDate: '2026-09-08' })).toBeNull()
     expect(rangeError({ startDate: '2026-09-08', endDate: null })).toBeNull()
     expect(rangeError({ startDate: null, endDate: null })).toBeNull()
   })
@@ -138,21 +67,21 @@ describe('rangeError', () => {
   it('refuses a range that ends before it starts', () => {
     expect(rangeError({ startDate: '2026-09-14', endDate: '2026-09-08' })).toBeTruthy()
   })
-
-  it('accepts a single-day range', () => {
-    expect(rangeError({ startDate: '2026-09-08', endDate: '2026-09-08' })).toBeNull()
-  })
 })
 
 describe('parseStatusFilter', () => {
-  it('offers five chips and keeps legacy pending orders under All only', () => {
+  it('offers five delivery statuses and keeps legacy pending orders under All only', () => {
     expect(ORDER_STATUS_FILTERS).toEqual([
-      'SCHEDULED', 'IN_PROCESS', 'SHIPPED', 'DELIVERED', 'CANCELLED',
+      'SCHEDULED',
+      'IN_PROCESS',
+      'SHIPPED',
+      'DELIVERED',
+      'CANCELLED',
     ])
     expect(parseStatusFilter('PENDING')).toBeNull()
   })
 
-  it('accepts every status the chips offer', () => {
+  it('accepts every status the dropdown offers', () => {
     for (const status of ORDER_STATUS_FILTERS) {
       expect(parseStatusFilter(status)).toBe(status)
     }
@@ -166,26 +95,32 @@ describe('parseStatusFilter', () => {
 })
 
 describe('readOrdersQuery', () => {
-  it('reads status, both dates and the page out of the URL', () => {
+  it('reads mobile, status, both dates, page, and page size out of the URL', () => {
     const params = new URLSearchParams({
+      mobile: '90000 00001',
       status: 'SCHEDULED',
       start: '2026-09-08',
       end: '2026-09-14',
       page: '2',
+      size: '10',
     })
 
     expect(readOrdersQuery(params)).toEqual({
+      mobile: '9000000001',
       status: 'SCHEDULED',
       range: { startDate: '2026-09-08', endDate: '2026-09-14' },
       page: 2,
+      size: 10,
     })
   })
 
-  it('applies no range at all when the URL carries none', () => {
+  it('applies no filters and defaults to page 0, size 5 when the URL carries none', () => {
     expect(readOrdersQuery(new URLSearchParams())).toEqual({
+      mobile: '',
       status: null,
       range: { startDate: null, endDate: null },
       page: 0,
+      size: 5,
     })
   })
 
@@ -195,34 +130,56 @@ describe('readOrdersQuery', () => {
     expect(readOrdersQuery(params).range).toEqual({ startDate: null, endDate: null })
   })
 
-  it('reads a nonsense page as the first one', () => {
-    expect(readOrdersQuery(new URLSearchParams({ page: '-3' })).page).toBe(0)
-    expect(readOrdersQuery(new URLSearchParams({ page: 'two' })).page).toBe(0)
+  it('reads a nonsense page or size as defaults', () => {
+    expect(readOrdersQuery(new URLSearchParams({ page: '-3', size: '99' }))).toMatchObject({
+      page: 0,
+      size: 5,
+    })
+    expect(readOrdersQuery(new URLSearchParams({ page: 'two', size: 'abc' }))).toMatchObject({
+      page: 0,
+      size: 5,
+    })
   })
 })
 
 describe('writeOrdersQuery', () => {
-  it('round-trips a query through the URL, so a filter survives leaving the page', () => {
+  it('round-trips a query through the URL, so filters and paging survive leaving the page', () => {
     const query = {
+      mobile: '9000000001',
       status: 'IN_PROCESS' as const,
       range: { startDate: '2026-09-08', endDate: '2026-09-14' },
       page: 3,
+      size: 3,
     }
 
     expect(readOrdersQuery(new URLSearchParams(writeOrdersQuery(query)))).toEqual(query)
   })
 
-  it('leaves out what is not applied, so the URL shows only real filters', () => {
+  it('leaves out defaults and unset filters, so the URL stays clean', () => {
     expect(
-      writeOrdersQuery({ status: null, range: { startDate: null, endDate: null }, page: 0 }),
+      writeOrdersQuery({
+        mobile: '',
+        status: null,
+        range: { startDate: null, endDate: null },
+        page: 0,
+        size: 5,
+      }),
     ).toEqual({})
   })
 })
 
-describe('hasDeliveryRange', () => {
-  it('is true as soon as either end is set', () => {
+describe('hasDeliveryRange and hasActiveOrderFilters', () => {
+  it('detects any active date end', () => {
     expect(hasDeliveryRange({ startDate: '2026-09-08', endDate: null })).toBe(true)
     expect(hasDeliveryRange({ startDate: null, endDate: '2026-09-08' })).toBe(true)
     expect(hasDeliveryRange({ startDate: null, endDate: null })).toBe(false)
+  })
+
+  it('detects when any order filter is active', () => {
+    const empty = { mobile: '', status: null, range: { startDate: null, endDate: null } }
+    expect(hasActiveOrderFilters(empty)).toBe(false)
+    expect(hasActiveOrderFilters({ ...empty, mobile: '9000000001' })).toBe(true)
+    expect(hasActiveOrderFilters({ ...empty, status: 'SHIPPED' })).toBe(true)
+    expect(hasActiveOrderFilters({ ...empty, range: { startDate: '2026-09-08', endDate: null } })).toBe(true)
   })
 })

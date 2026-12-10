@@ -110,6 +110,7 @@ function useLatestOrders(vendorId: string): LatestOrdersRead {
 
   useEffect(() => {
     let cancelled = false
+    const controller = new AbortController()
     setResult(null)
     setLoading(true)
     setError('')
@@ -118,7 +119,7 @@ function useLatestOrders(vendorId: string): LatestOrdersRead {
     // timer before it fires and the read is sent once.
     const start = window.setTimeout(() => {
       void vendorOrdersService
-        .list(vendorId, { page: 0 })
+        .list(vendorId, { page: 0 }, { signal: controller.signal })
         .then((data) => {
           if (!cancelled) setResult(data)
         })
@@ -133,6 +134,7 @@ function useLatestOrders(vendorId: string): LatestOrdersRead {
     return () => {
       cancelled = true
       window.clearTimeout(start)
+      controller.abort()
     }
   }, [vendorId, reloadToken])
 
@@ -186,9 +188,7 @@ function LatestOrders({ basePath, latest }: { basePath: string; latest: LatestOr
         </Link>
       }
     >
-      {loading ? (
-        <RowSkeleton label="Loading latest orders" rowClassName="h-[7rem] sm:h-[4.5rem]" />
-      ) : null}
+      {loading ? <RowSkeleton label="Loading latest orders" /> : null}
 
       {!loading && error ? <LoadError onRetry={latest.reload} /> : null}
 
