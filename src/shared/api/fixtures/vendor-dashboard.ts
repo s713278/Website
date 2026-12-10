@@ -179,6 +179,8 @@ export function demoVendorOrderDetail(orderId: string) {
     },
   ]
 
+  const isPickup = order.delivery_method === 'SELF_PICKUP' || order.delivery_method === 'STORE_PICKUP'
+
   return envelope({
     order_id: order.order_id,
     vendor_id: order.vendor_id,
@@ -193,7 +195,9 @@ export function demoVendorOrderDetail(orderId: string) {
     order_source: 'APP',
     delivery_method: order.delivery_method,
     order_timing_type: order.order_timing_type,
-    notes: null,
+    delivery_slot: isPickup ? 'Morning' : '8:00 AM – 10:00 AM',
+    ready_in_minutes: isPickup ? 30 : null,
+    notes: String(order.order_id) === '4021' ? 'Leave near the gate if no one answers.' : null,
     delivery_address: {
       id: 2412,
       type: 'HOME',

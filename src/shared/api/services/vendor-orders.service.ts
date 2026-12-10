@@ -128,6 +128,7 @@ export async function listVendorOrders(
 export async function getVendorOrder(
   vendorId: string | number,
   orderId: string,
+  config: RequestOptions = {},
 ): Promise<VendorOrderDetail | null> {
   if (!isLiveApi()) {
     await demoDelay()
@@ -137,7 +138,10 @@ export async function getVendorOrder(
 
   try {
     const detail = mapVendorOrderDetail(
-      await apiGet(`/v1/vendors/${vendorId}/orders/${orderId}/items`),
+      await apiGet(
+        `/v1/vendors/${vendorId}/orders/${orderId}/items`,
+        config.signal ? { signal: config.signal } : undefined,
+      ),
     )
     return withPaymentRecord(vendorId, [detail])[0]
   } catch (error) {

@@ -267,6 +267,50 @@ describe('mapVendorOrderDetail', () => {
     expect(detail.lines).toHaveLength(1)
     expect(detail.lines[0]).toMatchObject({ name: 'Jagruthi Weekly', quantity: 2, amount: 1700 })
   })
+
+  it('maps store, delivery slot, fulfillment, ready time, and notes from the items read', () => {
+    const detail = mapVendorOrderDetail({
+      data: {
+        order_id: 88,
+        store_name: 'Green Bowl Grocers',
+        delivery_date: '2026-09-10',
+        delivery_method: 'HOME_DELIVERY',
+        order_timing_type: 'FIXED_WINDOW',
+        delivery_slot: '6:00 AM - 8:00 AM',
+        ready_in_minutes: 30,
+        notes: 'Ring the side bell',
+        order_status: 'SCHEDULED',
+      },
+    })
+
+    expect(detail.storeName).toBe('Green Bowl Grocers')
+    expect(detail.deliveryMethod).toBe('HOME_DELIVERY')
+    expect(detail.orderTimingType).toBe('FIXED_WINDOW')
+    expect(detail.deliverySlot).toBe('6:00 AM - 8:00 AM')
+    expect(detail.readyInMinutes).toBe(30)
+    expect(detail.notes).toBe('Ring the side bell')
+  })
+
+  it('falls back to pickup_slot or delivery_window bounds for deliverySlot and keeps absent optionals null', () => {
+    const pickup = mapVendorOrderDetail({
+      data: { order_id: 89, pickup_slot: 'Evening', notes: '   ' },
+    })
+    expect(pickup.deliverySlot).toBe('Evening')
+    expect(pickup.notes).toBeNull()
+    expect(pickup.storeName).toBeNull()
+    expect(pickup.deliveryMethod).toBeNull()
+    expect(pickup.orderTimingType).toBeNull()
+    expect(pickup.readyInMinutes).toBeNull()
+
+    const windowed = mapVendorOrderDetail({
+      data: {
+        order_id: 90,
+        delivery_window_start: '09:00',
+        delivery_window_end: '12:00',
+      },
+    })
+    expect(windowed.deliverySlot).toBe('09:00 – 12:00')
+  })
 })
 
 describe('mapVendorOrderDetail charges', () => {

@@ -41,7 +41,7 @@ export function CustomerContact({
       <p
         className={cn(
           'text-sm whitespace-nowrap',
-          stacked && (name || readable)
+          name || readable
             ? 'font-medium text-[var(--md-ink)]'
             : 'text-[var(--md-muted)]',
         )}

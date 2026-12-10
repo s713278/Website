@@ -12,10 +12,14 @@ import {
   nextVendorDeliveryStatus,
   presentDeliveryStatus,
   presentPaymentStatus,
-  VENDOR_ORDER_DETAILS_SHOWN,
   VENDOR_ORDER_WRITES_ENABLED,
 } from '@/modules/vendor/lib/order-actions'
 import { chargeLines, chargesReconcile } from '@/modules/vendor/lib/order-charges'
+import {
+  deliveryMethodLabel,
+  deliverySlotLabel,
+  resolveOrderBackPath,
+} from '@/modules/vendor/lib/order-detail'
 import { deliveryStatusPillClass } from '@/modules/vendor/lib/status-pill'
 import type {
   DeliveryStatus,
@@ -33,9 +37,6 @@ import { cn, formatCurrency } from '@/shared/lib/utils'
  *
  * TEMP(vendor-orders-read-only): the payment-badge pill and the action row follow the
  * order-writes switch, so a read-only page does not jump either.
- *
- * TEMP(vendor-orders-minimal-rows): so does the delivery date's placeholder, on the
- * order-details switch.
  */
 function OrderDetailSkeleton() {
   return (
@@ -54,12 +55,14 @@ function OrderDetailSkeleton() {
             <Skeleton className="mt-1 h-5 w-44" />
           </div>
           <div className="mt-5 grid gap-4 border-t border-[var(--vc-rule)] pt-4 sm:grid-cols-2">
-            {VENDOR_ORDER_DETAILS_SHOWN ? (
-              <div>
-                <Skeleton className="h-5 w-20" />
-                <Skeleton className="mt-0.5 h-5 w-24" />
-              </div>
-            ) : null}
+            <div>
+              <Skeleton className="h-5 w-20" />
+              <Skeleton className="mt-0.5 h-5 w-32" />
+            </div>
+            <div>
+              <Skeleton className="h-5 w-20" />
+              <Skeleton className="mt-0.5 h-5 w-24" />
+            </div>
             <div className="sm:col-span-2">
               <Skeleton className="h-5 w-20" />
               <Skeleton className="mt-0.5 h-5 w-64 max-w-full" />
@@ -142,18 +145,16 @@ export function VendorOrderDetailPage() {
 
   // The Orders list hands its filters over in history state, so this screen's own back
   // button returns to the view the vendor left rather than to an unfiltered list.
-  const backTo =
-    typeof (state as { from?: unknown } | null)?.from === 'string'
-      ? (state as { from: string }).from
-      : `${basePath}/orders`
+  const backTo = resolveOrderBackPath(state, basePath)
 
   useEffect(() => {
     let cancelled = false
+    const controller = new AbortController()
     setLoading(true)
     setLoadError('')
 
     void vendorOrdersService
-      .get(vendorId, orderId)
+      .get(vendorId, orderId, { signal: controller.signal })
       .then((data) => {
         if (!cancelled) setOrder(data)
       })
@@ -170,6 +171,7 @@ export function VendorOrderDetailPage() {
 
     return () => {
       cancelled = true
+      controller.abort()
     }
   }, [vendorId, orderId, reloadToken])
 
@@ -283,6 +285,17 @@ export function VendorOrderDetailPage() {
   const paymentTarget: PaymentStatus = order.paymentStatus === 'PAID' ? 'DUE' : 'PAID'
   const lines = chargeLines(order.charges)
   const reconciles = chargesReconcile(order.charges, order.total)
+  const deliveryMethod = deliveryMethodLabel(order.deliveryMethod)
+  const deliverySlot = deliverySlotLabel(order)
+  const notes = order.notes?.trim() || null
+  const hasDetails = Boolean(
+    order.storeName ||
+      deliveryMethod ||
+      order.deliveryDate ||
+      deliverySlot ||
+      order.deliveryAddress ||
+      notes,
+  )
 
   return (
     <div>
@@ -326,22 +339,42 @@ export function VendorOrderDetailPage() {
               className="mt-4"
             />
 
-            {/*
-              TEMP(vendor-orders-minimal-rows): the delivery date waits on the order-details
-              switch, and with it hidden an order with no address draws no empty ruled block.
-            */}
-            {VENDOR_ORDER_DETAILS_SHOWN || order.deliveryAddress ? (
+            {hasDetails ? (
               <dl className="mt-5 grid gap-4 border-t border-[var(--vc-rule)] pt-4 text-sm sm:grid-cols-2">
-                {VENDOR_ORDER_DETAILS_SHOWN && order.deliveryDate ? (
+                {order.storeName ? (
+                  <div>
+                    <dt className="text-[var(--md-muted)]">Store</dt>
+                    <dd className="mt-0.5 font-medium">{order.storeName}</dd>
+                  </div>
+                ) : null}
+                {deliveryMethod ? (
+                  <div>
+                    <dt className="text-[var(--md-muted)]">Delivery method</dt>
+                    <dd className="mt-0.5 font-medium">{deliveryMethod}</dd>
+                  </div>
+                ) : null}
+                {order.deliveryDate ? (
                   <div>
                     <dt className="text-[var(--md-muted)]">Delivery date</dt>
                     <dd className="vc-num mt-0.5 font-medium">{order.deliveryDate}</dd>
+                  </div>
+                ) : null}
+                {deliverySlot ? (
+                  <div>
+                    <dt className="text-[var(--md-muted)]">Delivery slot</dt>
+                    <dd className="vc-num mt-0.5 font-medium">{deliverySlot}</dd>
                   </div>
                 ) : null}
                 {order.deliveryAddress ? (
                   <div className="sm:col-span-2">
                     <dt className="text-[var(--md-muted)]">Delivering to</dt>
                     <dd className="mt-0.5 font-medium">{order.deliveryAddress}</dd>
+                  </div>
+                ) : null}
+                {notes ? (
+                  <div className="sm:col-span-2">
+                    <dt className="text-[var(--md-muted)]">Order notes</dt>
+                    <dd className="mt-0.5 whitespace-pre-line font-medium">{notes}</dd>
                   </div>
                 ) : null}
               </dl>

@@ -319,6 +319,38 @@ describe('listVendorOrders filters and paging', () => {
 })
 
 describe('getVendorOrder', () => {
+  it('forwards AbortSignal to the order items endpoint in live mode', async () => {
+    const controller = new AbortController()
+    apiGet.mockResolvedValue({
+      data: {
+        order_id: 1931,
+        store_name: 'Green Bowl Grocers',
+        customer_name: 'Asha',
+        customer_mobile: '9000000001',
+        delivery_date: '2026-09-09',
+        delivery_slot: '8:00 AM - 10:00 AM',
+        delivery_method: 'HOME_DELIVERY',
+        order_status: 'SCHEDULED',
+        notes: 'Call at gate',
+        order_amount: { amount: 320, gross_amount: 320 },
+        order_items: [],
+      },
+    })
+
+    const result = await getVendorOrder(262, '1931', { signal: controller.signal })
+
+    expect(apiGet).toHaveBeenCalledWith('/v1/vendors/262/orders/1931/items', {
+      signal: controller.signal,
+    })
+    expect(result).toMatchObject({
+      id: '1931',
+      storeName: 'Green Bowl Grocers',
+      customerName: 'Asha',
+      deliverySlot: '8:00 AM - 10:00 AM',
+      notes: 'Call at gate',
+    })
+  })
+
   it('reports a missing order as absent, not as a failure', async () => {
     // The screen says different things for the two, and only one is worth a retry.
     apiGet.mockRejectedValue(new ApiError('Not found', 404, {}, '/items', 'not_found'))

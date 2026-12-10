@@ -241,6 +241,15 @@ function mapOrderCharges(value: unknown): VendorOrderCharges {
   }
 }
 
+function mapDeliverySlot(data: UnknownRecord): string | null {
+  const direct = str(data.delivery_slot) ?? str(data.pickup_slot) ?? str(data.slot)
+  if (direct) return direct
+  const start = str(data.delivery_window_start)
+  const end = str(data.delivery_window_end)
+  if (start && end) return `${start} – ${end}`
+  return start ?? end
+}
+
 /**
  * The full order. This read carries `customer_name` and `customer_mobile`, which the list
  * read does not — both are picked up by `mapOrderSummary`, so a detail screen shows a real
@@ -254,6 +263,12 @@ export function mapVendorOrderDetail(payload: unknown): VendorOrderDetail {
   const data = envelopeRecord(payload)
   return {
     ...mapOrderSummary(data),
+    storeName: str(data.store_name),
+    notes: str(data.notes),
+    deliveryMethod: str(data.delivery_method),
+    orderTimingType: str(data.order_timing_type),
+    readyInMinutes: num(data.ready_in_minutes),
+    deliverySlot: mapDeliverySlot(data),
     deliveryAddress: mapAddress(data.delivery_address),
     charges: mapOrderCharges(data.order_amount),
     lines: vendorCollectionRows(data.order_items).map(mapOrderLine),

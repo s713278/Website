@@ -214,7 +214,7 @@ describe('demo fixtures survive the real mappers', () => {
     expect(() => demoVendorOrdersPage()).not.toThrow()
   })
 
-  it('maps an order detail with its lines and a flattened address', () => {
+  it('maps an order detail with its lines, store, delivery slot, notes, and flattened address', () => {
     const fixture = demoVendorOrderDetail(String(DEMO_VENDOR_ORDERS[0].order_id))
     expect(fixture).not.toBeNull()
 
@@ -223,6 +223,13 @@ describe('demo fixtures survive the real mappers', () => {
     expect(detail.deliveryAddress).toContain('Mirdoddi')
     // The detail read is the only one carrying a real name; the list row has none.
     expect(detail.customerName).toBeTruthy()
+    expect(detail.storeName).toBe('Green Bowl Grocers')
+    expect(detail.deliverySlot).toBeTruthy()
+    expect(detail.notes).toBeTruthy()
+
+    // Another demo order omits notes so optional-field omission is exercised in Demo mode too.
+    const second = mapVendorOrderDetail(demoVendorOrderDetail(String(DEMO_VENDOR_ORDERS[1].order_id)))
+    expect(second.notes).toBeNull()
   })
 
   it('maps insights, omitting rather than zeroing the statuses with no orders', () => {
