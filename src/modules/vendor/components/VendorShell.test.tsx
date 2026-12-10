@@ -7,7 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { invalidateVendorContext } from '@/modules/vendor/lib/vendor-context-cache'
 import { holdLiveBilling, resetLiveBilling, resetLiveBillingPlansForTests } from '@/modules/vendor/store/live-billing'
 import {
-  ApiError, configureApiClient, liveBillingService, mapVendorContext, vendorOnboardingService, vendorService,
+  ApiError, configureApiClient, liveBillingService, mapVendorContext, vendorImagesService, vendorOnboardingService, vendorService,
   type LiveSubscriptionRead,
 } from '@/shared/api'
 import {
@@ -70,6 +70,7 @@ function storeProfile() {
 
 beforeEach(() => {
   invalidateVendorContext()
+  vi.spyOn(vendorImagesService, 'getImage').mockResolvedValue(null)
   vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(mapVendorContext({
     data: { vendor_id: 'r1', business_name: 'Green Bowl Grocers', vendor_status: 'ACTIVE', approval_status: 'APPROVED',
       onboarding: { status: 'COMPLETED', next_step: 11 } },

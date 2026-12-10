@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
+import { StoreImagesPanel } from '@/modules/vendor/components/StoreImagesPanel'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import { useStartedLiveBilling } from '@/modules/vendor/store/live-billing'
 import type { VendorStoreProfile } from '@/modules/vendor/types/dashboard'
@@ -198,6 +199,8 @@ export function VendorSettingsPage() {
           planName={usesLiveBilling() ? <LivePlanName /> : plan.name ?? plan.code ?? 'Not set'}
         />
       ) : null}
+
+      <StoreImagesPanel vendorId={vendorId} />
 
       {/*
         Rendered whatever happens to the store read. A vendor who cannot load their details
