@@ -187,9 +187,9 @@ export function AdminVendorsPage() {
       <form
         role="search"
         onSubmit={handleSearch}
-        className="flex flex-col gap-3 md:flex-row md:items-end"
+        className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end lg:flex-nowrap"
       >
-        <div className={cn(FIELD_LABEL, 'min-w-0 flex-1')}>
+        <div className={cn(FIELD_LABEL, 'min-w-0 flex-1 md:min-w-[12rem]')}>
           <label htmlFor={searchId}>Search</label>
           <SearchField
             id={searchId}
@@ -204,7 +204,7 @@ export function AdminVendorsPage() {
 
         {stateFilters ? (
           <>
-            <label className={cn(FIELD_LABEL, 'w-full md:w-36 lg:w-44')}>
+            <label className={cn(FIELD_LABEL, 'w-full md:w-44')}>
               Store state
               <select
                 className={cn(LIST_SELECT_CLASS, 'w-full font-normal')}
@@ -219,7 +219,7 @@ export function AdminVendorsPage() {
               </select>
             </label>
 
-            <label className={cn(FIELD_LABEL, 'w-full md:w-36 lg:w-44')}>
+            <label className={cn(FIELD_LABEL, 'w-full md:w-48 lg:w-52')}>
               Billing state
               <select
                 className={cn(LIST_SELECT_CLASS, 'w-full font-normal')}

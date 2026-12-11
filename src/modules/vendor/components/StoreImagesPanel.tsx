@@ -158,7 +158,7 @@ function StoreImageCard({ vendorId, kind }: { vendorId: string; kind: VendorImag
           type="button"
           size="sm"
           variant="outline"
-          className="rounded-full"
+          className="h-11 rounded-full px-4"
           pending={uploading}
           disabled={busy}
           onClick={() => inputRef.current?.click()}

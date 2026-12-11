@@ -44,11 +44,11 @@ function CustomerRow({ customer }: { customer: VendorCustomerRow }) {
               <span className="vc-num whitespace-nowrap text-foreground">{readable}</span>
             ) : null}
             {call || whatsApp ? (
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="-my-1.5 flex flex-wrap items-center gap-1">
                 {call ? (
                   <a
                     href={call}
-                    className="inline-flex items-center gap-1 text-sm font-medium text-[var(--md-green-700)] hover:underline"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-[var(--md-green-700)] hover:underline"
                   >
                     <Phone className="size-4" aria-hidden />
                     Call
@@ -59,7 +59,7 @@ function CustomerRow({ customer }: { customer: VendorCustomerRow }) {
                     href={whatsApp}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-sm font-medium text-[var(--md-green-700)] hover:underline"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-[var(--md-green-700)] hover:underline"
                   >
                     <MessageCircle className="size-4" aria-hidden />
                     WhatsApp
