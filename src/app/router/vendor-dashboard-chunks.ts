@@ -6,6 +6,8 @@
  * never joins the entry bundle, and a repeated call reuses the module the first one fetched.
  */
 export const loadVendorShell = () => import('@/modules/vendor/components/VendorShell')
+/** The administrator's managed-store shell lives in the admin module, apart from the vendor's own shell. */
+export const loadManagedStoreShell = () => import('@/modules/admin/components/ManagedStoreShell')
 /** A page chunk loader that also remembers the module once it has arrived. */
 export type PageChunk<M> = (() => Promise<M>) & { loaded: () => M | undefined }
 
@@ -18,6 +20,7 @@ export const loadVendorOverviewPage = pageChunk(() => import('@/modules/vendor/p
 export const loadVendorOrdersPage = pageChunk(() => import('@/modules/vendor/pages/VendorOrdersPage'))
 export const loadVendorOrderDetailPage = pageChunk(() => import('@/modules/vendor/pages/VendorOrderDetailPage'))
 export const loadVendorSubscriptionsPage = pageChunk(() => import('@/modules/vendor/pages/VendorSubscriptionsPage'))
+export const loadVendorCustomersPage = pageChunk(() => import('@/modules/vendor/pages/VendorCustomersPage'))
 export const loadVendorProductsPage = pageChunk(() => import('@/modules/vendor/pages/VendorProductsPage'))
 export const loadVendorPlanPage = pageChunk(() => import('@/modules/vendor/pages/VendorPlanPage'))
 export const loadVendorStorefrontPage = pageChunk(() => import('@/modules/vendor/pages/VendorStorefrontPage'))
@@ -33,19 +36,35 @@ export function preloadVendorDashboard(): void {
   loadVendorOverviewPage().catch(() => {})
 }
 
-/** The in-shell page chunk the router renders at `pathname`, mirroring the `/vendor` routes. */
+/** The in-shell page chunk the router renders at `pathname`, mirroring `/vendor` and `/admin/stores/:vendorId`. */
 function vendorPageLoader(pathname: string): (() => Promise<unknown>) | null {
-  const [, root, section, child, ...rest] = pathname.replace(/\/+$/, '').split('/')
-  if (root !== 'vendor' || rest.length > 0) return null
+  const parts = pathname.replace(/\/+$/, '').split('/').slice(1)
+  let section: string | undefined
+  let child: string | undefined
+  let rest: string[]
+  let managed = false
+
+  if (parts[0] === 'vendor') {
+    ;[, section, child, ...rest] = parts
+  } else if (parts[0] === 'admin' && parts[1] === 'stores' && parts[2]) {
+    managed = true
+    ;[section, child, ...rest] = parts.slice(3)
+  } else {
+    return null
+  }
+
+  if (rest.length > 0) return null
   if (!section) return loadVendorOverviewPage
+  if (managed && section === 'overview' && !child) return loadVendorOverviewPage
   if (section === 'orders') {
     if (!child) return loadVendorOrdersPage
     return child === 'subscriptions' ? loadVendorSubscriptionsPage : loadVendorOrderDetailPage
   }
   if (child) return null
   const pages: Record<string, () => Promise<unknown>> = {
+    customers: loadVendorCustomersPage,
     products: loadVendorProductsPage,
-    plan: loadVendorPlanPage,
+    ...(managed ? {} : { plan: loadVendorPlanPage }),
     storefront: loadVendorStorefrontPage,
     settings: loadVendorSettingsPage,
   }

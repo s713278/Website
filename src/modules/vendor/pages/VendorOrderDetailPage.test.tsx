@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { VendorAccountContext, type VendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import type { VendorOrderDetail } from '@/modules/vendor/types/dashboard'
 import { OrderAdvancePartialError, vendorOrdersService } from '@/shared/api'
@@ -17,22 +17,12 @@ import { VendorOrderDetailPage } from './VendorOrderDetailPage'
  */
 const orderWrites = vi.hoisted(() => ({ forced: true as boolean | undefined }))
 
-/**
- * TEMP(vendor-orders-minimal-rows): the order-details switch is off, which hides the status
- * and delivery date. The tests written against them stay, forced on here; `undefined` reads
- * the switch's real value, which is what the minimal-mode tests use.
- */
-const orderDetails = vi.hoisted(() => ({ forced: true as boolean | undefined }))
-
 vi.mock('@/modules/vendor/lib/order-actions', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/modules/vendor/lib/order-actions')>()
   return {
     ...actual,
     get VENDOR_ORDER_WRITES_ENABLED() {
       return orderWrites.forced ?? actual.VENDOR_ORDER_WRITES_ENABLED
-    },
-    get VENDOR_ORDER_DETAILS_SHOWN() {
-      return orderDetails.forced ?? actual.VENDOR_ORDER_DETAILS_SHOWN
     },
   }
 })
@@ -49,11 +39,14 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function account(): VendorAccount {
+function account(overrides: Partial<Pick<VendorAccount, 'vendorId' | 'mode' | 'basePath'>> = {}): VendorAccount {
+  const vendorId = overrides.vendorId ?? 'vendor-1'
   return {
-    vendorId: 'vendor-1',
+    vendorId,
+    mode: overrides.mode ?? 'vendor',
+    basePath: overrides.basePath ?? '/vendor',
     context: {
-      vendorId: 'vendor-1',
+      vendorId,
       businessName: 'Test Store',
       storeIdentifier: null,
       vendorStatus: 'ACTIVE',
@@ -93,12 +86,16 @@ function account(): VendorAccount {
   }
 }
 
-function renderDetail(entry: string | { pathname: string; state: unknown } = '/vendor/orders/4021') {
+function renderDetail(
+  entry: string | { pathname: string; state: unknown } = '/vendor/orders/4021',
+  overrides: Partial<Pick<VendorAccount, 'vendorId' | 'mode' | 'basePath'>> = {},
+) {
+  const basePath = overrides.basePath ?? '/vendor'
   return render(
     <MemoryRouter initialEntries={[entry]}>
-      <VendorAccountContext.Provider value={account()}>
+      <VendorAccountContext.Provider value={account(overrides)}>
         <Routes>
-          <Route path="/vendor/orders/:orderId" element={<VendorOrderDetailPage />} />
+          <Route path={`${basePath}/orders/:orderId`} element={<VendorOrderDetailPage />} />
         </Routes>
       </VendorAccountContext.Provider>
     </MemoryRouter>,
@@ -122,6 +119,12 @@ function detail(overrides: Partial<VendorOrderDetail> = {}): VendorOrderDetail {
     paymentStatus: 'DUE',
     deliveryDate: '2026-09-09',
     itemCount: null,
+    storeName: 'Green Bowl Grocers',
+    notes: 'Ring the side bell',
+    deliveryMethod: 'HOME_DELIVERY',
+    orderTimingType: 'FIXED_WINDOW',
+    readyInMinutes: null,
+    deliverySlot: '8:00 AM – 10:00 AM',
     deliveryAddress: '12 Market Road, Mirdoddi',
     charges: { gross: 320, discount: 30, deliveryCharges: 30, serviceCharge: null, tax: null },
     lines: [
@@ -238,6 +241,45 @@ describe('VendorOrderDetailPage back link', () => {
 
     expect(screen.getByRole('link', { name: 'Back to orders' }).getAttribute('href')).toBe(
       '/vendor/orders',
+    )
+  })
+
+  it('falls back to the managed workspace orders list when opened directly under managed basePath', async () => {
+    const get = vi.spyOn(vendorOrdersService, 'get').mockResolvedValue(detail())
+
+    renderDetail('/admin/stores/42/orders/4021', {
+      vendorId: '42',
+      mode: 'managed',
+      basePath: '/admin/stores/42',
+    })
+    await settle()
+
+    expect(get).toHaveBeenCalledWith(
+      '42',
+      '4021',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+    expect(screen.getByRole('link', { name: 'Back to orders' }).getAttribute('href')).toBe(
+      '/admin/stores/42/orders',
+    )
+  })
+
+  it('restores filtered Orders state in managed mode too', async () => {
+    vi.spyOn(vendorOrdersService, 'get').mockResolvedValue(detail())
+
+    renderDetail(
+      {
+        pathname: '/admin/stores/42/orders/4021',
+        state: {
+          from: '/admin/stores/42/orders?mobile=9000000001&status=IN_PROCESS&page=1&size=10',
+        },
+      },
+      { vendorId: '42', mode: 'managed', basePath: '/admin/stores/42' },
+    )
+    await settle()
+
+    expect(screen.getByRole('link', { name: 'Back to orders' }).getAttribute('href')).toBe(
+      '/admin/stores/42/orders?mobile=9000000001&status=IN_PROCESS&page=1&size=10',
     )
   })
 })
@@ -552,40 +594,113 @@ describe('VendorOrderDetailPage read-only', () => {
   })
 })
 
-describe('VendorOrderDetailPage minimal rows', () => {
+describe('VendorOrderDetailPage full details', () => {
   beforeEach(() => {
     orderWrites.forced = undefined
-    orderDetails.forced = undefined
   })
 
   afterEach(() => {
     orderWrites.forced = true
-    orderDetails.forced = true
   })
 
-  it('shows no delivery date, and still shows the status, address, contact and bill', async () => {
+  it('renders customer contact with tel: Call link, store, delivery date/slot, status, address, notes, items, and bill', async () => {
     vi.spyOn(vendorOrdersService, 'get').mockResolvedValue(detail())
 
     renderDetail()
     await settle()
 
-    expect(screen.queryByText('Delivery date')).toBeNull()
-    expect(screen.queryByText('2026-09-09')).toBeNull()
     expect(screen.getByText('New')).toBeTruthy()
-    expect(screen.getByText('12 Market Road, Mirdoddi')).toBeTruthy()
     expect(screen.getByText('Asha')).toBeTruthy()
+    expect(screen.getByText('90000 00001')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Call' }).getAttribute('href')).toBe('tel:+919000000001')
+
+    expect(screen.getByText('Store')).toBeTruthy()
+    expect(screen.getByText('Green Bowl Grocers')).toBeTruthy()
+    expect(screen.getByText('Delivery method')).toBeTruthy()
+    expect(screen.getByText('Home delivery')).toBeTruthy()
+    expect(screen.getByText('Delivery date')).toBeTruthy()
+    expect(screen.getByText('2026-09-09')).toBeTruthy()
+    expect(screen.getByText('Delivery slot')).toBeTruthy()
+    expect(screen.getByText('8:00 AM – 10:00 AM')).toBeTruthy()
+    expect(screen.getByText('Delivering to')).toBeTruthy()
+    expect(screen.getByText('12 Market Road, Mirdoddi')).toBeTruthy()
+    expect(screen.getByText('Order notes')).toBeTruthy()
+    expect(screen.getByText('Ring the side bell')).toBeTruthy()
+
+    expect(screen.getByText('Fresh Tomatoes')).toBeTruthy()
+    expect(screen.getByText(/1 kg · 2 ×/)).toBeTruthy()
     expect(screen.getByText('Total').parentElement?.textContent).toContain(formatCurrency(320))
   })
 
-  it('draws no empty details block for an order with no address', async () => {
-    vi.spyOn(vendorOrdersService, 'get').mockResolvedValue(detail({ deliveryAddress: null }))
+  it('omits absent optional fields cleanly and draws no empty details block', async () => {
+    vi.spyOn(vendorOrdersService, 'get').mockResolvedValue(
+      detail({
+        customerMobile: null,
+        storeName: null,
+        deliveryMethod: null,
+        deliveryDate: null,
+        deliverySlot: null,
+        orderTimingType: null,
+        readyInMinutes: null,
+        deliveryAddress: null,
+        notes: null,
+      }),
+    )
 
     const view = renderDetail()
     await settle()
 
     expect(screen.getByText('New')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Call' })).toBeNull()
+    expect(screen.queryByText('Store')).toBeNull()
+    expect(screen.queryByText('Delivery method')).toBeNull()
+    expect(screen.queryByText('Delivery date')).toBeNull()
+    expect(screen.queryByText('Delivery slot')).toBeNull()
     expect(screen.queryByText('Delivering to')).toBeNull()
-    // The bill's own list is the only one left.
+    expect(screen.queryByText('Order notes')).toBeNull()
+    // Only the bill's charge breakdown <dl> remains.
     expect(view.container.querySelectorAll('dl')).toHaveLength(1)
+  })
+
+  it('aborts and ignores a stale order read when the user moves to another order', async () => {
+    let resolveFirst!: (value: VendorOrderDetail | null) => void
+    let resolveSecond!: (value: VendorOrderDetail | null) => void
+    const get = vi
+      .spyOn(vendorOrdersService, 'get')
+      .mockReturnValueOnce(new Promise<VendorOrderDetail | null>((resolve) => { resolveFirst = resolve }))
+      .mockReturnValueOnce(new Promise<VendorOrderDetail | null>((resolve) => { resolveSecond = resolve }))
+
+    render(
+      <MemoryRouter initialEntries={['/vendor/orders/4021']}>
+        <VendorAccountContext.Provider value={account()}>
+          <Link to="/vendor/orders/4022">Open 4022</Link>
+          <Routes>
+            <Route path="/vendor/orders/:orderId" element={<VendorOrderDetailPage />} />
+          </Routes>
+        </VendorAccountContext.Provider>
+      </MemoryRouter>,
+    )
+
+    const firstSignal = get.mock.calls[0][2]?.signal as AbortSignal
+    expect(firstSignal.aborted).toBe(false)
+
+    fireEvent.click(screen.getByRole('link', { name: 'Open 4022' }))
+
+    expect(firstSignal.aborted).toBe(true)
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(get.mock.calls[1][1]).toBe('4022')
+
+    await act(async () => {
+      resolveSecond(detail({ id: '4022', customerName: 'Fresh Customer' }))
+    })
+    await settle()
+    expect(screen.getByText('Fresh Customer')).toBeTruthy()
+
+    await act(async () => {
+      resolveFirst(detail({ id: '4021', customerName: 'Stale Customer' }))
+    })
+    await settle()
+    expect(screen.getByText('Fresh Customer')).toBeTruthy()
+    expect(screen.queryByText('Stale Customer')).toBeNull()
   })
 })

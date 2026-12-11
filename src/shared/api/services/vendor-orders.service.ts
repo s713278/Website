@@ -17,6 +17,7 @@ import {
   toDeliveryStatus,
 } from '../mappers/vendor-dashboard'
 import { isLiveApi } from '../mode'
+import type { RequestOptions } from '../types'
 import { demoDelay } from './demo-delay'
 import { forgetPaidOrders, readPaidOrders, recordPaidOrder } from './paid-orders-store'
 
@@ -25,11 +26,11 @@ const PAGE_SIZE = 5
 
 export type VendorOrderQuery = {
   page?: number
+  size?: number
+  mobile?: string | null
   status?: DeliveryStatus | null
   startDate?: string | null
   endDate?: string | null
-  /** Overridden only by the delivery-window subtotal, which walks bigger pages. */
-  size?: number
 }
 
 /**
@@ -71,7 +72,7 @@ function withPaymentRecord<T extends VendorOrderSummary>(
 /**
  * One page of orders.
  *
- * Filtering and paging are the server's job: the endpoint takes `order_status`,
+ * Filtering and paging are the server's job: the endpoint takes `mobile_no`, `order_status`,
  * `start_date`, `end_date`, `page` and `size`, so a filtered view costs one request
  * rather than fetching everything and narrowing it in the browser.
  *
@@ -81,14 +82,17 @@ function withPaymentRecord<T extends VendorOrderSummary>(
 export async function listVendorOrders(
   vendorId: string | number,
   query: VendorOrderQuery = {},
+  config: RequestOptions = {},
 ): Promise<VendorOrderPage> {
   const page = query.page ?? 0
   const size = query.size ?? PAGE_SIZE
+  const mobile = query.mobile?.replace(/\D/g, '') || null
 
   if (!isLiveApi()) {
     await demoDelay()
     return mapVendorOrderPage(
       demoVendorOrdersPage(page, size, {
+        mobile,
         status: query.status ?? undefined,
         startDate: query.startDate,
         endDate: query.endDate,
@@ -97,11 +101,17 @@ export async function listVendorOrders(
   }
 
   const params = new URLSearchParams({ page: String(page), size: String(size) })
+  if (mobile) params.set('mobile_no', mobile)
   if (query.status) params.set('order_status', query.status)
   if (query.startDate) params.set('start_date', query.startDate)
   if (query.endDate) params.set('end_date', query.endDate)
 
-  const result = mapVendorOrderPage(await apiGet(`/v1/vendors/${vendorId}/orders/?${params}`))
+  const result = mapVendorOrderPage(
+    await apiGet(
+      `/v1/vendors/${vendorId}/orders/?${params}`,
+      config.signal ? { signal: config.signal } : undefined,
+    ),
+  )
   return { ...result, orders: withPaymentRecord(vendorId, result.orders) }
 }
 
@@ -118,16 +128,20 @@ export async function listVendorOrders(
 export async function getVendorOrder(
   vendorId: string | number,
   orderId: string,
+  config: RequestOptions = {},
 ): Promise<VendorOrderDetail | null> {
   if (!isLiveApi()) {
     await demoDelay()
-    const fixture = demoVendorOrderDetail(orderId)
+    const fixture = demoVendorOrderDetail(orderId, vendorId)
     return fixture ? mapVendorOrderDetail(fixture) : null
   }
 
   try {
     const detail = mapVendorOrderDetail(
-      await apiGet(`/v1/vendors/${vendorId}/orders/${orderId}/items`),
+      await apiGet(
+        `/v1/vendors/${vendorId}/orders/${orderId}/items`,
+        config.signal ? { signal: config.signal } : undefined,
+      ),
     )
     return withPaymentRecord(vendorId, [detail])[0]
   } catch (error) {

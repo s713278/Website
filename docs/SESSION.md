@@ -15,7 +15,7 @@ still needs are recorded under "Outstanding: the approved target session model" 
 | Session mapping | `src/shared/api/services/auth.service.ts` | Builds the session from the backend's verified identity |
 | Auth UI state | `src/shared/auth/store/auth-store.ts` | Persists the user only; session actions write API credentials |
 | Startup restoration | `AppProviders` → `restoreSession()` | One shot; owns `isHydrated` |
-| Route gates | `ProtectedRoute` | `customer` → `/checkout` and `/orders`; shop-scoped cart, checkout, and orders stay on the store header so **Sign in** can replace account after logout; `vendor` → `/vendor/*`; `admin` → `/admin/*` |
+| Route gates | `ProtectedRoute` | `customer` → `/checkout` and `/orders`; shop-scoped cart, checkout, and orders stay on the store header so **Sign in** can replace account after logout; `vendor` → `/vendor/*`; `admin` → `/admin/*` (including URL-scoped managed stores `/admin/stores/:vendorId/*`) |
 
 ## What the session contains
 
@@ -144,6 +144,20 @@ and admin and the demo store, and lands on `/admin`, where the switch reaches th
 (demo mode lands every vendor on `/onboarding`). It begins with 5, so it is no real Indian
 mobile number; `isValidMobile` accepts it only in demo mode. Every other demo number behaves as
 before.
+
+### Managed stores (`/admin/stores/:vendorId/*`)
+
+Administrators open any vendor's store under `/admin/stores/:vendorId/*` (see
+[ADR 0015](./adr/0015-admin-managed-stores-are-url-scoped.md)). These routes sit under the same
+`admin` role route gate (`roles` must include `admin`; non-administrators are redirected away and
+signed-out visitors go to `/vendor/login`).
+
+Managed stores are strictly URL-scoped and **never mutate session state**: entering, navigating,
+reloading, or leaving a managed store leaves `md-auth`, active `role` (`admin`), and a dual-role
+administrator's own `vendorId`, `vendors` memberships, onboarding draft, and
+`TEMP(vendor-header-hint)` untouched. For dual-role accounts, `SideSwitch` stays pinned to
+**Admin**. An invalid, `403`, or `404` `:vendorId` renders an inline error with **Back to all
+stores** inside admin chrome without clearing the administrator's session.
 
 At sign-in the chosen vendor's `verify-otp` `vendors[]` entry decides first, when it carries a
 `status` and onboarding evidence (a usable `next_step`, or a known `onboarding.status`). The same

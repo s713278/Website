@@ -1,36 +1,18 @@
-import { type ReactNode } from 'react'
-import { ClipboardList, Gauge, LayoutDashboard, Package, Settings, Share2 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { LiveHeaderButton, LiveShellBanner } from '@/modules/vendor/components/LiveBillingChrome'
 import { VendorAccountProvider } from '@/modules/vendor/components/VendorAccountProvider'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import type { PrototypeTone } from '@/modules/vendor/lib/billing-prototype-card'
 import { liveBillingWording } from '@/modules/vendor/lib/live-billing-wording'
+import { buildVendorNav, vendorPageTitle } from '@/modules/vendor/lib/vendor-shell-nav'
 import { useStartedLiveBilling } from '@/modules/vendor/store/live-billing'
 import { usesLiveBilling } from '@/shared/api'
 import { SideSwitch } from '@/shared/auth/components/SideSwitch'
 import { Button, DashboardShell, HeaderButton, type DashboardNavItem } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
 
-/**
- * The six surfaces of the console, in the order a vendor works through them.
- *
- * The first four and their labels are the shared design's, from
- * `design-reference/dashboard.html` — including "Store & Share", which says what that
- * screen is for where "Storefront" only said what it showed. Plan is the sixth: the
- * reference predates it, and it is one of the three surfaces v1 must carry.
- *
- * `short` is the bottom bar's label. A tab strip four across on a 390px screen has room
- * for one word.
- */
-const NAV: DashboardNavItem[] = [
-  { to: '/vendor', label: 'Overview', short: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/vendor/orders', label: 'Orders', short: 'Orders', icon: ClipboardList, end: false },
-  { to: '/vendor/products', label: 'Products', short: 'Products', icon: Package, end: false },
-  { to: '/vendor/storefront', label: 'Store & Share', short: 'Share', icon: Share2, end: false },
-  { to: '/vendor/plan', label: 'Plan', short: 'Plan', icon: Gauge, end: false },
-  { to: '/vendor/settings', label: 'Settings', short: 'Settings', icon: Settings, end: false },
-]
+const NAV: DashboardNavItem[] = buildVendorNav('/vendor', 'vendor')
 
 /**
  * Four on the phone, six in the rail.
@@ -40,30 +22,6 @@ const NAV: DashboardNavItem[] = [
  * a tap away behind the menu button at every width.
  */
 const MOBILE_NAV = NAV.slice(0, 4)
-
-/**
- * What the top bar calls the screen below it.
- *
- * Read off the path rather than announced by each page, so the title cannot arrive a frame
- * after the surface it names, and no page has to remember to declare one.
- *
- * The order id is matched here rather than taken from `useParams`, which in a parent route
- * element returns only that route's own params — `:orderId` belongs to a child and never
- * reaches this component. The static subscriptions path is tested first, exactly as the
- * router orders those two routes.
- */
-function pageTitle(pathname: string): string {
-  if (pathname === '/vendor' || pathname === '/vendor/') return 'Overview'
-  if (pathname.startsWith('/vendor/orders/subscriptions')) return 'Subscriptions'
-  const order = /^\/vendor\/orders\/([^/]+)\/?$/.exec(pathname)
-  if (order) return `Order #${order[1]}`
-  if (pathname.startsWith('/vendor/orders')) return 'Orders'
-  if (pathname.startsWith('/vendor/products')) return 'Products'
-  if (pathname.startsWith('/vendor/storefront')) return 'Store & Share'
-  if (pathname.startsWith('/vendor/plan')) return 'Plan'
-  if (pathname.startsWith('/vendor/settings')) return 'Settings'
-  return 'Overview'
-}
 
 /**
  * The rail's foot: which plan the store is on, and the way out to the customer view.
@@ -193,7 +151,7 @@ function VendorChrome() {
       audience="Vendor"
       nav={NAV}
       mobileNav={MOBILE_NAV}
-      title={pageTitle(pathname)}
+      title={vendorPageTitle(pathname)}
       subtitle={context.businessName ?? 'Your store'}
       railHead={<SideSwitch current="vendor" />}
       railFoot={<RailFoot />}

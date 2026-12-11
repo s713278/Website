@@ -264,7 +264,109 @@ describe('cancelVendorOrder', () => {
   })
 })
 
+describe('listVendorOrders filters and paging', () => {
+  it('forwards mobile_no (digits only), dates, status, page, size and AbortSignal in live mode', async () => {
+    apiGet.mockResolvedValue(listPage([row('1931', 'DUE')]))
+    const controller = new AbortController()
+
+    await listVendorOrders(
+      262,
+      {
+        page: 2,
+        size: 10,
+        mobile: '90000 00001',
+        status: 'IN_PROCESS',
+        startDate: '2026-09-01',
+        endDate: '2026-09-09',
+      },
+      { signal: controller.signal },
+    )
+
+    expect(apiGet).toHaveBeenCalledWith(
+      '/v1/vendors/262/orders/?page=2&size=10&mobile_no=9000000001&order_status=IN_PROCESS&start_date=2026-09-01&end_date=2026-09-09',
+      { signal: controller.signal },
+    )
+  })
+
+  it('defaults to page 0 and size 5 and omits empty filters in live mode', async () => {
+    apiGet.mockResolvedValue(listPage([]))
+
+    await listVendorOrders(262, { mobile: '   ', status: null, startDate: null, endDate: null })
+
+    expect(apiGet).toHaveBeenCalledWith('/v1/vendors/262/orders/?page=0&size=5', undefined)
+  })
+
+  it('filters by mobile, status, date range and pages in demo mode', async () => {
+    vi.mocked(isLiveApi).mockReturnValue(false)
+    vi.useFakeTimers()
+
+    const byMobilePromise = listVendorOrders(262, { mobile: '90000 00003', page: 0, size: 5 })
+    await vi.runAllTimersAsync()
+    const byMobile = await byMobilePromise
+
+    expect(byMobile.orders.map((entry) => entry.id)).toEqual(['4019'])
+    expect(byMobile.totalElements).toBe(1)
+
+    const pagedPromise = listVendorOrders(262, { page: 1, size: 3 })
+    await vi.runAllTimersAsync()
+    const paged = await pagedPromise
+
+    expect(paged.orders).toHaveLength(3)
+    expect(paged.page).toBe(1)
+    expect(paged.totalPages).toBe(3)
+    expect(apiGet).not.toHaveBeenCalled()
+  })
+})
+
 describe('getVendorOrder', () => {
+  describe('in demo mode', () => {
+    beforeEach(() => {
+      vi.mocked(isLiveApi).mockReturnValue(false)
+      vi.useFakeTimers()
+    })
+
+    it('names the opened sample vendor on its order, and keeps the demo vendor for other ids', async () => {
+      const sample = getVendorOrder(9002, '4021')
+      const demo = getVendorOrder('r1', '4021')
+      await vi.runAllTimersAsync()
+
+      expect((await sample)?.storeName).toBe('Sample Spice Corner')
+      expect((await demo)?.storeName).toBe('Green Bowl Grocers')
+    })
+  })
+
+  it('forwards AbortSignal to the order items endpoint in live mode', async () => {
+    const controller = new AbortController()
+    apiGet.mockResolvedValue({
+      data: {
+        order_id: 1931,
+        store_name: 'Green Bowl Grocers',
+        customer_name: 'Asha',
+        customer_mobile: '9000000001',
+        delivery_date: '2026-09-09',
+        delivery_slot: '8:00 AM - 10:00 AM',
+        delivery_method: 'HOME_DELIVERY',
+        order_status: 'SCHEDULED',
+        notes: 'Call at gate',
+        order_amount: { amount: 320, gross_amount: 320 },
+        order_items: [],
+      },
+    })
+
+    const result = await getVendorOrder(262, '1931', { signal: controller.signal })
+
+    expect(apiGet).toHaveBeenCalledWith('/v1/vendors/262/orders/1931/items', {
+      signal: controller.signal,
+    })
+    expect(result).toMatchObject({
+      id: '1931',
+      storeName: 'Green Bowl Grocers',
+      customerName: 'Asha',
+      deliverySlot: '8:00 AM - 10:00 AM',
+      notes: 'Call at gate',
+    })
+  })
+
   it('reports a missing order as absent, not as a failure', async () => {
     // The screen says different things for the two, and only one is worth a retry.
     apiGet.mockRejectedValue(new ApiError('Not found', 404, {}, '/items', 'not_found'))

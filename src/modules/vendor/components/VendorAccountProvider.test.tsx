@@ -9,9 +9,10 @@ import { invalidateVendorContext, loadVendorContext } from '@/modules/vendor/lib
 import { invalidateMeasurementCatalog } from '@/modules/vendor/lib/measurement-catalog-cache'
 import { invalidateOnboardingResources } from '@/modules/vendor/lib/onboarding-resource-cache'
 import { resetLiveBilling, resetLiveBillingPlansForTests } from '@/modules/vendor/store/live-billing'
-import { VENDOR_ORDER_DETAILS_SHOWN } from '@/modules/vendor/lib/order-actions'
+import { clearVendorHeaderHint, readVendorHeaderHint } from '@/modules/vendor/store/vendor-header-hint-store'
 import { VendorOverviewPage } from '@/modules/vendor/pages/VendorOverviewPage'
 import {
+  ApiError,
   configureApiClient,
   liveBillingService,
   mapVendorContext,
@@ -26,8 +27,7 @@ import { VendorAccountProvider } from './VendorAccountProvider'
 import fixtures from '../../../../docs/examples/vendor-billing/mock-responses.json'
 import type { VendorContext } from '@/shared/api'
 
-// TEMP(vendor-orders-minimal-rows): the open dashboard's orders panel is named by the switch.
-const ORDERS_PANEL_HEADING = VENDOR_ORDER_DETAILS_SHOWN ? 'What needs doing' : 'Latest orders'
+const ORDERS_PANEL_HEADING = 'Latest orders'
 
 vi.mock('@/app/router/vendor-dashboard-chunks', () => ({ preloadVendorDashboard: vi.fn() }))
 
@@ -56,6 +56,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   invalidateVendorContext()
+  clearVendorHeaderHint()
   useAuthStore.getState().clearSession()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
@@ -340,5 +341,286 @@ describe('VendorAccountProvider while loading and after a failure', () => {
     expect((await screen.findByLabelText('Account approval')).textContent).toBe('APPROVED')
     expect(readContext).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+function WorkspaceReading() {
+  const { vendorId, mode, basePath, context, contextStale, refreshContext } = useVendorAccount()
+  return (
+    <>
+      <output aria-label="Workspace vendor">{vendorId}</output>
+      <output aria-label="Workspace mode">{mode}</output>
+      <output aria-label="Workspace base path">{basePath}</output>
+      <output aria-label="Workspace store name">{context.businessName}</output>
+      <output aria-label="Workspace context stale">{contextStale ? 'yes' : 'no'}</output>
+      <button onClick={() => { void refreshContext().catch(() => {}) }}>Refresh workspace</button>
+    </>
+  )
+}
+
+function storeContext(vendorId: string, businessName: string, revision = 1): VendorContext {
+  const base = billingContext(vendorId, revision, 'Plan', 2)
+  return { ...base, vendorId, businessName }
+}
+
+describe('VendorAccountProvider managed mode and workspace scope', () => {
+  it('defaults to vendor mode and /vendor basePath for the signed-in vendor', async () => {
+    vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(
+      storeContext('test-vendor', 'Own Store'),
+    )
+
+    render(
+      <MemoryRouter>
+        <VendorAccountProvider>
+          <WorkspaceReading />
+        </VendorAccountProvider>
+      </MemoryRouter>,
+    )
+
+    expect((await screen.findByLabelText('Workspace vendor')).textContent).toBe('test-vendor')
+    expect(screen.getByLabelText('Workspace mode').textContent).toBe('vendor')
+    expect(screen.getByLabelText('Workspace base path').textContent).toBe('/vendor')
+  })
+
+  it('loads an explicit vendorId in managed mode for an admin-only session without mutating auth-store', async () => {
+    useAuthStore.getState().applySession({
+      token: 'admin-token',
+      refreshToken: null,
+      user: {
+        id: 'admin-1',
+        name: 'Platform Admin',
+        email: 'admin@example.test',
+        role: 'admin',
+        roles: ['admin'],
+        vendors: [],
+      },
+    })
+    const read = vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(
+      storeContext('42', 'Managed Market'),
+    )
+
+    render(
+      <MemoryRouter>
+        <VendorAccountProvider vendorId="42" mode="managed" basePath="/admin/stores/42">
+          <WorkspaceReading />
+        </VendorAccountProvider>
+      </MemoryRouter>,
+    )
+
+    expect((await screen.findByLabelText('Workspace store name')).textContent).toBe('Managed Market')
+    expect(screen.getByLabelText('Workspace vendor').textContent).toBe('42')
+    expect(screen.getByLabelText('Workspace mode').textContent).toBe('managed')
+    expect(screen.getByLabelText('Workspace base path').textContent).toBe('/admin/stores/42')
+    expect(read).toHaveBeenCalledWith('42')
+    expect(useAuthStore.getState().user?.role).toBe('admin')
+    expect(useAuthStore.getState().user?.vendorId).toBeUndefined()
+  })
+
+  it('isolates a dual-role admin+vendor session and preserves their vendor header hint in managed mode', async () => {
+    useAuthStore.getState().applySession({
+      token: 'dual-token',
+      refreshToken: null,
+      user: {
+        id: 'dual-1',
+        name: 'Dual Admin',
+        email: 'dual@example.test',
+        role: 'admin',
+        roles: ['admin', 'vendor'],
+        vendors: [{ vendorId: 'own-store' }],
+        vendorId: 'own-store',
+      },
+    })
+    // Seed the dual-role user's own vendor header hint before entering a managed store.
+    await loadVendorContext('own-store', async () => storeContext('own-store', 'My Own Shop'))
+    expect(readVendorHeaderHint('own-store')).not.toBeNull()
+
+    vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(
+      storeContext('42', 'Another Vendor Shop'),
+    )
+
+    render(
+      <MemoryRouter>
+        <VendorAccountProvider vendorId="42" mode="managed" basePath="/admin/stores/42">
+          <WorkspaceReading />
+        </VendorAccountProvider>
+      </MemoryRouter>,
+    )
+
+    expect((await screen.findByLabelText('Workspace store name')).textContent).toBe('Another Vendor Shop')
+    expect(useAuthStore.getState().user?.role).toBe('admin')
+    expect(useAuthStore.getState().user?.vendorId).toBe('own-store')
+    expect(readVendorHeaderHint('own-store')).toMatchObject({ vendorId: 'own-store' })
+    expect(readVendorHeaderHint('42')).toBeNull()
+  })
+
+  it('ignores a stale managed-store response when explicit vendorId changes mid-flight', async () => {
+    useAuthStore.getState().applySession({
+      token: 'admin-token',
+      refreshToken: null,
+      user: {
+        id: 'admin-1',
+        name: 'Platform Admin',
+        email: 'admin@example.test',
+        role: 'admin',
+        roles: ['admin', 'vendor'],
+        vendors: [{ vendorId: 'own-store' }],
+        vendorId: 'own-store',
+      },
+    })
+    let resolveFirst!: (context: VendorContext) => void
+    let resolveSecond!: (context: VendorContext) => void
+    vi.spyOn(vendorOnboardingService, 'getVendorContext').mockImplementation((id) =>
+      id === '42'
+        ? new Promise((resolve) => { resolveFirst = resolve })
+        : new Promise((resolve) => { resolveSecond = resolve }),
+    )
+
+    const view = render(
+      <MemoryRouter>
+        <VendorAccountProvider vendorId="42" mode="managed" basePath="/admin/stores/42">
+          <WorkspaceReading />
+        </VendorAccountProvider>
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(resolveFirst).toBeTypeOf('function'))
+
+    view.rerender(
+      <MemoryRouter>
+        <VendorAccountProvider vendorId="55" mode="managed" basePath="/admin/stores/55">
+          <WorkspaceReading />
+        </VendorAccountProvider>
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(resolveSecond).toBeTypeOf('function'))
+
+    await act(async () => {
+      resolveSecond(storeContext('55', 'Fresh Store'))
+      resolveFirst(storeContext('42', 'Stale Store'))
+    })
+
+    expect((await screen.findByLabelText('Workspace store name')).textContent).toBe('Fresh Store')
+    expect(screen.getByLabelText('Workspace vendor').textContent).toBe('55')
+    expect(screen.getByLabelText('Workspace base path').textContent).toBe('/admin/stores/55')
+    expect(screen.queryByText('Stale Store')).toBeNull()
+  })
+
+  it('refreshes the explicit managed store without checking auth-store.vendorId, and ignores stale refresh on vendor change', async () => {
+    useAuthStore.getState().applySession({
+      token: 'dual-token',
+      refreshToken: null,
+      user: {
+        id: 'dual-1',
+        name: 'Dual Admin',
+        email: 'dual@example.test',
+        role: 'admin',
+        roles: ['admin', 'vendor'],
+        vendors: [{ vendorId: 'own-store' }],
+        vendorId: 'own-store',
+      },
+    })
+    let resolveRefresh!: (context: VendorContext) => void
+    vi.spyOn(vendorOnboardingService, 'getVendorContext')
+      .mockResolvedValueOnce(storeContext('42', 'Before Refresh', 1))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveRefresh = resolve }))
+      .mockResolvedValueOnce(storeContext('55', 'Next Store', 1))
+
+    const view = render(
+      <MemoryRouter>
+        <VendorAccountProvider vendorId="42" mode="managed" basePath="/admin/stores/42">
+          <WorkspaceReading />
+        </VendorAccountProvider>
+      </MemoryRouter>,
+    )
+
+    expect((await screen.findByLabelText('Workspace store name')).textContent).toBe('Before Refresh')
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh workspace' }))
+    await waitFor(() => expect(resolveRefresh).toBeTypeOf('function'))
+
+    // Switch to another managed store while the first store's refresh is still in flight.
+    view.rerender(
+      <MemoryRouter>
+        <VendorAccountProvider vendorId="55" mode="managed" basePath="/admin/stores/55">
+          <WorkspaceReading />
+        </VendorAccountProvider>
+      </MemoryRouter>,
+    )
+    expect((await screen.findByLabelText('Workspace store name')).textContent).toBe('Next Store')
+
+    await act(async () => {
+      resolveRefresh(storeContext('42', 'Stale Refreshed', 2))
+    })
+
+    expect(screen.getByLabelText('Workspace store name').textContent).toBe('Next Store')
+    expect(screen.getByLabelText('Workspace context stale').textContent).toBe('no')
+  })
+
+  it('delegates managed-store errors (including status) to renderError without clearing admin session, and recovers on reload or store switch', async () => {
+    useAuthStore.getState().applySession({
+      token: 'admin-token',
+      refreshToken: null,
+      user: {
+        id: 'admin-1',
+        name: 'Platform Admin',
+        email: 'admin@example.test',
+        role: 'admin',
+        roles: ['admin'],
+        vendors: [],
+      },
+    })
+    vi.spyOn(vendorOnboardingService, 'getVendorContext')
+      .mockRejectedValueOnce(new ApiError('Forbidden', 403, null, '/v1/vendors/42/context', 'forbidden'))
+      .mockResolvedValueOnce(storeContext('42', 'Recovered Store'))
+      .mockResolvedValueOnce(storeContext('55', 'Second Store'))
+
+    const renderError = ({ error, status, reload }: { error: string; status?: number; reload: () => void }) => (
+      <div role="alert">
+        <span>Status {status}: {error}</span>
+        <button onClick={reload}>Retry store</button>
+      </div>
+    )
+
+    const view = render(
+      <MemoryRouter>
+        <VendorAccountProvider vendorId="42" mode="managed" basePath="/admin/stores/42" renderError={renderError}>
+          <WorkspaceReading />
+        </VendorAccountProvider>
+      </MemoryRouter>,
+    )
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Status 403')
+    expect(useAuthStore.getState().user?.role).toBe('admin')
+    expect(useAuthStore.getState().token).toBe('admin-token')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry store' }))
+    expect((await screen.findByLabelText('Workspace store name')).textContent).toBe('Recovered Store')
+
+    view.rerender(
+      <MemoryRouter>
+        <VendorAccountProvider vendorId="55" mode="managed" basePath="/admin/stores/55" renderError={renderError}>
+          <WorkspaceReading />
+        </VendorAccountProvider>
+      </MemoryRouter>,
+    )
+    expect((await screen.findByLabelText('Workspace store name')).textContent).toBe('Second Store')
+  })
+
+  it('never falls back to the signed-in user store or onboarding when vendorId is missing in managed mode', () => {
+    const read = vi.spyOn(vendorOnboardingService, 'getVendorContext')
+    render(
+      <MemoryRouter>
+        <VendorAccountProvider
+          mode="managed"
+          basePath="/admin/stores"
+          renderError={({ status }) => <div role="alert">Missing store ({status})</div>}
+        >
+          <WorkspaceReading />
+        </VendorAccountProvider>
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByRole('alert').textContent).toContain('Missing store')
+    expect(screen.queryByRole('link', { name: 'Set up your store' })).toBeNull()
+    expect(read).not.toHaveBeenCalled()
   })
 })

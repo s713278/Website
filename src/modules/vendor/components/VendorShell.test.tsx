@@ -7,7 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { invalidateVendorContext } from '@/modules/vendor/lib/vendor-context-cache'
 import { holdLiveBilling, resetLiveBilling, resetLiveBillingPlansForTests } from '@/modules/vendor/store/live-billing'
 import {
-  ApiError, configureApiClient, liveBillingService, mapVendorContext, vendorOnboardingService, vendorService,
+  ApiError, configureApiClient, liveBillingService, mapVendorContext, vendorImagesService, vendorOnboardingService, vendorService,
   type LiveSubscriptionRead,
 } from '@/shared/api'
 import {
@@ -70,6 +70,7 @@ function storeProfile() {
 
 beforeEach(() => {
   invalidateVendorContext()
+  vi.spyOn(vendorImagesService, 'getImage').mockResolvedValue(null)
   vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(mapVendorContext({
     data: { vendor_id: 'r1', business_name: 'Green Bowl Grocers', vendor_status: 'ACTIVE', approval_status: 'APPROVED',
       onboarding: { status: 'COMPLETED', next_step: 11 } },
@@ -913,5 +914,42 @@ describe('VendorShell page loading', () => {
 
     expect(await screen.findByRole('complementary', { name: 'Vendor navigation' })).toBeTruthy()
     expect(within(screen.getByRole('main')).getByRole('status', { name: 'Loading' })).toBeTruthy()
+  })
+
+  it('places Customers in slot 3 of the vendor sidebar and 4-tab mobile bottom bar', async () => {
+    vi.stubEnv('VITE_USE_API', 'false'); configureApiClient({ useApi: false })
+    render(
+      <MemoryRouter initialEntries={['/vendor/customers']}>
+        <Routes>
+          <Route path="/vendor" element={<VendorShell />}>
+            <Route path="customers" element={<p>Customers page</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Customers page')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Customers' })).toBeTruthy()
+
+    const railNav = within(screen.getByRole('complementary', { name: 'Vendor navigation' }))
+      .getAllByRole('link')
+      .filter((link) => link.closest('nav'))
+    expect(railNav.map((link) => link.textContent)).toEqual([
+      'Overview',
+      'Orders',
+      'Customers',
+      'Products',
+      'Store & Share',
+      'Plan',
+      'Settings',
+    ])
+
+    const mobileBar = within(screen.getByRole('navigation', { name: 'Vendor sections' }))
+    expect(mobileBar.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Overview',
+      'Orders',
+      'Customers',
+      'Products',
+    ])
   })
 })

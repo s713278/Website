@@ -132,17 +132,71 @@ export type StoreStateAction = { label: string; to: string }
  * `OPEN` has none because an open store does not get this screen at all — it gets the work
  * queue.
  */
-export function storeStateAction(state: StoreState): StoreStateAction | null {
+export function storeStateAction(state: StoreState, basePath = '/vendor'): StoreStateAction | null {
   switch (state) {
     case 'SETTING_UP':
       return { label: 'Continue setup', to: '/onboarding' }
     case 'REJECTED':
       // Not "resubmit": nothing in the contract re-opens a rejected application from here.
       // Reading back what was submitted is the one thing this console can honestly offer.
-      return { label: 'Check your store details', to: '/vendor/settings' }
+      return { label: 'Check your store details', to: `${basePath}/settings` }
     case 'UNDER_REVIEW':
     case 'SUSPENDED':
     case 'OPEN':
       return null
+  }
+}
+
+/**
+ * Non-blocking store-state notice shown to an administrator inspecting a non-open store.
+ * Uses third-person wording and offers no vendor-only setup action.
+ */
+export function presentManagedStoreStateNotice(
+  state: Exclude<StoreState, 'OPEN'>,
+): StoreStatePresentation {
+  switch (state) {
+    case 'SETTING_UP':
+      return {
+        label: 'Setting up',
+        description: 'This store has not finished setup yet. You can still inspect its pages and catalog.',
+        tone: 'neutral',
+      }
+    case 'UNDER_REVIEW':
+      return {
+        label: 'Under review',
+        description: 'This store has been submitted and is awaiting approval. Customers cannot open it yet.',
+        tone: 'warning',
+      }
+    case 'REJECTED':
+      return {
+        label: 'Rejected',
+        description: 'This store was not approved. Customers cannot open it until setup changes are approved.',
+        tone: 'danger',
+      }
+    case 'SUSPENDED':
+      return {
+        label: 'Suspended',
+        description: 'This store is suspended and hidden from customers. You can still inspect its pages and catalog.',
+        tone: 'danger',
+      }
+  }
+}
+
+/**
+ * What an administrator reads in place of the share link and QR code on a managed store that
+ * has none to show. Kept beside the state notice so both describe each state in one place.
+ */
+export function managedUnpublishedShareMessage(state: StoreState): string {
+  switch (state) {
+    case 'SUSPENDED':
+      return 'This store is suspended, so its public link and QR code are unavailable.'
+    case 'REJECTED':
+      return 'This store was not approved. The public link and QR code appear here once it is open.'
+    case 'SETTING_UP':
+      return 'This store has not finished setup yet. The public link and QR code appear here once it is open.'
+    case 'UNDER_REVIEW':
+      return 'This store is awaiting approval. The public link and QR code appear here once it is open.'
+    case 'OPEN':
+      return 'This store does not have a public link and QR code yet.'
   }
 }

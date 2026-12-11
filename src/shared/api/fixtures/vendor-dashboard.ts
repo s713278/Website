@@ -12,6 +12,7 @@
  * ignores its own filters cannot show whether the filter UI works.
  */
 
+import { ApiError } from '@mithra/api-client'
 import {
   consumeDemoFailure,
   demoBillingContextFields,
@@ -20,13 +21,31 @@ import {
   demoSizes,
   demoSubscriptions,
 } from './demo-state'
+import { DEMO_PLATFORM_VENDORS, type PlatformVendorWire } from './platform-vendors'
 import { DEMO_ORDER_ITEMS, DEMO_VENDOR_CONTEXT } from './vendor-dashboard-seed'
+
+const NUMERIC_VENDOR_ID = /^[1-9]\d*$/
+
+function findDemoPlatformVendor(vendorId: string | number): PlatformVendorWire | null {
+  const raw = String(vendorId).trim()
+  if (!NUMERIC_VENDOR_ID.test(raw)) return null
+  const numericId = Number(raw)
+  return DEMO_PLATFORM_VENDORS.find((vendor) => vendor.vendor_id === numericId) ?? null
+}
+
+function demoStoreSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
 
 function envelope<T>(data: T) {
   return { timestamp: new Date().toISOString(), success: true, status: 200, data }
 }
 
 export type DemoOrderQuery = {
+  mobile?: string | null
   status?: string
   startDate?: string | null
   endDate?: string | null
@@ -41,7 +60,12 @@ export type DemoOrderQuery = {
 export function demoVendorOrdersPage(page = 0, size = 20, query: DemoOrderQuery = {}) {
   consumeDemoFailure()
 
+  const mobileQuery = query.mobile?.replace(/\D/g, '') ?? ''
   const filtered = demoOrders().filter((order) => {
+    if (mobileQuery) {
+      const orderMobile = typeof order.mobile === 'string' ? order.mobile.replace(/\D/g, '') : ''
+      if (!orderMobile.includes(mobileQuery)) return false
+    }
     if (query.status && order.order_status !== query.status) return false
     const date = typeof order.delivery_date === 'string' ? order.delivery_date : null
     if (query.startDate && (!date || date < query.startDate)) return false
@@ -71,8 +95,37 @@ export type DemoSubscriptionQuery = { status?: string }
 /** The completed vendor context, in the same envelope and field names as the live read. */
 export function demoVendorContext(vendorId: string | number) {
   consumeDemoFailure()
-  const { subscription } = demoBillingContextFields(String(vendorId))
-  return envelope({ ...DEMO_VENDOR_CONTEXT, vendor_id: String(vendorId),
+  const id = String(vendorId).trim()
+  const { subscription } = demoBillingContextFields(id)
+
+  if (NUMERIC_VENDOR_ID.test(id)) {
+    const platformVendor = findDemoPlatformVendor(id)
+    if (!platformVendor) {
+      throw new ApiError('Store not found.', 404, null, `/v1/vendors/${id}/context`, 'not_found')
+    }
+    const isOpen = platformVendor.status === 'ACTIVE' && platformVendor.approval_status === 'APPROVED'
+    const onboarding = platformVendor.status === 'INACTIVE'
+      ? { status: 'IN_PROGRESS', description: 'Store setup is in progress.', next_step: 4 }
+      : DEMO_VENDOR_CONTEXT.onboarding
+    return envelope({
+      ...DEMO_VENDOR_CONTEXT,
+      vendor_id: id,
+      business_name: platformVendor.business_name,
+      store_identifier: isOpen ? demoStoreSlug(platformVendor.business_name) : null,
+      vendor_status: platformVendor.status,
+      approval_status: platformVendor.approval_status,
+      onboarding,
+      subscription: {
+        ...DEMO_VENDOR_CONTEXT.subscription,
+        ...subscription,
+        status: platformVendor.subscription_status ?? 'INACTIVE',
+      },
+    })
+  }
+
+  return envelope({
+    ...DEMO_VENDOR_CONTEXT,
+    vendor_id: id,
     subscription: { ...DEMO_VENDOR_CONTEXT.subscription, ...subscription },
   })
 }
@@ -106,7 +159,7 @@ export function demoVendorSubscriptionsPage(
  * Unlike a list row this read does carry `customer_name` and `customer_mobile`, and its
  * total arrives nested under `order_amount` — both differences the mapper depends on.
  */
-export function demoVendorOrderDetail(orderId: string) {
+export function demoVendorOrderDetail(orderId: string, vendorId?: string | number) {
   consumeDemoFailure()
 
   const order = demoOrders().find((row) => String(row.order_id) === orderId)
@@ -126,21 +179,27 @@ export function demoVendorOrderDetail(orderId: string) {
     },
   ]
 
+  const isPickup = order.delivery_method === 'SELF_PICKUP' || order.delivery_method === 'STORE_PICKUP'
+  // A sample vendor opened as a managed store shows its own name; every other id keeps the demo vendor's.
+  const sampleVendor = vendorId == null ? null : findDemoPlatformVendor(vendorId)
+
   return envelope({
     order_id: order.order_id,
-    vendor_id: order.vendor_id,
+    vendor_id: sampleVendor?.vendor_id ?? order.vendor_id,
     user_id: order.user_id,
     delivery_date: order.delivery_date,
     customer_name: 'Demo Customer',
     customer_mobile: order.mobile ?? null,
-    store_name: 'Green Bowl Grocers',
+    store_name: sampleVendor?.business_name ?? 'Green Bowl Grocers',
     order_status: order.order_status,
     payment_status: order.payment_status,
     order_type: 'ONE_TIME',
     order_source: 'APP',
     delivery_method: order.delivery_method,
     order_timing_type: order.order_timing_type,
-    notes: null,
+    delivery_slot: isPickup ? 'Morning' : '8:00 AM – 10:00 AM',
+    ready_in_minutes: isPickup ? 30 : null,
+    notes: String(order.order_id) === '4021' ? 'Leave near the gate if no one answers.' : null,
     delivery_address: {
       id: 2412,
       type: 'HOME',
@@ -217,5 +276,30 @@ export function demoVendorSizes() {
 /** The vendor record Settings reads, in the shape `GET /v1/vendors/{id}` answers with. */
 export function demoVendorStoreProfile(vendorId: string | number) {
   consumeDemoFailure()
-  return envelope({ ...demoProfile(), vendor_id: String(vendorId) })
+  const id = String(vendorId).trim()
+  const platformVendor = findDemoPlatformVendor(id)
+  if (platformVendor) {
+    const isOpen = platformVendor.status === 'ACTIVE' && platformVendor.approval_status === 'APPROVED'
+    const slug = demoStoreSlug(platformVendor.business_name)
+    const base = demoProfile()
+    const baseAddress = typeof base.business_address === 'object' && base.business_address !== null
+      ? (base.business_address as Record<string, unknown>)
+      : {}
+    return envelope({
+      ...base,
+      vendor_id: id,
+      business_name: platformVendor.business_name,
+      business_type: platformVendor.business_type,
+      owner_name: platformVendor.owner_name,
+      contact_person: platformVendor.owner_name,
+      contact_number: platformVendor.contact_number,
+      communication_email: `${slug}@example.com`,
+      business_address: {
+        ...baseAddress,
+        zipCode: platformVendor.zip_codes[0] ?? baseAddress.zipCode,
+      },
+      store_identifier: isOpen ? slug : null,
+    })
+  }
+  return envelope({ ...demoProfile(), vendor_id: id })
 }
