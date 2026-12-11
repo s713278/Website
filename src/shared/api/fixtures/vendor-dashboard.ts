@@ -159,7 +159,7 @@ export function demoVendorSubscriptionsPage(
  * Unlike a list row this read does carry `customer_name` and `customer_mobile`, and its
  * total arrives nested under `order_amount` — both differences the mapper depends on.
  */
-export function demoVendorOrderDetail(orderId: string) {
+export function demoVendorOrderDetail(orderId: string, vendorId?: string | number) {
   consumeDemoFailure()
 
   const order = demoOrders().find((row) => String(row.order_id) === orderId)
@@ -180,15 +180,17 @@ export function demoVendorOrderDetail(orderId: string) {
   ]
 
   const isPickup = order.delivery_method === 'SELF_PICKUP' || order.delivery_method === 'STORE_PICKUP'
+  // A sample vendor opened as a managed store shows its own name; every other id keeps the demo vendor's.
+  const sampleVendor = vendorId == null ? null : findDemoPlatformVendor(vendorId)
 
   return envelope({
     order_id: order.order_id,
-    vendor_id: order.vendor_id,
+    vendor_id: sampleVendor?.vendor_id ?? order.vendor_id,
     user_id: order.user_id,
     delivery_date: order.delivery_date,
     customer_name: 'Demo Customer',
     customer_mobile: order.mobile ?? null,
-    store_name: 'Green Bowl Grocers',
+    store_name: sampleVendor?.business_name ?? 'Green Bowl Grocers',
     order_status: order.order_status,
     payment_status: order.payment_status,
     order_type: 'ONE_TIME',

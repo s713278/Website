@@ -319,6 +319,22 @@ describe('listVendorOrders filters and paging', () => {
 })
 
 describe('getVendorOrder', () => {
+  describe('in demo mode', () => {
+    beforeEach(() => {
+      vi.mocked(isLiveApi).mockReturnValue(false)
+      vi.useFakeTimers()
+    })
+
+    it('names the opened sample vendor on its order, and keeps the demo vendor for other ids', async () => {
+      const sample = getVendorOrder(9002, '4021')
+      const demo = getVendorOrder('r1', '4021')
+      await vi.runAllTimersAsync()
+
+      expect((await sample)?.storeName).toBe('Sample Spice Corner')
+      expect((await demo)?.storeName).toBe('Green Bowl Grocers')
+    })
+  })
+
   it('forwards AbortSignal to the order items endpoint in live mode', async () => {
     const controller = new AbortController()
     apiGet.mockResolvedValue({

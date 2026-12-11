@@ -178,13 +178,17 @@ export function VendorAccountProvider({
     const { context } = loaded
 
     // Demo reads its seeded context, an approved, active, completed store, without the
-    // live-backend approval compensation.
+    // live-backend approval compensation. That compensation is for a vendor's own console;
+    // a managed store keeps its real pending approval so it reads "under review" exactly as
+    // `/admin/vendors` does, and never offers storefront links that 404 until approval.
     return {
       vendorId,
       mode,
       basePath,
       context,
-      storeState: deriveStoreState(context, { coercePendingApproval: isLiveApi() }),
+      storeState: deriveStoreState(context, {
+        coercePendingApproval: isLiveApi() && mode !== 'managed',
+      }),
       plan: mapVendorPlan(context),
       contextStale,
       refreshContext,

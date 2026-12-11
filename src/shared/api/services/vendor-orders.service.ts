@@ -132,7 +132,7 @@ export async function getVendorOrder(
 ): Promise<VendorOrderDetail | null> {
   if (!isLiveApi()) {
     await demoDelay()
-    const fixture = demoVendorOrderDetail(orderId)
+    const fixture = demoVendorOrderDetail(orderId, vendorId)
     return fixture ? mapVendorOrderDetail(fixture) : null
   }
 

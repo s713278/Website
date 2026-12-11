@@ -96,6 +96,15 @@ async function settle() {
 }
 
 describe('VendorSettingsPage', () => {
+  it('shows the vendor fallback copy when the failure carries no message', async () => {
+    vi.spyOn(vendorService, 'getStoreProfile').mockRejectedValueOnce('boom')
+
+    renderPage()
+    await settle()
+
+    expect(screen.getByRole('alert').textContent).toContain('Could not load your store details')
+  })
+
   it('shows a loading status for the details and keeps sign-out available', async () => {
     vi.spyOn(vendorService, 'getStoreProfile').mockReturnValue(new Promise(() => {}))
 
@@ -115,7 +124,7 @@ describe('VendorSettingsPage', () => {
     renderPage()
     await settle()
 
-    expect(screen.getByRole('alert').textContent).toContain('Something went wrong')
+    expect(screen.getByRole('alert').textContent).toContain('Store read failed')
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -479,6 +488,16 @@ describe('VendorSettingsPage in managed mode', () => {
     expect(screen.queryByText('Account')).toBeNull()
     expect(screen.getByRole('region', { name: 'Store logo' })).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Home banner' })).toBeTruthy()
+  })
+
+  it('shows the managed fallback copy when loading the managed store profile fails without a message', async () => {
+    signInAdminOnly()
+    vi.spyOn(vendorService, 'getStoreProfile').mockRejectedValueOnce('boom')
+
+    renderPage(managedAccount)
+    await settle()
+
+    expect(screen.getByRole('alert').textContent).toContain('Could not load store details')
   })
 
   it('keeps Account/Sign out hidden even when loading the managed store profile fails', async () => {

@@ -246,7 +246,7 @@ export function VendorSettingsPage() {
 
   return (
     <div className="grid gap-4">
-      {error ? <LoadError onRetry={() => setReloadToken((token) => token + 1)} /> : null}
+      {error ? <LoadError message={error} onRetry={() => setReloadToken((token) => token + 1)} /> : null}
       {loading ? <StoreSettingsSkeleton managed={managed} /> : null}
 
       {!loading && profile ? (
