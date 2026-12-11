@@ -77,6 +77,14 @@ describe('OrderLedger five-column rows', () => {
     expect(within(second).getByText('Amount not available')).toBeTruthy()
   })
 
+  it('gives a clickable row the shared brand-green list-row hover', () => {
+    renderLedger([order()])
+
+    const row = screen.getAllByRole('row')[1]
+    expect(row.className).toContain('hover:bg-[var(--vc-row-hover)]')
+    expect(row.className).toContain('cursor-pointer')
+  })
+
   it('opens Order Detail under the workspace basePath and forwards linkState when a row is clicked', () => {
     function DetailEcho() {
       const location = useLocation()

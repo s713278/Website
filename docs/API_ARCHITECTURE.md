@@ -98,6 +98,7 @@ src/shared/api/
     live-billing-wire.ts    # Live API billing test responses in wire shape
     platform-catalog.ts     # demo administrator's sample platform catalog, wire shape
     platform-vendors.ts     # demo administrator's sample vendors, wire shape
+    vendor-customers.ts     # demo customers (more than 5, so search and 5/20 paging work)
   mappers/
     vendor.ts               # vendor wire payload → app view-model
     vendor-dashboard.ts     # vendor dashboard wire payloads → dashboard view-models
@@ -105,14 +106,16 @@ src/shared/api/
     live-billing.ts         # Live API subscription read → billing view
     platform-catalog.ts     # tolerant platform page/product/stats/category mapping (admin)
     platform-vendors.ts     # tolerant platform vendor list and total mapping (admin)
+    vendor-customers.ts     # tolerant vendor customers page mapping
   services/                 # the demo/live service layer
     auth.service.ts  catalog.service.ts  cart.service.ts  orders.service.ts
     vendor.service.ts  vendor-orders.service.ts  vendor-products.service.ts
+    vendor-customers.service.ts # vendor/managed-store customers (search + paging)
     vendor-onboarding.service.ts # public references + live setup account reads/writes
     live-billing.service.ts # Live API billing reads and writes
     platform-products.service.ts   # admin: platform products: list, stats, details, save, photo
     platform-categories.service.ts # admin: platform categories, business types, category edits
-    platform-vendors.service.ts    # admin: every vendor (paged, searchable) + vendor total
+    platform-vendors.service.ts    # admin: every vendor (paged, searchable; Demo-only state filters) + vendor total
     platform-request.ts            # admin: request config type + demo page slice
     index.ts
   client.ts   errors.ts   tokens.ts   types.ts    # ← thin re-export shims only
@@ -192,7 +195,7 @@ One object per backend domain, all thin wrappers over the primitives above.
 | File | Service | Covers |
 |---|---|---|
 | `auth.ts` | `authService` | `requestOtp`, `verifyOtp`, `refreshToken`, `getProfile`, `signOut`. OTP-first — no email/password. |
-| `vendors.ts` | `vendorsService` | Vendor CRUD, status/approval, checkout options, products/SKUs, categories, service area, customers, search, business-type update, context, storefront save, and go-live. Its protected setup methods back the live vendor-onboarding workflow. `list` backs the admin Vendors list; see [Admin platform vendors](#admin-platform-vendors). |
+| `vendors.ts` | `vendorsService` | Vendor CRUD, status/approval, checkout options, products/SKUs, categories, service area, customers, search, business-type update, context, storefront save, and go-live. Its protected setup methods back the live vendor-onboarding workflow. `list` backs the admin Vendors list (see [Admin platform vendors](#admin-platform-vendors)); `getCustomers` (`mobile`, `page_number`, `page_size`, `AbortSignal`) backs the Customers screen shared by vendors and managed stores. |
 | `catalog.ts` | `catalogService`, `platformCatalogService` | Platform-wide categories and business types; category-scoped product CRUD. Public onboarding reads accept generated query types plus `AbortSignal`. `platformCatalogService` holds the admin dashboard's authenticated calls (category list and read, one category's products with the admin filters, product stats, product details and update, platform product photo upload, category image upload and update); see [Admin platform catalog](#admin-platform-catalog). |
 | `cart.ts` | `cartService` | `get`, `clear`, `addItem`, `upsertItem`, `updateItemQty`, `removeItem` — all under `/v1/vendors/{vendorId}/cart`. |
 | `orders.ts` | `ordersService` | `create`, `createFromCart`, vendor-scoped list/update/cancel/tracking, user order history. |
@@ -230,10 +233,11 @@ which is the default — so the bug shows up as an empty screen, not an error.
 | `catalog.service.ts` | `listStores`, `listNeighbourhoodShops`, `listLandingStores`, `getStore` | `modules/storefront/data/catalog.ts` (`STORES`, `getStoreById`) | Landing uses public `GET /v1/home`. Neighbourhood Market uses public `GET /v1/vendors/shops`. Shop pages use `/v1/vendors/{id}` and `/v1/vendors/{id}/products`. Landing rows use `mapLandingStore`; shop rows use `mapVendorToStore` |
 | `orders.service.ts` | `placeOrder`, `listMyOrders`, `listMyOrdersPage`, `getMyOrder` | localStorage `md-customer-orders` | `POST /v1/orders/from-cart` (live checkout; `POST /v1/orders` is unimplemented), `GET /v1/users/{userId}/orders/history/paged` (`page` + `size`, default 20), `GET /v1/users/{userId}/orders/{orderId}` |
 | `vendor.service.ts` | `getVendorInsights`, `getVendorStoreProfile` | wire-shaped fixtures in `shared/api/fixtures/vendor-dashboard.ts` | `GET /v1/users/{userId}/dashboard` (vendor figures, keyed on the **user** id) and `GET /v1/vendors/{id}` (Settings editor is not built; profile PUT caveats live in [API_GAPS.md](./API_GAPS.md#approved-store-profile-updates)) |
-| `vendor-orders.service.ts` | `listVendorOrders`, `getVendorOrder`, `updateVendorOrderStatus` | same fixtures | `GET /v1/vendors/{vendorId}/orders/` (paginated `result` container), `GET`/`PATCH` on one order. The write sends `{delivery_status, payment_status}` — the contract has no single `status` field |
+| `vendor-orders.service.ts` | `listVendorOrders`, `getVendorOrder`, `updateVendorOrderStatus` | same fixtures | `GET /v1/vendors/{vendorId}/orders/` (paginated `result` container; forwards `mobile_no`, `start_date`, `end_date`, `order_status`, `page`, `size` and an `AbortSignal`), `GET /v1/vendors/{vendorId}/orders/{orderId}/items` for full Order Detail (Demo names the opened sample vendor on its orders), `PATCH` on one order. The write sends `{delivery_status, payment_status}` — the contract has no single `status` field — and stays hidden while `VENDOR_ORDER_WRITES_ENABLED` is false (`TEMP(vendor-orders-read-only)`) |
+| `vendor-customers.service.ts` | `vendorCustomersService.list` | `fixtures/vendor-customers.ts` (more than 5 customers; mobile search and 5/20 paging) | `GET /v1/vendors/{vendorId}/customers` through the package's `vendorsService.getCustomers`, mapped by `mappers/vendor-customers.ts` |
 | `vendor-subscriptions.service.ts` | `listVendorSubscriptions` | same fixtures, with wire-shaped rows covering each supported filter | `GET /v1/vendors/{vendorId}/subs` (read-only, server-filtered, paginated `result` container) |
 | `vendor-products.service.ts` | `listVendorSizes`, `updateSizePrice`, `getProductDetails`, `updateProductDetails` | same fixtures | `GET /v1/vendors/{vendorId}/products/skus` (**not** `/products`, which carries no price), `PUT /v1/sku/price/{price_id}`, `GET`/`PATCH /v1/vendors/{vendorId}/products/{product_id}` |
-| `vendor-images.service.ts` | `getImage`, `uploadImage` (logo, banner); `getProductImage`, `uploadProductImage` | Logo/banner: no read, upload refused. Product photos: in-memory object URLs in `demo-state.ts`, kept for the tab | `GET`/`POST /v1/vendors/{vendorId}/images`; see [vendor setup images](#vendor-setup-images) and [vendor product photos](#vendor-product-photos) |
+| `vendor-images.service.ts` | `getImage`, `uploadImage` (logo, banner); `getProductImage`, `uploadProductImage` | Logo/banner and product photos: in-memory object URLs in `demo-state.ts`, kept for the tab | `GET`/`POST /v1/vendors/{vendorId}/images`; see [vendor setup images](#vendor-setup-images) and [vendor product photos](#vendor-product-photos) |
 | `cart.service.ts` | `get`, `clear`, `addItem`, `setItemQty`, `removeItem` | Service returns empty snapshots/no-ops; cart orchestration mutates Zustand locally | `/v1/vendors/{vendorId}/cart/*`, mapped by `mapCartPayload`; called by storefront `cart-actions.ts` |
 | `live-billing.service.ts` | `liveBillingService` | In development, the [local Razorpay Test backend](#local-razorpay-test-backend-development-demo); a production demo build routes Plan to the billing panel instead | The package's `vendorBillingService`; see [Live API billing](#vendor-platform-billing-live-api) |
 | `vendor-onboarding.service.ts` | Public catalog reads plus vendor setup account reads and writes | Wire-shaped vendor-context fixture mounts the console; setup references still come only from the explicitly selected sample catalog | Package `catalogService`, `vendorsService`, and `platformService`; strict mappers normalize references, account resources, checkout options, and measurements |
@@ -305,6 +309,12 @@ editing follows the settings flow below.
 MFPS-166 is wizard-only: dashboard/settings and the public storefront are unchanged, including
 the public banner's existing 16:9 layout. Backend upload/Cloudflare/cache guarantees still require
 live verification; see [image gaps](./API_GAPS.md#vendor-onboarding-images-mfps-166).
+
+**Dashboard Settings.** Settings (`/vendor/settings` and `/admin/stores/:vendorId/settings`) reads
+and uploads the same images through `vendorImagesService.getImage` / `uploadImage`: **Store logo**
+(`THUMBNAIL`, up to 1 MB) and **Home banner** (`HOMEBANNER`, up to 5 MB), in every store state, JPEG,
+PNG, WebP or GIF, add and replace only. Demo keeps the chosen images in memory in `demo-state.ts`
+for the tab. Store & Share carries no image controls.
 
 #### Approved-store settings (Step 9)
 
@@ -931,19 +941,25 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
 
 - **`platformVendorsService.list`** — `GET /v1/vendors/` with `pageNumber`, `pageSize`,
   `name_only=false` (the default `true` answers names and ids only) and, only when set, a trimmed
-  `search_key`. On QA `search_key` matches the business name only, not the phone number or id
-  ([gap](./API_GAPS.md#still-open)), so the page offers business-name search. Answers a
-  `PlatformPage<PlatformVendorRow>` whose `totalElements` is the platform's vendor count.
+  `search_key`. Nothing else is sent: the store-state and billing-state filters are not in the
+  contract, so `supportsStateFilters()` is true in Demo only and the page shows those two filters
+  there alone. On QA `search_key` matches the business name only, not the phone number or id
+  ([gap](./API_GAPS.md#still-open)). Answers a `PlatformPage<PlatformVendorRow>` whose
+  `totalElements` is the platform's vendor count.
 - **`platformVendorsService.getTotal`** — the same read at page size 1, answering
   `total_elements`, or `null` when the response does not state it (never the page's row count).
 - **Row shape checked on QA, not in the contract.** The contract types the response as the generic
   `APIResponseObject` with no example. Rows are read in the shape QA answered with an admin token
   on 1 December 2026: `vendor_id` (else `id`), `business_name`, `contact_number`, `status` and
-  `approval_status` map to `{ id, name, phone, vendorStatus, approvalStatus }`, and `zip_codes`
+  `approval_status` map to `{ id, name, phone, vendorStatus, approvalStatus }`, `owner_name`,
+  `business_type`, `subscription_status` and `create_date` (when the backend supplies them) to
+  `ownerName`, `businessType`, `subscriptionStatus` and `createdAt`, and `zip_codes`
   (a list or a comma-separated string; blanks dropped) to `areas`, the store's pincodes, empty
   when absent. A row without an id or business name is dropped; any other missing field is `null`
-  and the row leaves it out. The table shows Store, Area (the first pincode, then `+n` for the
-  rest) and Store state; there is no Plan column ([gap](./API_GAPS.md#still-open)). A
+  and the row leaves it out. The table has six columns: Store (name and formatted phone, linking to
+  the managed store), Owner, Type, Store state, Billing state and Joined, each showing `—` when the
+  response omits its field ([gap](./API_GAPS.md#still-open)). Search runs only on the Search button,
+  Clear filters resets, and paging offers 10 or 20 rows (default 10). A
   `PaginationResponse` or a bare list are both accepted. QA ignored `pageSize` (100 rows a page);
   see [API_GAPS.md](./API_GAPS.md#still-open).
 - **Overview.** `/admin/overview` reads `platformVendorsService.getTotal`,
@@ -990,8 +1006,13 @@ a page must never learn:
   outside the enum becomes `PENDING` — never an invented state.
 - **Store state derives from submission and approval alone** in
   `src/modules/vendor/lib/store-state.ts`. The console's temporary approval reading is scoped
-  there; [ADR 0002](./adr/0002-console-assumes-verification-approved-the-vendor.md) owns its
+  there, and to a vendor's own console only: a managed store keeps its real pending approval, so it
+  reads under review exactly as `/admin/vendors` does. [ADR 0002](./adr/0002-console-assumes-verification-approved-the-vendor.md) owns its
   removal condition and separation from the wizard's approval gate.
+- **Overview is `vendorId`-scoped.** It reads the store's orders total, products count and latest
+  orders; it never reads `GET /v1/users/{user_id}/dashboard`, which is keyed on the signed-in user.
+- **Customers** (`mappers/vendor-customers.ts`) reads the generic response tolerantly: a name from
+  its parts, a mobile from any of the known keys, paging from whichever fields are present.
 
 `src/shared/api/fixtures/vendor-dashboard.ts` holds the demo payloads **in backend wire shape**,
 not as view models, so demo mode hands them to the same mappers live mode uses and `isLiveApi()`

@@ -10,6 +10,7 @@ import {
 import { deliveryStatusPillClass } from '@/modules/vendor/lib/status-pill'
 import { deliveryDayLabel } from '@/modules/vendor/lib/work-queue'
 import type { VendorOrderSummary } from '@/modules/vendor/types/dashboard'
+import { LIST_ROW_HOVER } from '@/shared/lib/list-row-ui'
 import { cn, formatCurrency } from '@/shared/lib/utils'
 
 /**
@@ -164,8 +165,9 @@ export function OrderLedger({
                 key={order.id}
                 onClick={(event) => handleRowClick(event, order.id)}
                 className={cn(
+                  LIST_ROW_HOVER,
+                  'mx-0 rounded-none',
                   style.row,
-                  'cursor-pointer transition-colors hover:bg-slate-50/70',
                   day.overdue ? 'border-l-[var(--md-danger)]' : 'border-l-transparent',
                 )}
               >
