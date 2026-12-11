@@ -59,6 +59,7 @@ let listVendors: MockInstance<typeof platformVendorsService.list>
 
 beforeEach(() => {
   listVendors = vi.spyOn(platformVendorsService, 'list').mockResolvedValue(pageOf([PICKLES, BARE], { totalElements: 14, totalPages: 2 }))
+  vi.spyOn(platformVendorsService, 'supportsStateFilters').mockReturnValue(true)
 })
 
 function lastQuery() {
@@ -87,6 +88,23 @@ function renderPage(initialEntry: string | { pathname: string; state?: unknown }
 }
 
 describe('AdminVendorsPage', () => {
+  it('withholds the store and billing state filters, and drops remembered ones, when the Live list cannot filter by them', async () => {
+    vi.spyOn(platformVendorsService, 'supportsStateFilters').mockReturnValue(false)
+
+    renderPage({
+      pathname: '/admin/vendors',
+      state: {
+        vendorsList: { searchKey: 'Pickle', status: 'OPEN', subscriptionStatus: 'ACTIVE', page: 0, pageSize: 10 },
+      },
+    })
+
+    expect(await screen.findByRole('table')).toBeTruthy()
+    expect(screen.queryByLabelText('Store state')).toBeNull()
+    expect(screen.getByRole('columnheader', { name: 'Billing state' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy()
+    expect(lastQuery()).toEqual({ page: 0, pageSize: 10, searchKey: 'Pickle', status: '', subscriptionStatus: '' })
+  })
+
   it('lists vendors in 6 columns with formatted phone and quiet dashes for omitted fields', async () => {
     renderPage()
 
@@ -96,7 +114,7 @@ describe('AdminVendorsPage', () => {
       'Owner',
       'Type',
       'Store state',
-      'Subscription',
+      'Billing state',
       'Joined',
     ])
     expect(cellsOf(await vendorRow('Sample Pickle House'))).toEqual([

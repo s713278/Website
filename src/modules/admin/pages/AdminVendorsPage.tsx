@@ -13,19 +13,21 @@ import {
 } from '@/modules/admin/lib/vendor-list'
 import { PagingFooter } from '@/shared/components/PagingFooter'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
+import {
+  DIRECTORY_CELL,
+  DIRECTORY_FIELD_LABEL,
+  DIRECTORY_HEAD_CELL,
+  QuietDash,
+} from '@/shared/components/DirectoryTable'
 import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import { getErrorMessage, platformVendorsService, type PlatformPage, type PlatformVendorRow } from '@/shared/api'
 import { Badge, Button, LoadError, SearchField, Spinner } from '@/shared/components'
 import { LIST_SELECT_CLASS } from '@/shared/lib/list-paging'
 import { cn } from '@/shared/lib/utils'
 
-const FIELD_LABEL = 'grid gap-1.5 text-sm font-semibold text-foreground'
-const HEAD_CELL = 'px-2.5 pb-2 text-left text-xs font-bold tracking-wide text-[var(--md-muted)] uppercase first:pl-0'
-const CELL = 'px-2.5 py-3 align-top first:pl-0'
-
-function QuietDash() {
-  return <span className="text-[var(--md-muted)]">—</span>
-}
+const FIELD_LABEL = DIRECTORY_FIELD_LABEL
+const HEAD_CELL = DIRECTORY_HEAD_CELL
+const CELL = DIRECTORY_CELL
 
 /** One vendor row in the 6-column platform directory. */
 function VendorRow({ vendor, listState }: { vendor: PlatformVendorRow; listState: AdminVendorsListState }) {
@@ -83,7 +85,15 @@ const EMPTY_FILTERS: AppliedFilters = {
  */
 export function AdminVendorsPage() {
   const location = useLocation()
-  const [initial] = useState(() => readAdminVendorsListState(location.state))
+  // Demo only: the Live list cannot filter by store or billing state, so those controls are
+  // withheld there and a remembered filter from an earlier visit is dropped.
+  const stateFilters = platformVendorsService.supportsStateFilters()
+  const [initial] = useState(() => {
+    const remembered = readAdminVendorsListState(location.state)
+    return remembered && !stateFilters
+      ? { ...remembered, status: '', subscriptionStatus: '' }
+      : remembered
+  })
   const searchId = useId()
   const [searchDraft, setSearchDraft] = useState(initial?.searchKey ?? '')
   const [statusDraft, setStatusDraft] = useState(initial?.status ?? '')
@@ -192,35 +202,39 @@ export function AdminVendorsPage() {
           />
         </div>
 
-        <label className={cn(FIELD_LABEL, 'w-full md:w-36 lg:w-44')}>
-          Store state
-          <select
-            className={cn(LIST_SELECT_CLASS, 'w-full font-normal')}
-            value={statusDraft}
-            onChange={(event) => setStatusDraft(event.target.value)}
-          >
-            {STORE_STATE_FILTER_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {stateFilters ? (
+          <>
+            <label className={cn(FIELD_LABEL, 'w-full md:w-36 lg:w-44')}>
+              Store state
+              <select
+                className={cn(LIST_SELECT_CLASS, 'w-full font-normal')}
+                value={statusDraft}
+                onChange={(event) => setStatusDraft(event.target.value)}
+              >
+                {STORE_STATE_FILTER_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-        <label className={cn(FIELD_LABEL, 'w-full md:w-36 lg:w-44')}>
-          Billing state
-          <select
-            className={cn(LIST_SELECT_CLASS, 'w-full font-normal')}
-            value={subscriptionDraft}
-            onChange={(event) => setSubscriptionDraft(event.target.value)}
-          >
-            {BILLING_STATE_FILTER_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            <label className={cn(FIELD_LABEL, 'w-full md:w-36 lg:w-44')}>
+              Billing state
+              <select
+                className={cn(LIST_SELECT_CLASS, 'w-full font-normal')}
+                value={subscriptionDraft}
+                onChange={(event) => setSubscriptionDraft(event.target.value)}
+              >
+                {BILLING_STATE_FILTER_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        ) : null}
 
         <div className="flex flex-col gap-2 md:shrink-0 md:flex-row">
           <Button type="submit" className="h-11 w-full md:w-auto">
@@ -262,7 +276,7 @@ export function AdminVendorsPage() {
                         <th scope="col" className={HEAD_CELL}>Owner</th>
                         <th scope="col" className={HEAD_CELL}>Type</th>
                         <th scope="col" className={HEAD_CELL}>Store state</th>
-                        <th scope="col" className={HEAD_CELL}>Subscription</th>
+                        <th scope="col" className={HEAD_CELL}>Billing state</th>
                         <th scope="col" className={HEAD_CELL}>Joined</th>
                       </tr>
                     </thead>

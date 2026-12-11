@@ -13,7 +13,14 @@ function envelope(data: unknown) {
 }
 
 describe('platform vendors (live)', () => {
-  it('asks for full vendor rows with search key, filters, and paging, authenticated', async () => {
+  it('offers the store and billing state filters in Demo only', () => {
+    live = true
+    expect(platformVendorsService.supportsStateFilters()).toBe(false)
+    live = false
+    expect(platformVendorsService.supportsStateFilters()).toBe(true)
+  })
+
+  it('asks for full vendor rows with the search key and paging only, authenticated, never sending the unshipped state filters', async () => {
     const get = vi.spyOn(getHttp(), 'get').mockResolvedValue(envelope({
       result: [{
         vendor_id: 9001,
@@ -62,11 +69,11 @@ describe('platform vendors (live)', () => {
         pageSize: 20,
         name_only: false,
         search_key: 'pickle',
-        status: 'OPEN',
-        subscription_status: 'ACTIVE',
       },
       signal: controller.signal,
     }))
+    expect(get.mock.calls[0][1]?.params).not.toHaveProperty('status')
+    expect(get.mock.calls[0][1]?.params).not.toHaveProperty('subscription_status')
     expect(get.mock.calls[0][1]).not.toHaveProperty('skipAuth', true)
   })
 

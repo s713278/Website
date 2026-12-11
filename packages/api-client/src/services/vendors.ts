@@ -3,12 +3,7 @@ import type { ApiEnvelope, RequestConfig } from '../client/types';
 import type { components, operations } from '../schema';
 
 type HomeQuery = operations['getHomePageData']['parameters']['query'];
-export type VendorListQuery = NonNullable<operations['getAllVendors']['parameters']['query']> & {
-  /** Store state filter (unshipped in OpenAPI; forwarded once backend supports it). */
-  status?: string;
-  /** Billing state filter (unshipped in OpenAPI; forwarded once backend supports it). */
-  subscription_status?: string;
-};
+export type VendorListQuery = NonNullable<operations['getAllVendors']['parameters']['query']>;
 export type VendorCustomerQuery = Omit<
   NonNullable<operations['getVendorCustomers']['parameters']['query']>,
   'mobile'

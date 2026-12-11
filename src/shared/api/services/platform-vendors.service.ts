@@ -18,9 +18,9 @@ export type PlatformVendorQuery = {
   pageSize: number
   /** Business name, owner name, phone number or vendor id. */
   searchKey?: string
-  /** Optional store state filter (`status` query param). */
+  /** Optional store state filter. Demo only: the Live contract has no such query parameter. */
   status?: string
-  /** Optional billing state filter (`subscription_status` query param). */
+  /** Optional billing state filter. Demo only: the Live contract has no such query parameter. */
   subscriptionStatus?: string
 }
 
@@ -71,14 +71,13 @@ async function read(query: PlatformVendorQuery, config: RequestOptions): Promise
     await demoDelay()
     return demoPage(demoMatches({ searchKey, status, subscriptionStatus }), query)
   }
-  // `name_only` defaults to true, which answers names and ids only.
+  // `name_only` defaults to true, which answers names and ids only. The store-state and
+  // billing-state filters are not in the contract (docs/API_GAPS.md), so they are never sent.
   return vendorsService.list({
     pageNumber: query.page,
     pageSize: query.pageSize,
     name_only: false,
     ...(searchKey ? { search_key: searchKey } : {}),
-    ...(status ? { status } : {}),
-    ...(subscriptionStatus ? { subscription_status: subscriptionStatus } : {}),
   }, config)
 }
 
@@ -92,4 +91,13 @@ async function getTotal(config: RequestOptions = {}): Promise<number | null> {
   return mapPlatformTotal(await read({ page: 0, pageSize: 1 }, config))
 }
 
-export const platformVendorsService = { list, getTotal }
+/**
+ * Whether the list can filter by store state and billing state. Only Demo can: the Live
+ * `GET /v1/vendors/` has no such query parameters yet, so offering the filters there would
+ * be controls that silently do nothing.
+ */
+function supportsStateFilters(): boolean {
+  return !isLiveApi()
+}
+
+export const platformVendorsService = { list, getTotal, supportsStateFilters }
