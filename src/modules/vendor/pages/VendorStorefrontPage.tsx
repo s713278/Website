@@ -5,24 +5,10 @@ import { ManagedStoreStateNotice } from '@/modules/vendor/components/ManagedStor
 import { StoreSharePanels } from '@/modules/vendor/components/StoreSharePanels'
 import { StorefrontPreview } from '@/modules/vendor/components/onboarding/StorefrontPreview'
 import { ManagedShellNoticeContext, useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
+import { managedUnpublishedShareMessage } from '@/modules/vendor/lib/store-state'
 import { useOnboardingStore } from '@/modules/vendor/store/onboarding-store'
 import type { StoreState } from '@/modules/vendor/types/dashboard'
 import { Button, EmptyState } from '@/shared/components'
-
-function managedShareMessage(storeState: StoreState): string {
-  switch (storeState) {
-    case 'SUSPENDED':
-      return 'This store is suspended, so its public link and QR code are unavailable.'
-    case 'REJECTED':
-      return 'This store was not approved. The public link and QR code appear here once it is open.'
-    case 'SETTING_UP':
-      return 'This store has not finished setup yet. The public link and QR code appear here once it is open.'
-    case 'UNDER_REVIEW':
-      return 'This store is awaiting approval. The public link and QR code appear here once it is open.'
-    case 'OPEN':
-      return 'This store does not have a public link and QR code yet.'
-  }
-}
 
 function ManagedUnpublishedStorefront({ storeState }: { storeState: StoreState }) {
   const shellShowsStateNotice = useContext(ManagedShellNoticeContext)
@@ -34,7 +20,7 @@ function ManagedUnpublishedStorefront({ storeState }: { storeState: StoreState }
       ) : null}
       <DashboardPanel title={storeState === 'OPEN' ? 'Store link unavailable' : 'This store is not public yet'}>
         <p className="max-w-[68ch] text-sm text-[var(--md-muted)]">
-          {managedShareMessage(storeState)}
+          {managedUnpublishedShareMessage(storeState)}
         </p>
       </DashboardPanel>
     </div>

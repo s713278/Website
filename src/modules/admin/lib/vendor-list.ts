@@ -4,6 +4,7 @@ import {
   type PlatformVendorRow,
   type PlatformVendorStoreState,
 } from '@/shared/api'
+import { formatIndianPhone } from '@/shared/lib/phone'
 
 export type VendorBadgeTone = 'neutral' | 'success' | 'warning' | 'danger'
 
@@ -86,17 +87,7 @@ const DMY_PATTERN = /^(\d{2})-(\d{2})-(\d{4})$/
 const YMD_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 
 export function formatVendorPhone(raw: string | null): string | null {
-  const trimmed = raw?.trim()
-  if (!trimmed) return null
-  const digits = trimmed.replace(/\D/g, '')
-  if (digits.length === 12 && digits.startsWith('91')) {
-    const local = digits.slice(2)
-    return `+91 ${local.slice(0, 5)} ${local.slice(5)}`
-  }
-  if (digits.length === 10) {
-    return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`
-  }
-  return trimmed
+  return formatIndianPhone(raw, { withCountryCode: true })
 }
 
 function validCalendarUtc(year: number, month: number, day: number): Date | null {

@@ -6,6 +6,8 @@
  * never joins the entry bundle, and a repeated call reuses the module the first one fetched.
  */
 export const loadVendorShell = () => import('@/modules/vendor/components/VendorShell')
+/** The administrator's managed-store shell lives in the admin module, apart from the vendor's own shell. */
+export const loadManagedStoreShell = () => import('@/modules/admin/components/ManagedStoreShell')
 /** A page chunk loader that also remembers the module once it has arrived. */
 export type PageChunk<M> = (() => Promise<M>) & { loaded: () => M | undefined }
 

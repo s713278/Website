@@ -38,6 +38,7 @@ beforeAll(async () => {
     import('@/modules/admin/pages/AdminVendorsPage'),
     import('@/modules/admin/pages/AdminCategoriesPage'),
     import('@/modules/admin/pages/AdminProductsPage'),
+    import('@/modules/admin/components/ManagedStoreShell'),
     import('@/modules/vendor/components/VendorShell'),
     import('@/modules/vendor/pages/VendorOverviewPage'),
     import('@/modules/vendor/pages/VendorOrdersPage'),

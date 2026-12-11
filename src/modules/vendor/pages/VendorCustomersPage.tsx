@@ -10,6 +10,12 @@ import {
 } from '@/shared/api'
 import { Button, LoadError, SearchField, Spinner } from '@/shared/components'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
+import {
+  DIRECTORY_CELL,
+  DIRECTORY_FIELD_LABEL,
+  DIRECTORY_HEAD_CELL,
+  QuietDash,
+} from '@/shared/components/DirectoryTable'
 import { PagingFooter } from '@/shared/components/PagingFooter'
 import { RowSkeleton } from '@/shared/components/RowSkeleton'
 import { cn } from '@/shared/lib/utils'
@@ -17,14 +23,9 @@ import { cn } from '@/shared/lib/utils'
 const CUSTOMER_PAGE_SIZES = [5, 20] as const
 const DEFAULT_CUSTOMER_PAGE_SIZE = 20
 
-const FIELD_LABEL = 'grid gap-1.5 text-sm font-semibold text-foreground'
-const HEAD_CELL =
-  'px-2.5 pb-2 text-left text-xs font-bold tracking-wide text-[var(--md-muted)] uppercase first:pl-0'
-const CELL = 'px-2.5 py-3 align-top first:pl-0'
-
-function QuietDash() {
-  return <span className="text-[var(--md-muted)]">—</span>
-}
+const FIELD_LABEL = DIRECTORY_FIELD_LABEL
+const HEAD_CELL = DIRECTORY_HEAD_CELL
+const CELL = DIRECTORY_CELL
 
 function CustomerRow({ customer }: { customer: VendorCustomerRow }) {
   const readable = formatMobile(customer.mobile)

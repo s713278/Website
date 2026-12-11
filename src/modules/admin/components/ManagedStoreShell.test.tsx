@@ -15,7 +15,7 @@ import {
 } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import type { User } from '@/shared/types'
-import { ManagedStoreShell } from './VendorShell'
+import { ManagedStoreShell } from './ManagedStoreShell'
 
 function signIn(overrides: Partial<User> = {}) {
   useAuthStore.getState().applySession({
@@ -253,6 +253,21 @@ describe('ManagedStoreShell chrome and isolation', () => {
     },
   )
 
+  it('keeps a pending-approval store under review in the Live API instead of reading it as open', async () => {
+    vi.stubEnv('VITE_USE_API', 'true')
+    configureApiClient({ useApi: true })
+    vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(
+      storeContext({ vendorId: '9004', vendorStatus: 'ACTIVE', approvalStatus: 'PENDING', nextStep: 11 }),
+    )
+
+    renderManagedShell('/admin/stores/9004/products')
+
+    expect(await screen.findByText('Products surface')).toBeTruthy()
+    expect(screen.getByRole('status', { name: 'Store state' }).textContent).toContain('Under review')
+    const rail = within(screen.getByRole('complementary', { name: 'Admin navigation' }))
+    expect(rail.queryByRole('link', { name: 'View storefront' })).toBeNull()
+  })
+
   it('never mutates auth-store or a dual-role admin header hint when opening or leaving a managed store', async () => {
     await loadVendorContext('own-store', async () =>
       storeContext({ vendorId: 'own-store', businessName: 'My Own Shop' }),
@@ -322,6 +337,8 @@ describe('ManagedStoreShell error handling', () => {
       expect(within(alert).getByRole('link', { name: 'Back to all stores' }).getAttribute('href')).toBe(
         '/admin/vendors',
       )
+      // Final answers are not retryable: no Try again, only the way back.
+      expect(within(alert).queryByRole('button', { name: 'Try again' })).toBeNull()
       expect(useAuthStore.getState().user?.role).toBe('admin')
       expect(useAuthStore.getState().token).toBe('admin-token')
     },
@@ -335,6 +352,8 @@ describe('ManagedStoreShell error handling', () => {
     renderManagedShell('/admin/stores/9001/overview')
 
     const alert = await screen.findByRole('alert')
+    // A retryable failure is the shared LoadError carrying the way back as its extra action.
+    expect(alert.textContent).toContain('Server unavailable')
     expect(within(alert).getByRole('link', { name: 'Back to all stores' })).toBeTruthy()
     fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
 

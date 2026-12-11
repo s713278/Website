@@ -4,6 +4,7 @@ import { RootLayout } from '@/app/layouts'
 import { ProtectedRoute } from '@/app/router/ProtectedRoute'
 import { RouteErrorBoundary } from '@/app/router/RouteErrorBoundary'
 import {
+  loadManagedStoreShell,
   loadVendorCustomersPage,
   loadVendorOrderDetailPage,
   loadVendorOrdersPage,
@@ -46,7 +47,7 @@ const VendorShell = lazy(() => {
 
 const ManagedStoreShell = lazy(() => {
   preloadVendorPage(window.location.pathname)
-  return loadVendorShell().then((module) => ({
+  return loadManagedStoreShell().then((module) => ({
     default: module.ManagedStoreShell,
   }))
 })

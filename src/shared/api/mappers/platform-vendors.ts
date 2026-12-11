@@ -8,31 +8,17 @@
  */
 
 import { mapPlatformPage, type PlatformPage } from './platform-catalog'
+import {
+  isRecord,
+  readPositiveInt,
+  readText,
+  unwrapEnvelopeData,
+  type UnknownRecord,
+} from './wire-primitives'
 
-type UnknownRecord = Record<string, unknown>
-
-function isRecord(value: unknown): value is UnknownRecord {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function text(value: unknown): string | null {
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  return typeof value === 'string' && value.trim() ? value.trim() : null
-}
-
-function count(value: unknown): number | null {
-  const parsed = typeof value === 'string' && value.trim() ? Number(value) : value
-  return typeof parsed === 'number' && Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null
-}
-
-function positiveId(value: unknown): number | null {
-  const id = count(value)
-  return id && id > 0 ? id : null
-}
-
-function envelopeData(payload: unknown): unknown {
-  return isRecord(payload) && 'data' in payload ? payload.data : payload
-}
+const text = readText
+const positiveId = readPositiveInt
+const envelopeData = unwrapEnvelopeData
 
 export type PlatformVendorStoreState = 'OPEN' | 'SETTING_UP' | 'UNDER_REVIEW' | 'REJECTED' | 'SUSPENDED'
 

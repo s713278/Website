@@ -181,3 +181,22 @@ export function presentManagedStoreStateNotice(
       }
   }
 }
+
+/**
+ * What an administrator reads in place of the share link and QR code on a managed store that
+ * has none to show. Kept beside the state notice so both describe each state in one place.
+ */
+export function managedUnpublishedShareMessage(state: StoreState): string {
+  switch (state) {
+    case 'SUSPENDED':
+      return 'This store is suspended, so its public link and QR code are unavailable.'
+    case 'REJECTED':
+      return 'This store was not approved. The public link and QR code appear here once it is open.'
+    case 'SETTING_UP':
+      return 'This store has not finished setup yet. The public link and QR code appear here once it is open.'
+    case 'UNDER_REVIEW':
+      return 'This store is awaiting approval. The public link and QR code appear here once it is open.'
+    case 'OPEN':
+      return 'This store does not have a public link and QR code yet.'
+  }
+}

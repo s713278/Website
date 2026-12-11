@@ -6,31 +6,19 @@
  */
 
 import type { PlatformPage } from './platform-catalog'
+import {
+  isRecord,
+  readNonNegativeInt,
+  readPositiveInt,
+  readText,
+  unwrapEnvelopeData,
+  type UnknownRecord,
+} from './wire-primitives'
 
-type UnknownRecord = Record<string, unknown>
-
-function isRecord(value: unknown): value is UnknownRecord {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function text(value: unknown): string | null {
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  return typeof value === 'string' && value.trim() ? value.trim() : null
-}
-
-function count(value: unknown): number | null {
-  const parsed = typeof value === 'string' && value.trim() ? Number(value) : value
-  return typeof parsed === 'number' && Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null
-}
-
-function positiveInt(value: unknown): number | null {
-  const parsed = count(value)
-  return parsed && parsed > 0 ? parsed : null
-}
-
-function envelopeData(payload: unknown): unknown {
-  return isRecord(payload) && 'data' in payload ? payload.data : payload
-}
+const text = readText
+const count = readNonNegativeInt
+const positiveInt = readPositiveInt
+const envelopeData = unwrapEnvelopeData
 
 function joinName(first: unknown, last: unknown): string | null {
   const parts = [text(first), text(last)].filter((part): part is string => part !== null)
