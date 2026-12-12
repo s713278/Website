@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import { MarketingHero } from '@/modules/marketing/components/MarketingHero'
 import { MarketingFooter } from '@/modules/marketing/components/MarketingFooter'
+import { VendorSupport } from '@/modules/marketing/components/VendorSupport'
 import {
   AudienceSection,
   ComparisonSection,
@@ -16,6 +18,7 @@ import { useSmoothScroll } from '@/modules/marketing/hooks/useSmoothScroll'
 
 export function MarketingHomePage() {
   useSmoothScroll()
+  const openSupport = useRef<(opener: HTMLElement) => void>(() => {})
   return (
     <>
       <MarketingHero />
@@ -33,7 +36,8 @@ export function MarketingHomePage() {
       </div>
       <PricingSection />
       <InvitationSection />
-      <MarketingFooter />
+      <MarketingFooter onOpenSupport={(opener) => openSupport.current(opener)} />
+      <VendorSupport openSupport={openSupport} />
     </>
   )
 }
