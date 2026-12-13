@@ -1,5 +1,5 @@
 import { imagesService } from '@mithra/api-client'
-import { demoProductImage, setDemoProductImage } from '../fixtures/demo-state'
+import { demoProductImage, demoStoreImage, setDemoProductImage, setDemoStoreImage } from '../fixtures/demo-state'
 import { mapVendorImageUrl, type VendorImageKind } from '../mappers/vendor-images'
 import { isLiveApi } from '../mode'
 import type { RequestOptions } from '../types'
@@ -8,7 +8,11 @@ import { demoDelay } from './demo-delay'
 const IMAGE_TYPES = { logo: 'THUMBNAIL', banner: 'HOMEBANNER' } as const
 
 async function getImage(vendorId: string, kind: VendorImageKind, config: RequestOptions = {}): Promise<string | null> {
-  if (!isLiveApi()) return null
+  if (!isLiveApi()) {
+    await demoDelay()
+    config.signal?.throwIfAborted()
+    return demoStoreImage(vendorId, kind)
+  }
   return mapVendorImageUrl(await imagesService.list(vendorId, { image_type: IMAGE_TYPES[kind] }, config))
 }
 
@@ -18,7 +22,16 @@ async function uploadImage(
   file: File,
   config: RequestOptions = {},
 ): Promise<string> {
-  if (!isLiveApi()) throw new Error('Demo images stay in this tab and are not uploaded.')
+  if (!isLiveApi()) {
+    await demoDelay()
+    config.signal?.throwIfAborted()
+    // Demo store images live only in this tab, like the rest of demo state.
+    const previous = demoStoreImage(vendorId, kind)
+    if (previous) URL.revokeObjectURL(previous)
+    const url = URL.createObjectURL(file)
+    setDemoStoreImage(vendorId, kind, url)
+    return url
+  }
   const body = new FormData()
   body.append('file', file)
   const url = mapVendorImageUrl(await imagesService.upload(vendorId, body, {

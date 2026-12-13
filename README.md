@@ -85,7 +85,7 @@ The development server is available at [http://localhost:5173](http://localhost:
 | Variable | Example/default | Purpose |
 |----------|-----------------|---------|
 | `VITE_USE_API` | `false` | `false` uses demo behavior; `true` enables the Spring Boot API |
-| `VITE_API_BASE_URL` | `https://subscriptionapp-wgf8.onrender.com/api` | API base before operation paths such as `/v1/auth/request-otp` |
+| `VITE_API_BASE_URL` | `https://qa-api.mithradirect.com/api` | API base before operation paths such as `/v1/auth/request-otp` |
 | `VITE_APP_ENV` | `development` | Reserved environment label; currently typed but not consumed by application logic |
 | `VITE_PUBLIC_SITE_URL` | `https://mithradirect.com` | Origin customers open. Vendor shop links, the shareable QR, and the WhatsApp share are built from it |
 | `VITE_RAZORPAY_TEST_KEY_ID` | unset | Optional public `rzp_test_…` key for the development billing preview; never a secret |
@@ -241,7 +241,7 @@ Read [docs/API_ARCHITECTURE.md](./docs/API_ARCHITECTURE.md) before changing an e
 The backend is maintained separately. Its development OpenAPI document is:
 
 ```text
-https://subscriptionapp-wgf8.onrender.com/api/v3/api-docs
+https://qa-api.mithradirect.com/api/v3/api-docs
 ```
 
 It is the authoritative frontend contract. Operations are served below `/api/v1/*`; configure

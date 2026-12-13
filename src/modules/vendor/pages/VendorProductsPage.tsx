@@ -167,7 +167,7 @@ function ProductGroup({
 const PRODUCTS_PER_PAGE = 6
 
 export function VendorProductsPage() {
-  const { vendorId } = useVendorAccount()
+  const { vendorId, mode } = useVendorAccount()
   const [sizes, setSizes] = useState<VendorSize[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -217,12 +217,16 @@ export function VendorProductsPage() {
       <DashboardPanel
         title="Your catalog"
         action={
-          <div className="flex items-center gap-3">
-            {loading && sizes !== null ? <Spinner label="Updating products" /> : null}
-            <Button asChild size="sm" variant="outline" className="rounded-full bg-white max-sm:h-11">
-              <Link to="/onboarding">Edit in setup</Link>
-            </Button>
-          </div>
+          mode === 'vendor' || (loading && sizes !== null) ? (
+            <div className="flex items-center gap-3">
+              {loading && sizes !== null ? <Spinner label="Updating products" /> : null}
+              {mode === 'vendor' ? (
+                <Button asChild size="sm" variant="outline" className="rounded-full bg-white max-sm:h-11">
+                  <Link to="/onboarding">Edit in setup</Link>
+                </Button>
+              ) : null}
+            </div>
+          ) : undefined
         }
       >
         {sizes === null ? (

@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
+import { StoreImagesPanel } from '@/modules/vendor/components/StoreImagesPanel'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import { useStartedLiveBilling } from '@/modules/vendor/store/live-billing'
 import type { VendorStoreProfile } from '@/modules/vendor/types/dashboard'
-import { getErrorMessage, usesLiveBilling, vendorService } from '@/shared/api'
+import { getErrorMessage, liveBillingService, mapLivePlanName, usesLiveBilling, vendorService } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import { Button, LoadError, Skeleton, Spinner } from '@/shared/components'
 
@@ -52,12 +53,17 @@ function EditSetupLink() {
  * Until then the panel's one control sends the vendor to the wizard that *can* change these
  * — the same "Edit setup" the shared design puts here.
  */
-function StoreSettings({ profile, planName }: {
+function StoreSettings({
+  profile,
+  planName,
+  managed,
+}: {
   profile: VendorStoreProfile
   planName: ReactNode
+  managed: boolean
 }) {
   return (
-    <DashboardPanel title="Store settings" action={<EditSetupLink />}>
+    <DashboardPanel title="Store settings" action={managed ? undefined : <EditSetupLink />}>
       <dl className="grid gap-2.5">
         <Row label="Store name" value={profile.businessName} />
         <Row label="What you sell" value={profile.businessType} />
@@ -73,19 +79,22 @@ function StoreSettings({ profile, planName }: {
         The previous copy told vendors the backend had no working update and to contact
         support. It does have one. Say only what is true: editing is not built here yet.
       */}
-      <p className="mt-4 text-xs text-[var(--md-muted)]">
-        Changes made in setup show up here. Editing them on this screen is coming.
-      </p>
+      {!managed ? (
+        <p className="mt-4 text-xs text-[var(--md-muted)]">
+          Changes made in setup show up here. Editing them on this screen is coming.
+        </p>
+      ) : null}
     </DashboardPanel>
   )
 }
 
 /** `StoreSettings` while its details load: the same frame, one placeholder pair per `Row`. */
-function StoreSettingsSkeleton() {
+function StoreSettingsSkeleton({ managed }: { managed: boolean }) {
+  const label = managed ? 'Loading store details' : 'Loading your details'
   return (
-    <DashboardPanel title="Store settings" action={<EditSetupLink />}>
-      <span role="status" aria-label="Loading your details" className="sr-only">
-        Loading your details
+    <DashboardPanel title="Store settings" action={managed ? undefined : <EditSetupLink />}>
+      <span role="status" aria-label={label} className="sr-only">
+        {label}
       </span>
       <div className="grid gap-2.5">
         {Array.from({ length: 9 }, (_, i) => (
@@ -98,7 +107,7 @@ function StoreSettingsSkeleton() {
           </div>
         ))}
       </div>
-      <Skeleton className="mt-4 h-4 w-72 max-w-full" />
+      {!managed ? <Skeleton className="mt-4 h-4 w-72 max-w-full" /> : null}
     </DashboardPanel>
   )
 }
@@ -112,6 +121,45 @@ function LivePlanName() {
   const { view, planName, error } = useStartedLiveBilling(vendorId)
   if (planName) return planName
   return view || error ? 'Not set' : <Spinner label="Loading plan name" className="align-middle" />
+}
+
+/**
+ * Read-only plan name for an administrator-managed store.
+ *
+ * Reads `liveBillingService.readSubscription` directly with an effect-local abort signal
+ * instead of the shared vendor billing store (`useStartedLiveBilling`), so it never checks
+ * `auth-store.user.vendorId` or overwrites a dual-role administrator's own vendor billing cache.
+ * Any failure (including 403 or unavailable billing) degrades quietly to `Not set`.
+ */
+function ManagedPlanName({ vendorId }: { vendorId: string }) {
+  const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; name: string | null }>({
+    status: 'loading',
+  })
+
+  useEffect(() => {
+    let cancelled = false
+    const controller = new AbortController()
+    setState({ status: 'loading' })
+
+    void liveBillingService
+      .readSubscription(vendorId, { signal: controller.signal })
+      .then((read) => {
+        if (!cancelled) setState({ status: 'ready', name: mapLivePlanName(read) })
+      })
+      .catch(() => {
+        if (!cancelled) setState({ status: 'ready', name: null })
+      })
+
+    return () => {
+      cancelled = true
+      controller.abort()
+    }
+  }, [vendorId])
+
+  if (state.status === 'loading') {
+    return <Spinner label="Loading plan name" className="align-middle" />
+  }
+  return state.name ?? 'Not set'
 }
 
 /**
@@ -159,7 +207,8 @@ function AccountPanel() {
 }
 
 export function VendorSettingsPage() {
-  const { vendorId, plan } = useVendorAccount()
+  const { vendorId, mode, plan } = useVendorAccount()
+  const managed = mode === 'managed'
   const [profile, setProfile] = useState<VendorStoreProfile | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -167,6 +216,7 @@ export function VendorSettingsPage() {
 
   useEffect(() => {
     let cancelled = false
+    setProfile(null)
     setLoading(true)
     setError('')
 
@@ -176,7 +226,14 @@ export function VendorSettingsPage() {
         if (!cancelled) setProfile(data)
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(getErrorMessage(err, 'Could not load your store details'))
+        if (!cancelled) {
+          setError(
+            getErrorMessage(
+              err,
+              managed ? 'Could not load store details' : 'Could not load your store details',
+            ),
+          )
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -185,25 +242,35 @@ export function VendorSettingsPage() {
     return () => {
       cancelled = true
     }
-  }, [vendorId, reloadToken])
+  }, [vendorId, managed, reloadToken])
 
   return (
     <div className="grid gap-4">
-      {error ? <LoadError onRetry={() => setReloadToken((token) => token + 1)} /> : null}
-      {loading ? <StoreSettingsSkeleton /> : null}
+      {error ? <LoadError message={error} onRetry={() => setReloadToken((token) => token + 1)} /> : null}
+      {loading ? <StoreSettingsSkeleton managed={managed} /> : null}
 
       {!loading && profile ? (
         <StoreSettings
           profile={profile}
-          planName={usesLiveBilling() ? <LivePlanName /> : plan.name ?? plan.code ?? 'Not set'}
+          managed={managed}
+          planName={
+            usesLiveBilling()
+              ? managed
+                ? <ManagedPlanName vendorId={vendorId} />
+                : <LivePlanName />
+              : plan.name ?? plan.code ?? 'Not set'
+          }
         />
       ) : null}
 
+      <StoreImagesPanel vendorId={vendorId} />
+
       {/*
-        Rendered whatever happens to the store read. A vendor who cannot load their details
-        must still be able to sign out — that is often exactly why they came here.
+        Rendered whatever happens to the store read in vendor mode. A vendor who cannot load
+        their details must still be able to sign out — that is often exactly why they came here.
+        Hidden in managed mode so administrator session controls stay on admin chrome.
       */}
-      <AccountPanel />
+      {!managed ? <AccountPanel /> : null}
     </div>
   )
 }

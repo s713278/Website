@@ -1,181 +1,183 @@
+import { useEffect, useId, useState, type FormEvent } from 'react'
+import { presentDeliveryStatus } from '@/modules/vendor/lib/order-actions'
 import {
-  hasDeliveryRange,
-  matchingPreset,
-  NO_RANGE,
+  hasActiveOrderFilters,
+  normalizeOrderMobile,
   ORDER_STATUS_FILTERS,
-  presetRange,
-  RANGE_PRESETS,
+  parseStatusFilter,
+  todayRange,
   type DeliveryRange,
 } from '@/modules/vendor/lib/order-filters'
-import { presentDeliveryStatus } from '@/modules/vendor/lib/order-actions'
-import { vendorFilterChipClass } from '@/modules/vendor/lib/filter-chip'
 import type { DeliveryStatus } from '@/modules/vendor/types/dashboard'
 import { Button, Input } from '@/shared/components'
+import { LIST_SELECT_CLASS } from '@/shared/lib/list-paging'
+import { cn } from '@/shared/lib/utils'
+
+const FIELD_LABEL = 'grid gap-1.5 text-sm font-semibold text-foreground'
 
 /**
- * The two questions the orders list is narrowed by: which state, and which delivery days.
+ * Explicit Search bar for the shared vendor / managed-store Orders screen.
  *
- * One line per question, and every line starts on the same vertical — a fixed label column
- * on the left, controls to the right of it. Both rows previously carried their label inline
- * ahead of the chips, so "Status" and "Delivery date" pushed their chips to two different
- * left edges and the block read as loose parts rather than two rows of one control.
+ * Every input updates local draft state only; the server query runs only when the user
+ * presses Search (or submits the form). Pressing Today fills both delivery-date inputs
+ * without auto-submitting so the user can combine it with a mobile number or delivery status.
  *
- * The shortcuts and the exact range share the delivery-date row, because they answer the
- * same question and only one of them is ever in use. Splitting them onto their own block
- * cost three lines of vertical space and said "delivery date" three times over — the row's
- * own label carries the words now, so the fields need only say From and To.
- *
- * A tinted surface, one step lighter than the subtotal strip below it, so the controls read
- * as chrome acting on the list rather than as another row of it.
+ * Every date field is explicitly labelled as a delivery date — the only date the API carries.
  */
 export type OrderFilterBarProps = {
+  mobile: string
   status: DeliveryStatus | null
   range: DeliveryRange
-  /**
-   * Fixed for the life of the screen by the caller: the preset chips must not shift under
-   * the vendor if midnight passes while they are looking at them.
-   */
+  /** Fixed for the life of the screen so "Today" stays stable if midnight passes. */
   today: Date
-  onApply: (next: { status?: DeliveryStatus | null; range?: DeliveryRange }) => void
+  onSearch: (next: { mobile: string; status: DeliveryStatus | null; range: DeliveryRange }) => void
+  onClear: () => void
 }
 
-export function OrderFilterBar({ status, range, today, onApply }: OrderFilterBarProps) {
-  const activePreset = matchingPreset(range, today)
-  const rangeApplied = hasDeliveryRange(range)
+export function OrderFilterBar({
+  mobile,
+  status,
+  range,
+  today,
+  onSearch,
+  onClear,
+}: OrderFilterBarProps) {
+  const mobileId = useId()
+  const startId = useId()
+  const endId = useId()
+  const statusId = useId()
+
+  const [mobileDraft, setMobileDraft] = useState(mobile)
+  const [startDateDraft, setStartDateDraft] = useState(range.startDate ?? '')
+  const [endDateDraft, setEndDateDraft] = useState(range.endDate ?? '')
+  const [statusDraft, setStatusDraft] = useState<string>(status ?? '')
+
+  useEffect(() => {
+    setMobileDraft(mobile)
+  }, [mobile])
+
+  useEffect(() => {
+    setStartDateDraft(range.startDate ?? '')
+    setEndDateDraft(range.endDate ?? '')
+  }, [range.startDate, range.endDate])
+
+  useEffect(() => {
+    setStatusDraft(status ?? '')
+  }, [status])
+
+  const hasActiveFilters = hasActiveOrderFilters({ mobile, status, range })
+
+  function handleFillToday() {
+    const filled = todayRange(today)
+    setStartDateDraft(filled.startDate ?? '')
+    setEndDateDraft(filled.endDate ?? '')
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    onSearch({
+      mobile: normalizeOrderMobile(mobileDraft),
+      status: parseStatusFilter(statusDraft || null),
+      range: {
+        startDate: startDateDraft || null,
+        endDate: endDateDraft || null,
+      },
+    })
+  }
+
+  function handleClear() {
+    setMobileDraft('')
+    setStartDateDraft('')
+    setEndDateDraft('')
+    setStatusDraft('')
+    onClear()
+  }
 
   return (
-    <div className="mb-4 rounded-xl border border-[var(--vc-edge)] bg-[var(--vc-rail-bg)] px-3.5 py-3">
-      <div className="grid gap-x-4 gap-y-3 sm:grid-cols-[7.5rem_1fr]">
-        {/*
-          The visible label is the column head for the row; the group's own name spells out
-          what these chips are of. "Status" alone, read out of the row, could be any of them.
-        */}
-        <span className="vc-label sm:pt-2">Status</span>
-        <div
-          role="group"
-          aria-label="Order status"
-          className="flex flex-wrap items-center gap-1.5"
-        >
-          <button
-            type="button"
-            onClick={() => onApply({ status: null })}
-            aria-pressed={status === null}
-            className={vendorFilterChipClass(status === null)}
-          >
-            All
-          </button>
-          {ORDER_STATUS_FILTERS.map((value) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => onApply({ status: value })}
-              aria-pressed={status === value}
-              className={vendorFilterChipClass(status === value)}
-            >
-              {presentDeliveryStatus(value).label}
-            </button>
-          ))}
-        </div>
-
-        {/*
-          Every control in this group says "delivery date" — the row label for the chips, the
-          accessible names on the two fields — and that is not decoration. It is the only date
-          the contract carries: there is no creation timestamp on any order read, so a control
-          labelled "date" would be read as an order date and quietly answer a different
-          question than the one it was asked.
-        */}
-        <span className="vc-label sm:pt-2">Delivery date</span>
-        <div
-          role="group"
-          aria-label="Delivery date"
-          className="flex flex-wrap items-center gap-x-3 gap-y-2"
-        >
-          <div className="flex flex-wrap items-center gap-1.5">
-            {RANGE_PRESETS.map(({ key, label }) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() =>
-                  onApply({ range: activePreset === key ? NO_RANGE : presetRange(key, today) })
-                }
-                aria-pressed={activePreset === key}
-                className={vendorFilterChipClass(activePreset === key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/*
-            The fields sit beside the shortcuts rather than under them: they are two ways to
-            answer one question, and a vendor reaching past "Next 7 days" for an exact window
-            should not have to look somewhere else to find it.
-
-            Their labels are beside the fields and read From and To, so the row stays one
-            line and the words "delivery date" are said once, by the row. The accessible
-            name still spells it out in full — a screen reader hears the field on its own,
-            with no row label to carry the context.
-          */}
-          {/*
-            One wrapper around both fields and the reset, so that when the panel is too narrow
-            to hold the whole row they wrap as a unit. Left loose, To dropped to the next line
-            on its own and landed under the shortcuts rather than under From.
-          */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <div className="flex items-center gap-2">
-              <label htmlFor="delivery-date-from" className="vc-label min-w-10 sm:min-w-0">
-                From
-              </label>
-              <div className="w-[9.25rem]">
-                <Input
-                  type="date"
-                  name="delivery-date-from"
-                  aria-label="Delivery date from"
-                  className="h-9"
-                  value={range.startDate ?? ''}
-                  onChange={(event) =>
-                    onApply({ range: { ...range, startDate: event.target.value || null } })
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <label htmlFor="delivery-date-to" className="vc-label min-w-10 sm:min-w-0">
-                To
-              </label>
-              <div className="w-[9.25rem]">
-                <Input
-                  type="date"
-                  name="delivery-date-to"
-                  aria-label="Delivery date to"
-                  className="h-9"
-                  value={range.endDate ?? ''}
-                  onChange={(event) =>
-                    onApply({ range: { ...range, endDate: event.target.value || null } })
-                  }
-                />
-              </div>
-            </div>
-
-            {/*
-              A link rather than a chip. As a chip it sat in the same row as Today and This
-              week wearing the same shape, so the one control that undoes a choice looked
-              like a fourth thing to choose.
-            */}
-            {rangeApplied ? (
-              <Button
-                variant="link"
-                size="sm"
-                className="h-9 p-0 text-xs"
-                onClick={() => onApply({ range: NO_RANGE })}
-              >
-                Clear dates
-              </Button>
-            ) : null}
-          </div>
-        </div>
+    <form
+      role="search"
+      aria-label="Filter orders"
+      onSubmit={handleSubmit}
+      className="mb-4 flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end xl:flex-nowrap"
+    >
+      <div className={cn(FIELD_LABEL, 'min-w-0 flex-1 md:min-w-[10rem]')}>
+        <label htmlFor={mobileId}>Mobile</label>
+        <Input
+          id={mobileId}
+          type="tel"
+          inputMode="numeric"
+          className="h-11 bg-white"
+          value={mobileDraft}
+          onChange={(event) => setMobileDraft(event.target.value)}
+          placeholder="10-digit mobile"
+        />
       </div>
-    </div>
+
+      <div className={cn(FIELD_LABEL, 'w-full md:w-[9.75rem]')}>
+        <label htmlFor={startId}>Delivery from</label>
+        <Input
+          id={startId}
+          type="date"
+          aria-label="Delivery date from"
+          className="h-11 bg-white"
+          value={startDateDraft}
+          onChange={(event) => setStartDateDraft(event.target.value)}
+        />
+      </div>
+
+      <div className={cn(FIELD_LABEL, 'w-full md:w-[9.75rem]')}>
+        <label htmlFor={endId}>Delivery to</label>
+        <Input
+          id={endId}
+          type="date"
+          aria-label="Delivery date to"
+          className="h-11 bg-white"
+          value={endDateDraft}
+          onChange={(event) => setEndDateDraft(event.target.value)}
+        />
+      </div>
+
+      <Button
+        type="button"
+        variant="outline"
+        className="h-11 w-full bg-white md:w-auto md:shrink-0"
+        onClick={handleFillToday}
+      >
+        Today
+      </Button>
+
+      <div className={cn(FIELD_LABEL, 'w-full md:w-[10.5rem]')}>
+        <label htmlFor={statusId}>Delivery status</label>
+        <select
+          id={statusId}
+          className={cn(LIST_SELECT_CLASS, 'w-full font-normal')}
+          value={statusDraft}
+          onChange={(event) => setStatusDraft(event.target.value)}
+        >
+          <option value="">All statuses</option>
+          {ORDER_STATUS_FILTERS.map((value) => (
+            <option key={value} value={value}>
+              {presentDeliveryStatus(value).label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="flex flex-col gap-2 md:shrink-0 md:flex-row">
+        <Button type="submit" className="h-11 w-full md:w-auto">
+          Search
+        </Button>
+        {hasActiveFilters ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 w-full bg-white md:w-auto"
+            onClick={handleClear}
+          >
+            Clear filters
+          </Button>
+        ) : null}
+      </div>
+    </form>
   )
 }

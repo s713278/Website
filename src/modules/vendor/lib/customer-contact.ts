@@ -7,6 +7,8 @@
  * bare number rendered where a name belongs just reads as a bug.
  */
 
+import { formatIndianPhone } from '@/shared/lib/phone'
+
 /** Matches the country code the app registers accounts under. */
 const DEFAULT_COUNTRY_CODE = '91'
 
@@ -46,10 +48,7 @@ export function callLink(mobile: string | null): string | null {
 
 /** How a number reads on screen when it stands in for a name. */
 export function formatMobile(mobile: string | null): string | null {
-  if (!mobile) return null
-  const digits = mobile.replace(/\D/g, '')
-  if (digits.length === 10) return `${digits.slice(0, 5)} ${digits.slice(5)}`
-  return mobile
+  return formatIndianPhone(mobile)
 }
 
 /**

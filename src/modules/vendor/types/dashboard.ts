@@ -78,6 +78,12 @@ export type VendorOrderCharges = {
 
 /** One order with its lines, from the items read. */
 export type VendorOrderDetail = VendorOrderSummary & {
+  storeName: string | null
+  notes: string | null
+  deliveryMethod: string | null
+  orderTimingType: string | null
+  readyInMinutes: number | null
+  deliverySlot: string | null
   deliveryAddress: string | null
   charges: VendorOrderCharges
   lines: VendorOrderLine[]

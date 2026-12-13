@@ -54,9 +54,19 @@ export function peekVendorContext(vendorId: string): VendorContext | null {
   return entries.get(vendorId)?.resolved ?? null
 }
 
+export type LoadVendorContextOptions = {
+  /**
+   * Persist the accepted snapshot as the marketing header hint (`TEMP(vendor-header-hint)`).
+   * Managed-store reads pass `false` so inspecting another store never overwrites a dual-role
+   * administrator's own vendor header hint.
+   */
+  rememberHeaderHint?: boolean
+}
+
 export function loadVendorContext(
   vendorId: string,
   read: (vendorId: string) => Promise<VendorContext>,
+  { rememberHeaderHint = true }: LoadVendorContextOptions = {},
 ): Promise<VendorContext> {
   const existing = entries.get(vendorId)
   if (existing) return existing.promise
@@ -77,8 +87,10 @@ export function loadVendorContext(
         }
         entry.resolved = context
         accepted.set(vendorId, context)
-        // TEMP(vendor-header-hint): see docs/SESSION.md for removal.
-        rememberVendorHeaderHint(context)
+        if (rememberHeaderHint) {
+          // TEMP(vendor-header-hint): see docs/SESSION.md for removal.
+          rememberVendorHeaderHint(context)
+        }
       }
       return context
     })

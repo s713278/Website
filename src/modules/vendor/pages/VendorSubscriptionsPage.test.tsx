@@ -17,9 +17,14 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function accountFor(vendorId: string): VendorAccount {
+function accountFor(
+  vendorId: string,
+  options: Partial<Pick<VendorAccount, 'mode' | 'basePath'>> = {},
+): VendorAccount {
   return {
     vendorId,
+    mode: options.mode ?? 'vendor',
+    basePath: options.basePath ?? '/vendor',
     context: {
       vendorId,
       businessName: 'Test Store',
@@ -66,10 +71,14 @@ function LocationReading() {
   return <output aria-label="Current URL">{location.pathname + location.search}</output>
 }
 
-function renderAt(vendorId = 'vendor-1', url = '/vendor/orders/subscriptions') {
+function renderAt(
+  vendorId = 'vendor-1',
+  url = '/vendor/orders/subscriptions',
+  options: Partial<Pick<VendorAccount, 'mode' | 'basePath'>> = {},
+) {
   const view = render(
     <MemoryRouter initialEntries={[url]}>
-      <VendorAccountContext.Provider value={accountFor(vendorId)}>
+      <VendorAccountContext.Provider value={accountFor(vendorId, options)}>
         <VendorSubscriptionsPage />
         <LocationReading />
       </VendorAccountContext.Provider>
@@ -81,7 +90,7 @@ function renderAt(vendorId = 'vendor-1', url = '/vendor/orders/subscriptions') {
     rerenderFor(nextVendorId: string) {
       view.rerender(
         <MemoryRouter initialEntries={[url]}>
-          <VendorAccountContext.Provider value={accountFor(nextVendorId)}>
+          <VendorAccountContext.Provider value={accountFor(nextVendorId, options)}>
             <VendorSubscriptionsPage />
             <LocationReading />
           </VendorAccountContext.Provider>
@@ -259,5 +268,23 @@ describe('VendorSubscriptionsPage', () => {
     expect(row).not.toBeNull()
     expect(within(row as HTMLElement).getByText('Active')).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Subscription #5101' })).toBeNull()
+  })
+
+  it('resolves section tab links against a managed workspace basePath', async () => {
+    const list = vi.spyOn(vendorSubscriptionsService, 'list').mockResolvedValue(pageOf([]))
+
+    renderAt('42', '/admin/stores/42/orders/subscriptions', {
+      mode: 'managed',
+      basePath: '/admin/stores/42',
+    })
+    await settle()
+
+    expect(list).toHaveBeenCalledWith('42', { page: 0, status: null })
+    expect(screen.getByRole('link', { name: 'Orders' }).getAttribute('href')).toBe(
+      '/admin/stores/42/orders',
+    )
+    expect(screen.getByRole('link', { name: 'Subscriptions' }).getAttribute('href')).toBe(
+      '/admin/stores/42/orders/subscriptions',
+    )
   })
 })

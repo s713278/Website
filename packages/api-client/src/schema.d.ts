@@ -859,13 +859,28 @@ export interface paths {
         put?: never;
         /**
          * Create Vendor Profile
-         * @description Profile can be created by Vendor/Admin/Customer_Care after login.
-         *       <br>
-         *         <b>Test data</b>
-         *       </br>
-         *       <br>Admin : 9948023105 </br>
-         *       <br>Vendor : 9948023190 </br>
-         *       OTP is default one to verify the APIs.
+         * @description Creates a vendor profile. Two flows depending on the caller's role:
+         *     <ul>
+         *       <li><b>ADMIN / CUSTOMER_CARE</b> — creates a fresh user account from
+         *       <code>contact_number</code>, auto-approves the vendor (ACTIVE + APPROVED), records an
+         *       OWNER membership, and seeds order-readiness defaults: FIXED_WINDOW delivery config
+         *       (3–5 days) and a Cash-on-Delivery payment method.</li>
+         *       <li><b>VENDOR</b> (self sign-up) — links the profile to the logged-in user; the vendor
+         *       is created INACTIVE + PENDING approval. A user may own only one vendor profile.</li>
+         *     </ul>
+         *     <b>business_type</b> is a fixed picklist — must match a <code>tb_business_type</code>
+         *     value (see <code>GET /v1/business-types/</code>). It classifies the vendor for reporting
+         *     and disambiguates same-name categories during catalog import; vendors may choose
+         *     categories across business types.
+         *     <br><br>
+         *     <b>Referral tracking (optional)</b>: <code>referred_source</code> records the acquisition
+         *     channel (e.g. <code>FIELD_SALES</code>, <code>REFERRAL</code>, <code>WALK_IN</code>);
+         *     <code>referred_by</code> is the tb_customer id of the referring user — validated to
+         *     exist.
+         *     <br><br>
+         *     <b>assign_categories</b> (optional) pre-assigns platform category ids.
+         *     <br><br>
+         *     <b>Test data</b>: Admin — 9948023105, Vendor — 9948023190 (default OTP verifies the APIs).
          */
         post: operations["createVendorProfile"];
         delete?: never;
@@ -1290,12 +1305,41 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Import Catalog for Existing Vendor from CSV
-         * @description Import catalog data (categories, products, SKUs with prices) for an existing vendor using CSV file.
-         *     Vendor must already exist in the system. Skips vendor profile and delivery config creation.
+         * Import Catalog for Existing Vendor (Simple CSV)
+         * @description Simplified catalog import designed for small business owners. The vendor must already
+         *     exist (create via <code>POST /v1/vendors/</code>). Delivery/payment defaults are seeded
+         *     automatically when missing.
          *     <br><br>
-         *     <b>CSV Format:</b>
-         *     <br>category_name,product_name,product_description,sku_name,sku_code,sku_variant,sku_description,image_path,quantity_value,unit,list_price,sale_price,measurement_unit_type
+         *     <b>CSV columns</b> (see <code>GET /v1/admin/vendors/catalog-import/template</code>):
+         *     <ul>
+         *       <li><b>category</b> (required) — must already exist in the platform catalog
+         *           (predefined categories; the vendor's <code>business_type</code> is only used to
+         *           disambiguate same-name categories across business types). Unknown or ambiguous
+         *           categories are reported per row with the valid names.</li>
+         *       <li><b>product</b> (required) — matched case-insensitively inside the category;
+         *           auto-created when missing. <code>measurement_unit_id</code> is derived from
+         *           <code>unit</code>.</li>
+         *       <li><b>qty</b> (required) — pack size number, e.g. <code>2</code>, <code>250</code>,
+         *           <code>0.5</code>.</li>
+         *       <li><b>unit</b> (required) — a unit from tb_measurement_unit, e.g.
+         *           <code>pcs</code>, <code>dozen</code>, <code>kg</code>, <code>gr</code>,
+         *           <code>L</code>, <code>ml</code>. <code>qty</code>+<code>unit</code> form the
+         *           SKU identity.</li>
+         *       <li><b>price</b> (required) — selling price. <code>₹</code>/<code>Rs</code>/commas are
+         *           tolerated.</li>
+         *       <li><b>mrp</b> (optional) — list price; defaults to <code>price</code>.</li>
+         *       <li><b>description</b> (optional) — used only when a new product is created.</li>
+         *       <li><b>sku_code</b> (optional) — vendor's own code, stored on the SKU.</li>
+         *     </ul>
+         *     <b>Header aliases</b> like <code>category_name</code>, <code>product_name</code>,
+         *     <code>quantity</code>, <code>selling_price</code>, <code>list_price</code> are accepted;
+         *     UTF-8 BOMs (Excel exports) are handled.
+         *     <br><br>
+         *     <b>Idempotent:</b> a row whose (product, qty, unit) already exists for the vendor is
+         *     skipped and counted under <code>skus_existing</code> — re-uploading the file is safe.
+         *     <br><b>Row-level errors:</b> bad rows are listed under <code>errors</code> with their
+         *     line number; the rest of the file still imports and the status becomes
+         *     <code>PARTIAL</code>.
          */
         post: operations["importCatalogFromCsv"];
         delete?: never;
@@ -1314,10 +1358,23 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Import Catalog for Existing Vendor from JSON
-         * @description Import catalog data (categories, products, SKUs with prices and required quantity_value/unit measurements)
-         *     for an existing vendor using JSON payload.
-         *     Vendor must already exist in the system. Skips vendor profile and delivery config creation.
+         * Import Catalog for Existing Vendor (JSON, Advanced)
+         * @description Full-fidelity catalog import for an existing vendor. Unlike the simple CSV import this
+         *     variant supports the complete payload: platform product <code>features</code>
+         *     (JSON object/array, max 16 KB) and vendor-level <code>vendor_description</code> /
+         *     <code>vendor_features</code> overrides stored on tb_product_vendor (when omitted, the
+         *     product inherits the platform values).
+         *     <br><br>
+         *     <code>category_name</code> must match a predefined platform category (the vendor's
+         *     <code>business_type</code> only disambiguates same-name categories across business
+         *     types); unknown or ambiguous names fail the import with a 400 listing valid names.
+         *     Products are matched by name inside the category or auto-created
+         *     (<code>measurement_unit_id</code> is derived from the first SKU's <code>unit</code>);
+         *     SKUs existing under the same (vendor_product, quantity_value, unit) are skipped and
+         *     reported as <code>skus_existing</code>.
+         *     <br><br>
+         *     Vendor must already exist — create via <code>POST /v1/vendors/</code>. Delivery/payment
+         *     defaults are seeded automatically when missing.
          */
         post: operations["importCatalogFromJson"];
         delete?: never;
@@ -1336,10 +1393,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Bulk Import Vendor Catalog from CSV
-         * @description Bulk import vendor catalog from CSV file. Creates vendor profile, categories (if not exists),
-         *     products (if not exists), SKUs with prices and required quantity_value/unit measurements,
-         *     and delivery config with HOME_DELIVERY and FIXED_WINDOW.
+         * Bulk Import Vendor Catalog from CSV (Deprecated)
+         * @deprecated
+         * @description <b>Deprecated:</b> use <code>POST /v1/vendors/</code> to create the vendor profile
+         *     (business_type is a validated picklist from <code>GET /v1/business-types/</code>) followed
+         *     by <code>POST /v1/admin/vendors/{vendorId}/catalog-import</code> for the catalog.
+         *     <br><br>
+         *     Bulk import vendor catalog from CSV file. Creates vendor profile, categories (if not
+         *     exists), products (if not exists), SKUs with prices and required quantity_value/unit
+         *     measurements, and delivery config with HOME_DELIVERY and FIXED_WINDOW.
          *     <br><br>
          *     <b>CSV Format:</b>
          *     <br>category_name,product_name,product_description,sku_name,sku_code,sku_variant,sku_description,image_path,quantity_value,unit,list_price,sale_price,measurement_unit_type
@@ -1364,10 +1426,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Bulk Import Vendor Catalog from JSON
-         * @description Bulk import vendor catalog from JSON payload. Creates vendor profile, categories (if not exists),
-         *     products (if not exists), SKUs with prices and required quantity_value/unit measurements,
-         *     and delivery config with HOME_DELIVERY and FIXED_WINDOW.
+         * Bulk Import Vendor Catalog from JSON (Deprecated)
+         * @deprecated
+         * @description <b>Deprecated:</b> use <code>POST /v1/vendors/</code> to create the vendor profile
+         *     followed by <code>POST /v1/admin/vendors/{vendorId}/catalog-import-json</code> for the
+         *     catalog.
+         *     <br><br>
+         *     Bulk import vendor catalog from JSON payload. Creates vendor profile, categories (if not
+         *     exists), products (if not exists), SKUs with prices and required quantity_value/unit
+         *     measurements, and delivery config with HOME_DELIVERY and FIXED_WINDOW.
          */
         post: operations["bulkImportVendorFromJson"];
         delete?: never;
@@ -3161,10 +3228,36 @@ export interface paths {
         /**
          * Get Vendor Catalog Summary
          * @description Retrieve catalog summary for an existing vendor including total SKUs,
-         *     products assigned, categories assigned, delivery model configuration,
-         *     and active pickup locations.
+         *     SKUs grouped by product, products assigned, categories assigned, delivery model
+         *     configuration, and active pickup locations (vendor stores).
          */
         get: operations["getVendorCatalogSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/vendors/catalog-import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Catalog Import CSV Template
+         * @description Returns a ready-to-fill CSV template for
+         *     <code>POST /v1/admin/vendors/{vendorId}/catalog-import</code>.
+         *     <br><br>
+         *     <b>Required columns:</b> <code>category</code>, <code>product</code>, <code>qty</code>,
+         *     <code>unit</code>, <code>price</code>.
+         *     <br><b>Optional columns:</b> <code>mrp</code>, <code>description</code>,
+         *     <code>sku_code</code>.
+         */
+        get: operations["downloadCatalogImportTemplate"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3260,8 +3353,12 @@ export interface paths {
         /**
          * Delete Vendor Catalog Data
          * @description Delete all imported catalog data for an existing vendor. Removes SKUs, prices,
-         *     subscription plans, product assignments, and category assignments.
-         *     The vendor profile itself is NOT deleted.
+         *     subscription plans, product assignments (tb_product_vendor), and category assignments
+         *     (tb_category_vendor).
+         *     <br><br>
+         *     <b>Scope:</b> only the vendor's own attachments are removed — platform categories and
+         *     products (tb_category, tb_product) are shared master data and are never deleted. The
+         *     vendor profile itself is NOT deleted.
          */
         delete: operations["deleteVendorCatalog"];
         options?: never;
@@ -3309,14 +3406,25 @@ export interface components {
             business_address?: {
                 [key: string]: string;
             };
-            /** @description This is to assign products later on. */
-            assign_categories: components["schemas"]["AssignCategoriesRequest"];
+            /** @description Optional. This is to assign products later on. */
+            assign_categories?: components["schemas"]["AssignCategoriesRequest"];
             /**
              * @description Fulfillment type: HOME_DELIVERY, STORE_PICKUP, or BOTH
              * @example BOTH
              * @enum {string}
              */
             fulfillment_type?: "HOME_DELIVERY" | "STORE_PICKUP" | "BOTH";
+            /**
+             * @description Optional referral channel that sourced this vendor
+             * @example FIELD_SALES
+             */
+            referred_source?: string;
+            /**
+             * Format: int64
+             * @description Optional. tb_customer id of the user who referred this vendor
+             * @example 1001
+             */
+            referred_by?: number;
         };
         APIResponseObject: {
             /**
@@ -4772,24 +4880,6 @@ export interface components {
              */
             data?: number;
         };
-        APIResponseVendorBulkImportResponse: {
-            /**
-             * @description Response message
-             * @example Customer registered successfully
-             */
-            message?: string;
-            /** Format: date-time */
-            timestamp?: string;
-            success?: boolean;
-            /**
-             * Format: int32
-             * @description HTTP Status Code
-             * @example 201
-             */
-            status?: number;
-            /** @description Data */
-            data?: components["schemas"]["VendorBulkImportResponse"];
-        };
         DeliveryConfigSummary: {
             /** Format: int32 */
             min_delivery_days?: number;
@@ -4803,6 +4893,13 @@ export interface components {
             action?: string;
             /** Format: int64 */
             id?: number;
+            message?: string;
+        };
+        ImportRowError: {
+            /** Format: int32 */
+            row?: number;
+            field?: string;
+            value?: string;
             message?: string;
         };
         VendorBulkImportResponse: {
@@ -4822,6 +4919,11 @@ export interface components {
             /** Format: int32 */
             total_skus_created?: number;
             /** Format: int32 */
+            skus_existing?: number;
+            /** Format: int32 */
+            rows_failed?: number;
+            errors?: components["schemas"]["ImportRowError"][];
+            /** Format: int32 */
             price_entries_created?: number;
             /** Format: int32 */
             subscription_plan_entries_created?: number;
@@ -4832,14 +4934,38 @@ export interface components {
             };
             details?: components["schemas"]["ImportDetail"][];
         };
+        APIResponseVendorBulkImportResponse: {
+            /**
+             * @description Response message
+             * @example Customer registered successfully
+             */
+            message?: string;
+            /** Format: date-time */
+            timestamp?: string;
+            success?: boolean;
+            /**
+             * Format: int32
+             * @description HTTP Status Code
+             * @example 201
+             */
+            status?: number;
+            /** @description Data */
+            data?: components["schemas"]["VendorBulkImportResponse"];
+        };
         CategoryImportData: {
+            /** @description Platform category name (must already exist). If the same name exists under multiple business types, the vendor's business_type is used to disambiguate. */
             category_name?: string;
-            category_type?: string;
             products?: components["schemas"]["ProductImportData"][];
         };
         ProductImportData: {
             product_name?: string;
             product_description?: string;
+            /** @description Platform product features (JSON object or array, max 16 KB) */
+            features?: components["schemas"]["JsonNode"];
+            /** @description Optional vendor-specific description override stored on tb_product_vendor. When omitted the platform product description is inherited. */
+            vendor_description?: string;
+            /** @description Optional vendor-specific features override stored on tb_product_vendor (JSON object or array, max 16 KB). */
+            vendor_features?: components["schemas"]["JsonNode"];
             skus?: components["schemas"]["SkuImportData"][];
         };
         SkuImportData: {
@@ -5878,24 +6004,6 @@ export interface components {
             /** @description Data */
             data?: components["schemas"]["CourierPartnerResponse"][];
         };
-        APIResponseVendorCatalogSummaryResponse: {
-            /**
-             * @description Response message
-             * @example Customer registered successfully
-             */
-            message?: string;
-            /** Format: date-time */
-            timestamp?: string;
-            success?: boolean;
-            /**
-             * Format: int32
-             * @description HTTP Status Code
-             * @example 201
-             */
-            status?: number;
-            /** @description Data */
-            data?: components["schemas"]["VendorCatalogSummaryResponse"];
-        };
         DeliveryModelSummary: {
             fulfillment_type?: string;
             scheduling_strategy?: string;
@@ -5931,7 +6039,7 @@ export interface components {
             delivery_models?: components["schemas"]["DeliveryModelSummary"];
             pickup_locations?: components["schemas"]["PickupLocationSummary"][];
         };
-        APIResponseVendorCatalogDeleteResponse: {
+        APIResponseVendorCatalogSummaryResponse: {
             /**
              * @description Response message
              * @example Customer registered successfully
@@ -5947,7 +6055,7 @@ export interface components {
              */
             status?: number;
             /** @description Data */
-            data?: components["schemas"]["VendorCatalogDeleteResponse"];
+            data?: components["schemas"]["VendorCatalogSummaryResponse"];
         };
         VendorCatalogDeleteResponse: {
             /** Format: int64 */
@@ -5965,6 +6073,24 @@ export interface components {
             product_assignments_deleted?: number;
             /** Format: int32 */
             category_assignments_deleted?: number;
+        };
+        APIResponseVendorCatalogDeleteResponse: {
+            /**
+             * @description Response message
+             * @example Customer registered successfully
+             */
+            message?: string;
+            /** Format: date-time */
+            timestamp?: string;
+            success?: boolean;
+            /**
+             * Format: int32
+             * @description HTTP Status Code
+             * @example 201
+             */
+            status?: number;
+            /** @description Data */
+            data?: components["schemas"]["VendorCatalogDeleteResponse"];
         };
     };
     responses: never;
@@ -6056,23 +6182,6 @@ export interface operations {
         /** @description Storefront configuration */
         requestBody: {
             content: {
-                /**
-                 * @example {
-                 *       "business_name": "NSR Stores",
-                 *       "tagline": "Made with love | Delivered warm",
-                 *       "business_location": "Hyderabad, Telangana",
-                 *       "order_whatsapp_number": "+919912149049",
-                 *       "instagram_url": "yourshop",
-                 *       "theme": {
-                 *         "primary_color": "#d97706",
-                 *         "accent_color": "#0ea5e9",
-                 *         "background_color": "#F9FAFB",
-                 *         "font_family": "Poppins"
-                 *       },
-                 *       "welcome_message": "Hi! Welcome to NSR Stores",
-                 *       "announcement_bar": "Free delivery on orders above ₹299"
-                 *     }
-                 */
                 "application/json": components["schemas"]["SaveStorefrontConfigRequest"];
             };
         };
@@ -7581,8 +7690,35 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Vendor profile created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Invalid business_type (not in the picklist), duplicate contact_number, unknown referred_by customer id, or address/field validation failure */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["APIResponseObject"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["APIResponseObject"];
+                };
+            };
+            /** @description Caller lacks VENDOR, ADMIN or CUSTOMER_CARE role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8353,6 +8489,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description Existing vendor ID
+                 * @example 12
+                 */
                 vendorId: number;
             };
             cookie?: never;
@@ -8360,14 +8500,35 @@ export interface operations {
         requestBody?: {
             content: {
                 "multipart/form-data": {
-                    /** Format: binary */
+                    /**
+                     * Format: binary
+                     * @description Simplified catalog CSV file
+                     */
                     file: string;
                 };
             };
         };
         responses: {
-            /** @description OK */
+            /** @description Import completed (status SUCCESS / PARTIAL / FAILED in the body) */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorBulkImportResponse"];
+                };
+            };
+            /** @description Empty file, wrong file type, or missing required columns */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["APIResponseVendorBulkImportResponse"];
+                };
+            };
+            /** @description Vendor not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8382,18 +8543,41 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description Existing vendor ID
+                 * @example 12
+                 */
                 vendorId: number;
             };
             cookie?: never;
         };
+        /** @description List of categories with products and SKUs */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CategoryImportData"][];
             };
         };
         responses: {
-            /** @description OK */
+            /** @description Import completed */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorBulkImportResponse"];
+                };
+            };
+            /** @description Invalid catalog data or unknown category */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["APIResponseVendorBulkImportResponse"];
+                };
+            };
+            /** @description Vendor not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8406,12 +8590,42 @@ export interface operations {
     bulkImportVendorFromCsv: {
         parameters: {
             query: {
+                /**
+                 * @description Vendor business name
+                 * @example SVADA Traditional Foods
+                 */
                 vendor_name: string;
+                /**
+                 * @description Vendor contact number (10 digits)
+                 * @example 9000955239
+                 */
                 vendor_contact: string;
+                /**
+                 * @description Business type — must match a tb_business_type.type value
+                 * @example Traditional Foods
+                 */
                 business_type?: string;
+                /** @description Vendor description */
                 description?: string;
+                /**
+                 * @description Owner name
+                 * @example SVADA Owner
+                 */
                 owner_name: string;
+                /**
+                 * @description Contact person name
+                 * @example SVADA Contact
+                 */
                 contact_person: string;
+                /**
+                 * @description Business address as JSON string
+                 * @example {
+                 *       "address1": "123 Main St",
+                 *       "city": "Hyderabad",
+                 *       "state": "Telangana",
+                 *       "zipCode": "500001"
+                 *     }
+                 */
                 business_address?: string;
             };
             header?: never;
@@ -8421,14 +8635,35 @@ export interface operations {
         requestBody?: {
             content: {
                 "multipart/form-data": {
-                    /** Format: binary */
+                    /**
+                     * Format: binary
+                     * @description CSV file with catalog data
+                     */
                     csv_file: string;
                 };
             };
         };
         responses: {
-            /** @description OK */
+            /** @description Import completed */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorBulkImportResponse"];
+                };
+            };
+            /** @description Invalid input or CSV parsing failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["APIResponseVendorBulkImportResponse"];
+                };
+            };
+            /** @description Vendor with this contact number already exists */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8445,14 +8680,33 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Vendor profile + catalog data */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["VendorBulkImportRequest"];
             };
         };
         responses: {
-            /** @description OK */
+            /** @description Import completed */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorBulkImportResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["APIResponseVendorBulkImportResponse"];
+                };
+            };
+            /** @description Vendor with this contact number already exists */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9112,26 +9366,6 @@ export interface operations {
         };
         requestBody: {
             content: {
-                /**
-                 * @example {
-                 *       "category_id": 1,
-                 *       "selected_products": [
-                 *         {
-                 *           "product_id": 111,
-                 *           "features_map": {
-                 *             "Description": "Test description",
-                 *             "Features": [
-                 *               {
-                 *                 "Brand": "MithraDirect",
-                 *                 "Health Benfits": "Low Fat",
-                 *                 "How to Use": "Easy"
-                 *               }
-                 *             ]
-                 *           }
-                 *         }
-                 *       ]
-                 *     }
-                 */
                 "application/json": components["schemas"]["AssignProductsRequest"];
             };
         };
@@ -11519,19 +11753,52 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description Existing vendor ID
+                 * @example 12
+                 */
                 vendorId: number;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description Catalog summary */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["VendorCatalogSummaryResponse"];
+                };
+            };
+            /** @description Vendor not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "*/*": components["schemas"]["APIResponseVendorCatalogSummaryResponse"];
+                };
+            };
+        };
+    };
+    downloadCatalogImportTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
         };
@@ -11650,14 +11917,27 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /**
+                 * @description Existing vendor ID
+                 * @example 12
+                 */
                 vendorId: number;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description Catalog data deleted */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorCatalogDeleteResponse"];
+                };
+            };
+            /** @description Vendor not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
