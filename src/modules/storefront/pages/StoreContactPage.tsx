@@ -87,7 +87,7 @@ export function StoreContactPage() {
             cartCount={itemCount}
           />
           <main className="flex-1 bg-[#f3faf6]">
-            <div className="store-shell-inner py-6 sm:py-8">
+            <div className="store-shell-inner py-5 pb-28 sm:py-8 sm:pb-28">
               <StoreContactBlock contact={shown} />
             </div>
           </main>

@@ -1,7 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, X } from 'lucide-react'
 import { visibleCartCount } from '@/modules/storefront/lib/cart-nav'
+import {
+  dismissStoreCartBar,
+  getStoreCartBarVisibilitySnapshot,
+  isStoreCartBarDismissed,
+  subscribeStoreCartBarVisibility,
+} from '@/modules/storefront/lib/store-cart-bar-visibility'
 import { storeCartPath } from '@/modules/storefront/lib/store-paths'
 import { formatCurrency } from '@/shared/lib/utils'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
@@ -18,17 +24,13 @@ type StoreCartBarProps = {
 /**
  * Sticky catalog CTA — count + total + Go to Cart.
  * Hidden for live guests and vendor sessions, who cannot hold a customer cart.
-  */
+ */
 export function StoreCartBar({ storeId, itemCount, subtotal, className }: StoreCartBarProps) {
   const user = useAuthStore((s) => s.user)
   const count = visibleCartCount(user, itemCount)
-  const [hiddenForCount, setHiddenForCount] = useState<number | null>(null)
+  useSyncExternalStore(subscribeStoreCartBarVisibility, getStoreCartBarVisibilitySnapshot)
 
-  useEffect(() => {
-    setHiddenForCount(null)
-  }, [count])
-
-  if (count <= 0 || hiddenForCount === count) return null
+  if (count <= 0 || isStoreCartBarDismissed(storeId, count)) return null
 
   return (
     <div
@@ -57,7 +59,7 @@ export function StoreCartBar({ storeId, itemCount, subtotal, className }: StoreC
         </Link>
         <button
           type="button"
-          onClick={() => setHiddenForCount(count)}
+          onClick={() => dismissStoreCartBar(storeId, count)}
           aria-label="Dismiss cart bar"
           className="absolute right-2 top-2 inline-flex size-7 items-center justify-center rounded-full text-white/85 transition hover:bg-white/15 hover:text-white"
         >

@@ -161,4 +161,30 @@ describe('StorefrontHeader actions', () => {
     expect(name.className).toContain('text-sm')
     expect(place.className).toContain('truncate')
   })
+
+  it('shows the WhatsApp owner chat only when a WhatsApp number is configured', () => {
+    const withoutPhone: Store = {
+      id: '273',
+      name: 'SRK Organics',
+      category: '',
+      rating: 0,
+      etaMins: 0,
+      distanceKm: 0,
+      image: '',
+      products: [],
+    }
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/stores/273']}>
+        <StorefrontHeader store={withoutPhone} />
+      </MemoryRouter>,
+    )
+    expect(screen.queryByRole('button', { name: /Chat with .* on WhatsApp/ })).toBeNull()
+
+    rerender(
+      <MemoryRouter initialEntries={['/stores/273']}>
+        <StorefrontHeader store={{ ...withoutPhone, phone: '+919111111111' }} />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('button', { name: /Chat with SRK Organics on WhatsApp/ })).toBeTruthy()
+  })
 })

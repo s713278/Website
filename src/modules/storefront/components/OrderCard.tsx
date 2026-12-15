@@ -2,7 +2,6 @@ import { Link } from 'react-router-dom'
 import type { CustomerOrder } from '@/shared/api'
 import { ProductImage } from '@/modules/storefront/components/ProductImage'
 import { ProductPrice } from '@/modules/storefront/components/ProductPrice'
-import { WhatsAppActionLink } from '@/modules/storefront/components/WhatsAppIcon'
 import {
   orderArrivalHeading,
   orderArrivalLabel,
@@ -11,10 +10,6 @@ import {
   orderPrimaryImage,
   orderStatusLabel,
 } from '@/modules/storefront/lib/order-display'
-import {
-  canChatAboutOrder,
-  orderOwnerChatHref,
-} from '@/modules/storefront/lib/order-owner-chat'
 import { storeOrderPath } from '@/modules/storefront/lib/store-paths'
 import type { Store } from '@/modules/storefront/types'
 import { cn } from '@/lib/utils'
@@ -22,18 +17,17 @@ import { cn } from '@/lib/utils'
 type OrderCardProps = {
   order: CustomerOrder
   storeId?: string
+  /** Optional shop context from list pages; unused for chat (floating control owns that). */
   store?: Pick<Store, 'name' | 'supportWhatsapp' | 'phone'> | null
 }
 
-export function OrderCard({ order, storeId, store }: OrderCardProps) {
+export function OrderCard({ order, storeId }: OrderCardProps) {
   const summary = orderItemsSummary(order.items)
   const imageUrl = orderPrimaryImage(order)
   const shopId = order.storeId || storeId
   const detailHref = shopId ? storeOrderPath(shopId, order.id) : '/orders'
   const extraItems = Math.max(0, order.items.length - 1)
   const estimate = orderArrivalLabel(order)
-  const chatHref =
-    canChatAboutOrder(order.status) && store ? orderOwnerChatHref(store, order.id) : null
 
   return (
     <article className="rounded-xl bg-white p-3.5 ring-1 ring-slate-100 sm:p-4">
@@ -70,21 +64,13 @@ export function OrderCard({ order, storeId, store }: OrderCardProps) {
         </p>
       ) : null}
 
-      <div className="mt-3 flex items-center justify-between gap-2">
+      <div className="mt-3">
         <Link
           to={detailHref}
           className="inline-flex min-h-11 items-center justify-center px-0 text-sm font-semibold text-[var(--store-theme,var(--md-green-700))] hover:underline"
         >
           View details
         </Link>
-        {chatHref ? (
-          <WhatsAppActionLink
-            href={chatHref}
-            className="bg-[var(--store-theme,var(--md-green-700))] text-white shadow-sm hover:opacity-90"
-          >
-            Chat with Owner
-          </WhatsAppActionLink>
-        ) : null}
       </div>
     </article>
   )

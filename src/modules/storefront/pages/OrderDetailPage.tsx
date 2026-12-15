@@ -8,7 +8,6 @@ import {
   StorefrontMobileActionBar,
 } from '@/modules/storefront/components/StorefrontMobileActionBar'
 import { StorefrontHeader } from '@/modules/storefront/components/StorefrontHeader'
-import { WhatsAppActionLink } from '@/modules/storefront/components/WhatsAppIcon'
 import { useStorePage } from '@/modules/storefront/hooks/useStorePage'
 import {
   DELIVERY_ESTIMATE_NOTE,
@@ -22,10 +21,6 @@ import {
   paymentStatusLabel,
   resolveOrderItemImage,
 } from '@/modules/storefront/lib/order-display'
-import {
-  canChatAboutOrder,
-  orderOwnerChatHref,
-} from '@/modules/storefront/lib/order-owner-chat'
 import { customerLoginLink } from '@/modules/storefront/lib/cart-nav'
 import { canShopAsCustomer } from '@/modules/storefront/lib/request-add-to-cart'
 import { storeOrderPath, storeOrdersPath, storePath } from '@/modules/storefront/lib/store-paths'
@@ -36,10 +31,6 @@ import { formatCurrency } from '@/shared/lib/utils'
 import { cn } from '@/lib/utils'
 import { LoadingStatus } from '@/shared/components/LoadingStatus'
 import { StoreBone } from '@/modules/storefront/components/store-skeleton-bone'
-
-/** Filled primary CTA — vendor theme (falls back to brand green). */
-const primaryCtaClass =
-  'w-full bg-[var(--store-theme,var(--md-green-700))] text-white shadow-sm hover:opacity-90'
 
 /** Outlined secondary CTA — same vendor theme. */
 const secondaryCtaClass =
@@ -102,27 +93,18 @@ export function OrderDetailPage() {
     name: shopName,
     logoUrl: store?.theme?.logoImage,
   })
-  const chatHref =
-    order && store && canChatAboutOrder(order.status)
-      ? orderOwnerChatHref(store, order.id)
-      : null
   const showStickyFooter = Boolean(order)
 
-  // Top text link + bottom stack (matches design): Chat → Back → Continue shopping.
+  // Bottom stack: Back → Continue shopping. Owner chat is the floating WhatsApp control.
   // max-w-lg keeps sticky CTAs aligned with the page column on wide phones/tablets.
   const actionStack = (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-2">
-      {chatHref ? (
-        <WhatsAppActionLink href={chatHref} className={primaryCtaClass}>
-          Chat with Owner
-        </WhatsAppActionLink>
-      ) : null}
       <Link to={ordersHref} className={secondaryCtaClass}>
         <ArrowLeft className="size-4" strokeWidth={2} aria-hidden />
         Back to orders
       </Link>
       <Link to={shopHref} className={textCtaClass}>
-        {!chatHref ? <ShoppingBag className="size-4" strokeWidth={2} aria-hidden /> : null}
+        <ShoppingBag className="size-4" strokeWidth={2} aria-hidden />
         Continue shopping
         <ArrowRight className="size-4" strokeWidth={2} aria-hidden />
       </Link>
@@ -143,9 +125,7 @@ export function OrderDetailPage() {
         className={cn(
           'store-shell-inner flex-1 py-4 sm:py-6',
           showStickyFooter
-            ? chatHref
-              ? 'pb-44 sm:pb-48 lg:pb-8'
-              : 'pb-36 sm:pb-40 lg:pb-8'
+            ? 'pb-36 sm:pb-40 lg:pb-8'
             : 'pb-[max(1.5rem,env(safe-area-inset-bottom))]',
         )}
       >
