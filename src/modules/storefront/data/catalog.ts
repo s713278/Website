@@ -29,6 +29,8 @@ export const STORES: Store[] = [
     etaMins: 45,
     distanceKm: 2.1,
     offer: '100% HOMEMADE',
+    phone: '919111111111',
+    supportWhatsapp: '919111111111',
     image: 'linear-gradient(135deg, #0b3d2e 0%, #14532d 45%, #166534 100%)',
     heroImage: ANITHA_HERO,
     theme: {

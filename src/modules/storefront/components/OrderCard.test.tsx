@@ -24,37 +24,30 @@ const baseOrder: CustomerOrder = {
 function renderCard(order: CustomerOrder = baseOrder) {
   return render(
     <MemoryRouter>
-      <OrderCard
-        order={order}
-        storeId="273"
-        store={{ name: 'SRK Foods', supportWhatsapp: '919111111111', phone: '9888888888' }}
-      />
+      <OrderCard order={order} storeId="273" />
     </MemoryRouter>,
   )
 }
 
 describe('OrderCard', () => {
-  it('shows scannable list fields and Chat with Owner for open orders', () => {
+  it('shows scannable list fields and View details without an inline Chat with Owner link', () => {
     renderCard()
     expect(screen.getByText('Order #1983')).toBeTruthy()
     expect(screen.getByText('Scheduled')).toBeTruthy()
     expect(screen.getByText('Amla Pickle')).toBeTruthy()
     expect(screen.getByText(/500 gr · Qty 3 · \+1 more/)).toBeTruthy()
     expect(screen.getByText('View details')).toBeTruthy()
-    const chat = screen.getByRole('link', { name: /Chat with Owner/i })
-    expect(chat.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/9888888888\?text=/)
-    expect(decodeURIComponent(chat.getAttribute('href')!.split('text=')[1]!)).toBe(
-      'Hi! This is about Order #1983.',
-    )
+    expect(screen.queryByRole('link', { name: /Chat with Owner/i })).toBeNull()
   })
 
-  it('hides Chat with Owner when delivered or cancelled', () => {
+  it('keeps View details for delivered and cancelled orders', () => {
     renderCard({ ...baseOrder, status: 'DELIVERED' })
-    expect(screen.queryByRole('link', { name: /Chat with Owner/i })).toBeNull()
     expect(screen.getByText('View details')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /Chat with Owner/i })).toBeNull()
 
     cleanup()
     renderCard({ ...baseOrder, status: 'CANCELLED' })
+    expect(screen.getByText('View details')).toBeTruthy()
     expect(screen.queryByRole('link', { name: /Chat with Owner/i })).toBeNull()
   })
 
