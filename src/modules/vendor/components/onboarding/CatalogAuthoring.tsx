@@ -16,9 +16,6 @@ import { fieldShell } from './StepPrimitives'
  * already explains what is saved; repeating it here made a quick add read like a form.
  */
 export function AuthorCategoryForm({ onAdded }: { onAdded: (entry: { id: number; name: string }) => void }) {
-  const businessTypeId = useOnboardingStore(
-    (state) => state.draft.business.businessType?.id ?? null,
-  )
   const addPendingCategory = useOnboardingStore((state) => state.addPendingCategory)
   const [name, setName] = useState('')
   const feedback = useOnboardingFeedback()
@@ -38,9 +35,9 @@ export function AuthorCategoryForm({ onAdded }: { onAdded: (entry: { id: number;
       setNameError('Enter a category name.')
       return
     }
-    if (atLimit || businessTypeId === null) return
+    if (atLimit) return
 
-    const id = addPendingCategory({ name: trimmedName, businessTypeId })
+    const id = addPendingCategory({ name: trimmedName })
     setName('')
     onAdded({ id, name: trimmedName })
   }
@@ -65,7 +62,7 @@ export function AuthorCategoryForm({ onAdded }: { onAdded: (entry: { id: number;
             if (nameError) setNameError(null)
           }}
         />
-        <Button type="submit" variant="outline" className="h-11 shrink-0" disabled={atLimit || businessTypeId === null}>
+        <Button type="submit" variant="outline" className="h-11 shrink-0" disabled={atLimit}>
           <PlusIcon /> Add Category
         </Button>
       </div>

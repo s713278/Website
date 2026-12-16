@@ -262,10 +262,9 @@ export function derivedResumeStep(state: ServerOnboardingState): OnboardingStep 
 }
 
 /**
- * One business type's category list, as `GET /v1/categories/?business_type_id=` pages it.
- * TEMP(onboarding-saved-type): read only for the Others list, by the vendor record's id, for a
- * locked record saying `"Others"` when this browser holds no matching record; see
- * `onboarding-saved-type.ts`. Rejects if any read fails.
+ * The flat global category catalog, as `GET /v1/categories/` pages it.
+ * TEMP(onboarding-saved-type): still used when resolving a locked `"Others"` record; categories
+ * are no longer filtered by business type. Rejects if any read fails.
  */
 export async function readBusinessTypeCategories(type: BusinessTypeReference): Promise<TypeCategories> {
   const ids: number[] = []
@@ -274,11 +273,10 @@ export async function readBusinessTypeCategories(type: BusinessTypeReference): P
   for (let pageNumber = 0; pageNumber < 20; pageNumber++) {
     // Sorted as Step 4 reads it, so the first page can stand in for Step 4's own.
     const page = await vendorOnboardingService.getCategories({
-      business_type_id: type.id, pageNumber, pageSize: 100, sortBy: 'id', sortOrder: 'ASC',
+      pageNumber, pageSize: 100, sortBy: 'id', sortOrder: 'ASC',
     })
     firstPage ??= page
-    // Only categories the list attributes to this type count, whatever the filter returned.
-    ids.push(...page.items.filter((item) => item.businessTypeId === type.id).map((item) => item.id))
+    ids.push(...page.items.map((item) => item.id))
     if (page.lastPage || !page.items.length) return { type, categoryIds: ids, firstPage }
   }
   throw new Error('A business type lists too many categories to check.')

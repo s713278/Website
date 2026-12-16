@@ -91,8 +91,8 @@ export function businessTypeCacheKey(mode: CatalogSource, query: string): string
 }
 
 /** Step 4's key for one business type's category list. */
-export function categoryReferenceCacheKey(mode: CatalogSource, businessTypeId: number | null): string {
-  return `category:${mode}:${businessTypeId ?? 'none'}`
+export function categoryReferenceCacheKey(mode: CatalogSource): string {
+  return `category:${mode}:all`
 }
 
 /** Step 5's key for one category panel's product list. */
@@ -119,13 +119,12 @@ function seedFirstPage<T extends IdentifiedReference>(key: string, size: number,
 }
 
 /**
- * File Step 4's first page of a business type's categories from a wider read of the same
- * list. `page` must be page 0 of that type's list sorted by id ascending, as Step 4 reads it.
+ * File Step 4's first page of the flat category catalog from a wider read of the same list.
+ * `page` must be page 0 sorted by id ascending, as Step 4 reads it.
  */
 export function seedCategoryFirstPage<T extends IdentifiedReference>(
   mode: CatalogSource,
-  businessTypeId: number,
   page: ReferencePage<T>,
 ): void {
-  seedFirstPage(categoryReferenceCacheKey(mode, businessTypeId), ONBOARDING_CONFIG.categoryPageSize, page)
+  seedFirstPage(categoryReferenceCacheKey(mode), ONBOARDING_CONFIG.categoryPageSize, page)
 }

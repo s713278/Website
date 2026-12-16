@@ -29,10 +29,6 @@ let upload: MockInstance<typeof platformCategoriesService.uploadImage>
 let save: MockInstance<typeof platformCategoriesService.saveDescription>
 
 beforeEach(() => {
-  vi.spyOn(platformCategoriesService, 'listBusinessTypes').mockResolvedValue([
-    { id: 1, name: 'Home Foods' },
-    { id: 3, name: 'Grocery' },
-  ])
   list = vi.spyOn(platformCategoriesService, 'listAll').mockResolvedValue([DAIRY, BAKERY])
   get = vi.spyOn(platformCategoriesService, 'get').mockResolvedValue(DAIRY_DETAILS)
   upload = vi.spyOn(platformCategoriesService, 'uploadImage').mockRejectedValue(new Error('Unexpected upload'))
@@ -74,12 +70,12 @@ function chip(name: RegExp) {
 }
 
 describe('AdminCategoriesPage list', () => {
-  it('lists every category with its image, name, business type and missing marks, from one read', async () => {
+  it('lists every category with its image, name and missing marks, from one read', async () => {
     renderPage()
 
     const dairy = await screen.findByRole('listitem', { name: 'Dairy' })
     expect(dairy.querySelector('img')?.getAttribute('src')).toBe('https://cdn.example.test/c/12.webp')
-    expect(within(dairy).getByText('Grocery')).toBeTruthy()
+    expect(within(dairy).queryByText('Grocery')).toBeNull()
     expect(within(dairy).queryByText('Needs image')).toBeNull()
     expect(within(dairy).queryByText('Needs description')).toBeNull()
 
@@ -90,6 +86,7 @@ describe('AdminCategoriesPage list', () => {
     expect(screen.getByText('Set the one image and the description every store starts with.')).toBeTruthy()
     expect(list).toHaveBeenCalledTimes(1)
     expect(list.mock.lastCall?.[0]).toEqual({})
+    expect(screen.queryByLabelText('Business type')).toBeNull()
   })
 
   it('counts the categories and those that need an image or a description', async () => {
@@ -119,39 +116,19 @@ describe('AdminCategoriesPage list', () => {
     expect(list).toHaveBeenCalledTimes(1)
   })
 
-  it('filters by business type from the business types list, reading that type only', async () => {
-    renderPage()
-    await screen.findByRole('listitem', { name: 'Dairy' })
-
-    const filter = screen.getByLabelText('Business type')
-    await within(filter).findByRole('option', { name: 'Home Foods' })
-    fireEvent.change(filter, { target: { value: '1' } })
-
-    await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual({ businessTypeId: 1 }))
-  })
-
-  it('opens on the business type named in the address', async () => {
-    renderPage('/admin/categories?businessType=3')
-    await waitFor(() => expect(list.mock.lastCall?.[0]).toEqual({ businessTypeId: 3 }))
-    await waitFor(() => expect((screen.getByLabelText('Business type') as HTMLSelectElement).value).toBe('3'))
-  })
-
-  it('searches every category by name or business type without reading again', async () => {
+  it('searches every category by name without reading again', async () => {
     list.mockResolvedValue(twelve())
     renderPage()
     await screen.findByRole('listitem', { name: 'Dairy' })
 
     const search = screen.getByRole('searchbox', { name: 'Search categories' }) as HTMLInputElement
-    expect(search.placeholder).toBe('Dairy or grocery')
+    expect(search.placeholder).toBe('Dairy or spices')
     // The visible "Search" label belongs to the field.
     expect(screen.getByLabelText('Search')).toBe(search)
     fireEvent.change(search, { target: { value: 'shelf 10' } })
 
     expect(screen.queryByRole('listitem', { name: 'Dairy' })).toBeNull()
     expect(screen.getByRole('listitem', { name: 'Shelf 10' })).toBeTruthy()
-
-    fireEvent.change(search, { target: { value: 'grocery' } })
-    expect(screen.getAllByRole('listitem').filter((item) => item.closest('ul.vc-rows'))).toHaveLength(10)
     expect(list).toHaveBeenCalledTimes(1)
   })
 
@@ -181,23 +158,6 @@ describe('AdminCategoriesPage list', () => {
     expect(await screen.findByRole('listitem', { name: 'Dairy' })).toBeTruthy()
   })
 
-  it('still lists every category when the business types cannot be read', async () => {
-    vi.mocked(platformCategoriesService.listBusinessTypes).mockRejectedValue(new Error('offline'))
-    renderPage()
-    expect(await screen.findByRole('listitem', { name: 'Dairy' })).toBeTruthy()
-    expect(await screen.findByText('Business types unavailable')).toBeTruthy()
-  })
-
-  it('retries the business types from their Retry', async () => {
-    vi.mocked(platformCategoriesService.listBusinessTypes).mockRejectedValueOnce(new Error('offline'))
-    renderPage()
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry the business types' }))
-
-    expect(await screen.findByRole('option', { name: 'Grocery' })).toBeTruthy()
-    expect(screen.queryByText('Business types unavailable')).toBeNull()
-    expect(screen.getByRole('combobox', { name: 'Business type' })).toBeTruthy()
-  })
 })
 
 describe('AdminCategoriesPage editor', () => {
