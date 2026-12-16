@@ -90,7 +90,7 @@ export function businessTypeCacheKey(mode: CatalogSource, query: string): string
   ].join(':')
 }
 
-/** Step 4's key for one business type's category list. */
+/** Step 4's key for the flat category catalog. */
 export function categoryReferenceCacheKey(mode: CatalogSource): string {
   return `category:${mode}:all`
 }

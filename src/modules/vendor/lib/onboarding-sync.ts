@@ -475,7 +475,7 @@ export type OnCreated = (entry: CreatedCatalogEntry) => void
  * Create a pending category in the platform catalog, recovering from a duplicate.
  *
  * A 409 means the platform already holds this category. Rather than trapping the vendor on
- * the step, the existing category is looked up by business type and name and its id adopted —
+ * the step, the existing category is looked up by name and its id adopted —
  * the pending entry maps onto what is already there. Any other failure propagates.
  */
 async function createPendingCategory(category: DraftCategory): Promise<number> {

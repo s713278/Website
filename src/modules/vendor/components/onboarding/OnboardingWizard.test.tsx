@@ -1438,8 +1438,10 @@ describe('the business type locks once the account holds a category', () => {
       }
     })
   }
+  /** The query of each whole-catalog read the saved-type check makes. */
   const typeListReads = () => vi.mocked(vendorOnboardingService.getCategories).mock.calls
-    .filter(([params]) => params?.pageSize === 100).map(([params]) => params?.business_type_id)
+    .map(([params]) => params).filter((params) => params?.pageSize === 100)
+  const FLAT_CATALOG_READ = { pageNumber: 0, pageSize: 100, sortBy: 'id', sortOrder: 'ASC' }
   /** Every category-list read (flat catalog; type id is ignored). */
   const typeCategoryReads = (_typeId: number) => vi.mocked(vendorOnboardingService.getCategories).mock.calls.length
   /** A new account: no catalog saved yet. */
@@ -1873,7 +1875,7 @@ describe('the business type locks once the account holds a category', () => {
     expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: others })
     expect(useOnboardingStore.getState().draft.business.businessType).toEqual(others)
     // Categories are flat — the check reads GET /v1/categories/ with no business_type_id.
-    expect(typeListReads()).toEqual([undefined])
+    expect(typeListReads()).toEqual([FLAT_CATALOG_READ])
     expect(typeCategoryReads(30)).toBe(1)
     expect(useOnboardingStore.getState().catalogMixed).toBe(false)
 
@@ -1910,7 +1912,7 @@ describe('the business type locks once the account holds a category', () => {
 
     await currentStepIs(4)
     expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: others })
-    expect(typeListReads()).toEqual([undefined])
+    expect(typeListReads()).toEqual([FLAT_CATALOG_READ])
     expect(readSavedTypeRecord('91')).toEqual({ confirmed: others })
     expect(useOnboardingStore.getState().catalogMixed).toBe(false)
   })

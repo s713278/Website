@@ -123,11 +123,11 @@ async function uploadImage(categoryId: number, file: File): Promise<string> {
  * decoupled from business type. `image_path` is read-only and never sent.
  */
 async function saveDescription(category: PlatformCategoryDetails, description: string): Promise<void> {
-  const body = {
+  const body: CategoryUpdateBody = {
     name: category.name,
     ...(category.icon ? { icon: category.icon } : {}),
     description,
-  } as CategoryUpdateBody
+  }
 
   if (!isLiveApi()) {
     await demoDelay()
