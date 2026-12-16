@@ -68,9 +68,20 @@ export function stepSnapshot<S extends AccountStep>(
   return snapshots[step]()
 }
 
+/**
+ * A business type as compared: by id only, because the vendor record names a type without the
+ * icon and order the business type list adds.
+ */
+export function businessTypeIdOf(value: unknown): number | null {
+  return (value as { id: number } | null)?.id ?? null
+}
+
 function sameValues(a: object, b: object, draftOnly: boolean): boolean {
   const keys = Object.keys(a).filter((key) => !draftOnly || !RUNTIME_KEYS.has(key))
-  const pick = (value: object) => keys.map((key) => (value as Record<string, unknown>)[key])
+  const pick = (value: object) => keys.map((key) => {
+    const part = (value as Record<string, unknown>)[key]
+    return key === 'businessType' ? businessTypeIdOf(part) : part
+  })
   const left = pick(a)
   const right = pick(b)
   if (left.every((part, index) => part === right[index])) return true

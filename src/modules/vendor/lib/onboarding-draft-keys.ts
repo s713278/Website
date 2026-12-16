@@ -8,17 +8,15 @@
 export const ONBOARDING_DRAFT_STORAGE_KEY = 'md-vendor-onboarding-draft-v3'
 
 /**
- * Keys from earlier draft shapes. They held no owner, so a draft written under one of
- * them cannot be attributed to a vendor and is removed rather than migrated.
+ * Superseded keys, removed rather than migrated: an earlier draft shape that held no owner, so
+ * a draft under it cannot be attributed to a vendor, and the record of a locked business type.
  */
-export const LEGACY_DRAFT_STORAGE_KEYS = ['md-vendor-onboarding-draft-v2'] as const
+export const LEGACY_DRAFT_STORAGE_KEYS = [
+  'md-vendor-onboarding-draft-v2',
+  'md-vendor-onboarding-saved-type-v1',
+] as const
 
-/**
- * Delete drafts written under a superseded key.
- *
- * Runs once at startup rather than from a read: those envelopes carry no owner, so they
- * cannot be attributed to a vendor and are removed instead of migrated.
- */
+/** Delete what superseded keys still hold. Runs at startup rather than from a read. */
 export function purgeLegacyOnboardingDrafts(): void {
   if (typeof window === 'undefined') return
   try {
@@ -28,7 +26,7 @@ export function purgeLegacyOnboardingDrafts(): void {
   }
 }
 
-/** Remove this browser's onboarding draft, including any superseded copies. */
+/** Remove this browser's onboarding draft, including anything under a superseded key. */
 export function clearOnboardingDraft(): void {
   if (typeof window === 'undefined') return
   try {

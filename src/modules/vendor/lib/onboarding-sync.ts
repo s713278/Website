@@ -843,7 +843,7 @@ export async function persistStep(
   onAssigned: OnAssigned,
   onCreated: OnCreated,
   knownSkuIds: readonly number[] = [],
-  imageOptions: ImageSaveOptions & { approvedStore?: boolean } = {},
+  imageOptions: ImageSaveOptions = {},
 ): Promise<void> {
   if (step === 3) {
     const businessType = draft.business.businessType
@@ -884,16 +884,12 @@ export async function persistStep(
   if (step === 9) {
     const images = await savePendingImages(vendorId, runtime, imageOptions)
     assertImageSaveCurrent(imageOptions)
-    // The storefront PUT carries the store name. Step 9 never sends the Step 3 business-type
-    // PATCH: it resets onboarding to Step 3, which resumed vendors on Step 4 (QA, 10 Nov 2026).
+    // The storefront PUT carries the store name, for an approved store as in setup. Step 9 never
+    // sends the Step 3 business-type PATCH: it resets onboarding to Step 3, which resumed
+    // vendors on Step 4 (QA, 10 Nov 2026).
     await vendorOnboardingService.saveStorefront(vendorId, toStorefrontInput(draft, {
       ...runtime, savedLogoUrl: images.logo, savedBannerUrl: images.banner,
     }))
     assertImageSaveCurrent(imageOptions)
-    if (imageOptions.approvedStore) {
-      await vendorOnboardingService.saveStoreProfile(vendorId, {
-        businessName: draft.storefront.storeName,
-      })
-    }
   }
 }

@@ -366,8 +366,8 @@ describe('readinessIssues respects the live plan limit', () => {
 })
 
 describe('validateStep rejects an over-limit projected account total', () => {
-  // The draft count alone is not what a limit gates. A business-type change empties the
-  // draft while the account keeps every earlier write, so validation has to count the
+  // The draft count alone is not what a limit gates. The draft can hold
+  // less than the account, which keeps every earlier write, so validation has to count the
   // projected account total — account usage plus what this draft adds — as the second
   // line of defence behind the disabled controls.
   function category(id: number): VendorOnboardingDraftV1['categories'][number] {
@@ -375,7 +375,7 @@ describe('validateStep rejects an over-limit projected account total', () => {
   }
 
   it('rejects categories when account usage plus the draft exceeds the limit', () => {
-    // Limit 2, two already on the account under business type A, one chosen under B.
+    // Limit 2, two already on the account, one more chosen.
     const draft = { ...createEmptyOnboardingDraft(), categories: [category(21)] }
     const issues = validateStep(4, draft, runtime, 2, [], {
       account: { categoryIds: [11, 12], productIds: [], skuIds: [] },

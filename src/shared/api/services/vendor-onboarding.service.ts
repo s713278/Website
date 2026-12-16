@@ -161,18 +161,6 @@ async function getStorefrontSettings(vendorId: number | string, config: RequestO
   return mapVendorStorefrontSettings(await apiStorefrontService.get(vendorId, config), vendorId)
 }
 
-/**
- * Completed stores must not call the Step 3 business-type PATCH. The deployed profile PUT
- * merges these fields without assign_categories; see the scoped exception in API_GAPS.md.
- */
-async function saveStoreProfile(vendorId: number | string, input: {
-  businessName: string
-}): Promise<void> {
-  await apiVendorsService.update(vendorId, {
-    business_name: input.businessName.trim(),
-  })
-}
-
 /* --- Vendor-scoped resource reads ---------------------------------------- */
 
 async function getVendorCategories(
@@ -368,7 +356,6 @@ export const vendorOnboardingService = {
   saveCategories,
   saveStorefront,
   getStorefrontSettings,
-  saveStoreProfile,
   getVendorCategories,
   getVendorProducts,
   getVendorSkus,

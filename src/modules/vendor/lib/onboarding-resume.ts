@@ -16,7 +16,6 @@ import {
 } from '@/shared/api'
 import { createEmptyOnboardingDraft, createEmptyRuntimeState } from '../data/onboarding-defaults'
 import { completedBefore, type SavedBaselines } from './onboarding-progress'
-import { AMBIGUOUS_BUSINESS_TYPE, type TypeCategories } from './onboarding-saved-type'
 import { isValidIndianMobile } from './onboarding-validation'
 import { isStoreSubmitted } from './onboarding-account-status'
 import { loadMeasurementCatalog } from './measurement-catalog-cache'
@@ -157,16 +156,35 @@ function readAccountResource<R extends OnboardingResource>(
   return reads[resource]()
 }
 
+export const BUSINESS_TYPE_LOCKED_MESSAGE = 'Business type cannot be changed now. Contact support to change it.'
+
+/** Both a real business type and what the vendor record reports for a vendor who never chose. */
+const AMBIGUOUS_BUSINESS_TYPE = 'Others'
+
+/** The type name the vendor record holds, or `null` for none or an `"Others"` that does not count. */
+function recordTypeName(profile: VendorProfile | null, othersCounts: boolean): string | null {
+  const name = profile?.businessType?.trim()
+  return name && (othersCounts || name !== AMBIGUOUS_BUSINESS_TYPE) ? name : null
+}
+
 /**
- * The type the vendor record names, or `null` for none or the ambiguous `"Others"` (also what
- * a never-configured vendor reports). It feeds only whether Step 3 counts as saved without a
- * `next_step`, the resource-derived resume, and which list Step 4 reads while the lock is
- * worked out; the type itself is `resolveSavedType`'s, built from `business_type_id` and the name.
- * TEMP(onboarding-saved-type): see `onboarding-saved-type.ts`.
+ * The account's business type: the vendor record's type id and name, or `null` without both.
+ * `"Others"` counts only once Step 3 is saved (`stepSaved`).
+ */
+export function accountBusinessType(profile: VendorProfile | null, stepSaved: boolean): BusinessTypeReference | null {
+  const id = profile?.businessTypeId
+  const name = recordTypeName(profile, stepSaved)
+  if (id == null || name === null) return null
+  return { id, name, icon: null, displayOrder: null }
+}
+
+/**
+ * The type the vendor record names, or `null` for none or the ambiguous `"Others"`. It feeds
+ * only whether Step 3 counts as saved without a `next_step`, and the resource-derived resume;
+ * the type itself is `accountBusinessType`'s.
  */
 export function savedBusinessType(profile: VendorProfile | null): string | null {
-  const type = profile?.businessType?.trim()
-  return type && type !== AMBIGUOUS_BUSINESS_TYPE ? type : null
+  return recordTypeName(profile, false)
 }
 
 function hasBusinessType(state: ServerOnboardingState): boolean {
@@ -259,27 +277,6 @@ export function derivedResumeStep(state: ServerOnboardingState): OnboardingStep 
   // Step 9 is always re-confirmed, so it is the ceiling before submission.
   const next = Math.min(saved + 1, 9) as OnboardingStep
   return Math.max(earliest, next) as OnboardingStep
-}
-
-/**
- * The flat global category catalog, as `GET /v1/categories/` pages it.
- * TEMP(onboarding-saved-type): still used when resolving a locked `"Others"` record; categories
- * are no longer filtered by business type. Rejects if any read fails.
- */
-export async function readBusinessTypeCategories(type: BusinessTypeReference): Promise<TypeCategories> {
-  const ids: number[] = []
-  let firstPage: TypeCategories['firstPage']
-  // A list longer than this is not a list the check can trust to be whole.
-  for (let pageNumber = 0; pageNumber < 20; pageNumber++) {
-    // Sorted as Step 4 reads it, so the first page can stand in for Step 4's own.
-    const page = await vendorOnboardingService.getCategories({
-      pageNumber, pageSize: 100, sortBy: 'id', sortOrder: 'ASC',
-    })
-    firstPage ??= page
-    ids.push(...page.items.map((item) => item.id))
-    if (page.lastPage || !page.items.length) return { type, categoryIds: ids, firstPage }
-  }
-  throw new Error('A business type lists too many categories to check.')
 }
 
 function selectedProducts(products: VendorProductRef[]): SelectedProduct[] {
@@ -531,25 +528,20 @@ export function resumeStorefrontWhatsapp(saved: VendorStorefrontSettings) {
   return { orderWhatsapp: toNationalMobile(saved.orderWhatsapp), supportWhatsapp: toNationalMobile(saved.supportWhatsapp) }
 }
 
-/**
- * Step 3: the account's business type (see `resolveSavedType`). A locked type replaces an
- * unsaved choice (`locked`): Step 3 then holds no input of its own. An open one merges like
- * any field.
- */
+/** Step 3: the account's business type (see `accountBusinessType`). */
 export function applyBusinessType(
   draft: VendorOnboardingDraftV1,
   businessType: BusinessTypeReference | null,
-  options: ResumeApplyOptions & { locked?: boolean },
+  options: ResumeApplyOptions,
 ): VendorOnboardingDraftV1 {
-  if (!options.locked && keepsLocal(3, options)) return draft
+  if (keepsLocal(3, options)) return draft
   return { ...draft, business: { ...draft.business, businessType } }
 }
 
-/** Step 4, attributed to the resolved business type. */
+/** Step 4. */
 export function applyCategories(
   draft: VendorOnboardingDraftV1,
   categories: VendorCategoryRef[],
-  businessType: BusinessTypeReference | null,
   options: ResumeApplyOptions,
 ): VendorOnboardingDraftV1 {
   if (keepsLocal(4, options)) return draft
@@ -559,10 +551,8 @@ export function applyCategories(
       id: category.platformCategoryId,
       name: category.name,
       imageUrl: category.imageUrl,
-      // Never 0: the draft validator rejects a zero reference id, so synthesizing one
-      // here turned a failed business-type lookup into an unloadable draft on the next
-      // reload. Unknown attribution is recorded as unknown.
-      businessTypeId: businessType?.id ?? null,
+      // Categories belong to no business type.
+      businessTypeId: null,
       description: null,
       displayOrder: null,
     })),

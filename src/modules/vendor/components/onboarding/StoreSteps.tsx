@@ -32,7 +32,6 @@ import { isApprovalGranted } from '../../lib/onboarding-account-status'
 import { buildReviewSummary } from '../../lib/onboarding-review-summary'
 import { readinessIssues } from '../../lib/onboarding-validation'
 import { pendingEditIssues, pendingSteps } from '../../lib/onboarding-progress'
-import { mixedCatalogIssues } from '../../lib/onboarding-draft-repair'
 import { withSavedCatalog } from '../../lib/onboarding-saved-catalog'
 import { useSavedCatalog } from '../../hooks/use-saved-catalog'
 import type { ResourceStatus } from '../../lib/onboarding-resume'
@@ -587,18 +586,14 @@ export function ReviewStep({
   const measurementCatalog = useOnboardingStore((state) => state.measurementCatalog)
   const editedSteps = useOnboardingStore((state) => state.editedSteps)
   const savedBaselines = useOnboardingStore((state) => state.savedBaselines)
-  const catalogMixed = useOnboardingStore((state) => state.catalogMixed)
   // The catalog is counted and judged as saved; its unsaved input is one pending line per step.
   const savedCatalog = useSavedCatalog()
   const savedDraft = withSavedCatalog(draft, savedCatalog)
-  const specific = [
-    ...mixedCatalogIssues(catalogMixed),
-    ...readinessIssues(savedDraft, runtime, categoryLimit, measurementCatalog, {
-      maxProducts: productLimit,
-      maxSkus: skuLimit,
-      account: accountCatalog,
-    }),
-  ]
+  const specific = readinessIssues(savedDraft, runtime, categoryLimit, measurementCatalog, {
+    maxProducts: productLimit,
+    maxSkus: skuLimit,
+    account: accountCatalog,
+  })
   // Unsaved changes on an earlier step come first: they are the work still to finish there.
   const issues = [...pendingEditIssues(pendingSteps({ draft, runtime, editedSteps, savedBaselines }), specific), ...specific]
   const submitIssues = shownIssues.filter((item) => item.step === 10)

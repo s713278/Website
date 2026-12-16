@@ -48,6 +48,16 @@ describe('pendingSteps', () => {
     expect(pendingSteps({ ...base, editedSteps: [5, 7] })).toEqual([5])
   })
 
+  it('compares a business type by id, as the account names none of the list copy’s icon and order', () => {
+    const state = (id: number) => ({
+      ...base,
+      draft: { ...base.draft, business: { ...draft.business, businessType: { id, name: 'Listed', icon: 'https://cdn.example.test/a.svg', displayOrder: 3 } } },
+      savedBaselines: { 3: { businessType: { id: 7, name: 'Saved', icon: null, displayOrder: null } } },
+    })
+    expect(pendingSteps(state(7))).toEqual([])
+    expect(pendingSteps(state(8))).toEqual([3])
+  })
+
   it('always counts a chosen, unsent image', () => {
     const file = new File(['png'], 'logo.png')
     expect(pendingSteps({ ...base, runtime: { ...base.runtime, logoFile: file } })).toEqual([9])

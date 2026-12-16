@@ -75,10 +75,14 @@ export type StepResourceReads = { [R in OnboardingResource]?: Promise<Onboarding
  * already holds or handles itself, such as resources it applied before a save dropped them
  * from the cache. Defaults to none.
  *
- * IN_PROGRESS through Step 9 starts with empty images, without a restoration request.
- * Earlier pointers also cover a continuous wizard visit whose context predates Step 9.
- * This initial-setup assumption is local, never cached over an account read. Recovery on
- * re-entry after a partial image save with an unchanged pointer is deferred.
+ * IN_PROGRESS before Step 9 starts with empty images, without a restoration request. It covers
+ * a continuous wizard visit whose context predates Step 9. This initial-setup assumption is
+ * local, never cached over an account read. A pointer at Step 9 reads them: an earlier visit
+ * may have uploaded one before its save failed, or saved the step before a business type save
+ * moved the pointer back.
+ *
+ * TEMP(onboarding-progress-reset): `imagesMayBeSaved` drops that assumption, because the caller
+ * knows the account once stood later than the pointer says.
  *
  * Never rejects as a whole. Each promise settles on its own, and an unobserved failure is
  * not reported as unhandled: the cache has already dropped it so the next caller retries.
@@ -86,7 +90,7 @@ export type StepResourceReads = { [R in OnboardingResource]?: Promise<Onboarding
 export function loadStepResources(
   vendorId: string,
   step: OnboardingStep,
-  options: { submitted: boolean; approved?: boolean; withUnits: boolean; skip?: Iterable<OnboardingResource | 'units'>; context?: VendorContext },
+  options: { submitted: boolean; approved?: boolean; withUnits: boolean; skip?: Iterable<OnboardingResource | 'units'>; context?: VendorContext; imagesMayBeSaved?: boolean },
 ): StepResourceReads {
   const skip = new Set(options.skip ?? [])
   const needs = stepResources(step, options)
@@ -94,8 +98,8 @@ export function loadStepResources(
   const wanted = (resource: OnboardingResource) =>
     !skip.has(resource) && peekOnboardingResource(vendorId, resource) === null
   const progress = options.context?.onboarding
-  const initialSetup = !options.submitted && progress?.status === 'IN_PROGRESS'
-    && progress.nextStep !== null && progress.nextStep >= 1 && progress.nextStep <= 9
+  const initialSetup = !options.submitted && !options.imagesMayBeSaved && progress?.status === 'IN_PROGRESS'
+    && progress.nextStep !== null && progress.nextStep >= 1 && progress.nextStep <= 8
 
   for (const resource of needs.account) {
     if (!wanted(resource)) continue
