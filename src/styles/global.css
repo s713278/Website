@@ -134,12 +134,32 @@
   }
 }
 
-.vendor-support-panel {
+.vendor-support-panel,
+.store-owner-whatsapp-panel {
   max-height: calc(100dvh - var(--header-height) - 5.75rem - env(safe-area-inset-bottom, 0px));
+}
+
+/* Extra headroom below lg when the dock sits above Go to Cart or a tall sticky CTA. */
+@media (max-width: 1023px) {
+  .store-owner-whatsapp-panel {
+    max-height: min(26rem, calc(100dvh - var(--header-height) - 14.5rem - env(safe-area-inset-bottom, 0px)));
+  }
+}
+
+@media (max-width: 639px) {
+  .store-owner-whatsapp-panel {
+    max-height: min(20rem, calc(100dvh - var(--header-height) - 13.5rem - env(safe-area-inset-bottom, 0px)));
+  }
 }
 
 @media (min-width: 768px) {
   .vendor-support-panel {
+    max-height: min(37rem, calc(100dvh - var(--header-height) - 5.75rem - env(safe-area-inset-bottom, 0px)));
+  }
+}
+
+@media (min-width: 1024px) {
+  .store-owner-whatsapp-panel {
     max-height: min(37rem, calc(100dvh - var(--header-height) - 5.75rem - env(safe-area-inset-bottom, 0px)));
   }
 }

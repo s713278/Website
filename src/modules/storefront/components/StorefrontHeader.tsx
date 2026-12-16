@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { canShopAsCustomer } from '@/app/router/role-home'
 import { canHoldCart, customerLoginLink } from '@/modules/storefront/lib/cart-nav'
 import { storeContactHeaderProps } from '@/modules/storefront/lib/store-contact'
+import { storeOwnerWhatsAppDigits } from '@/modules/storefront/lib/store-owner-whatsapp'
 import {
   isStoreContactPath,
   storeBackFallback,
@@ -19,6 +20,7 @@ import { useAuthStore } from '@/shared/auth/store/auth-store'
 import type { Store } from '@/modules/storefront/types'
 import { AccountMenu, CartButton, HeaderButton } from '@/shared/components'
 import { StoreBrandLogo } from './StoreBrandLogo'
+import { StoreOwnerWhatsApp } from './StoreOwnerWhatsApp'
 
 type StorefrontHeaderProps = {
   store?: Store | null
@@ -177,6 +179,7 @@ export function StorefrontHeader({
   const { contactHref } = storeContactHeaderProps(store)
   const publishedContactHref =
     contactHref ?? (shopId && isLiveApi() ? storeContactPath(shopId) : undefined)
+  const ownerWhatsApp = storeOwnerWhatsAppDigits(store)
   const backTo = storeBackFallback(`${location.pathname}${location.search}`)
 
   function goBack() {
@@ -195,73 +198,82 @@ export function StorefrontHeader({
     })
 
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white/95 shadow-sm backdrop-blur-sm">
-      <div className="store-shell-inner overflow-visible max-sm:!px-3">
-        <div
-          className={cn(
-            'flex min-w-0 items-center gap-2 sm:gap-3 lg:gap-6',
-            // A place line sits under the name, so the bar can grow. Without one it stays the usual height.
-            place ? 'min-h-16 py-1.5 lg:min-h-[4.5rem]' : 'h-16 lg:h-[4.5rem]',
-          )}
-        >
-          {searchOpen ? (
-            <button
-              type="button"
-              onClick={handleSearch}
-              className={BACK_BUTTON_CLASS}
-              aria-label="Go back"
-            >
-              <ChevronLeft className="size-6" strokeWidth={1.75} />
-            </button>
-          ) : onBack ? (
-            <button
-              type="button"
-              onClick={onBack}
-              className={BACK_BUTTON_CLASS}
-              aria-label="Go back"
-            >
-              <ChevronLeft className="size-6" strokeWidth={1.75} />
-            </button>
-          ) : backTo ? (
-            <button type="button" onClick={goBack} className={BACK_BUTTON_CLASS} aria-label="Go back">
-              <ChevronLeft className="size-6" strokeWidth={1.75} />
-            </button>
-          ) : null}
-
-          <Link
-            to={shopHref}
-            onClick={(event) => {
-              if (!onBack) return
-              event.preventDefault()
-              onBack()
-            }}
-            className="flex min-w-0 flex-1 items-center overflow-hidden lg:min-w-[220px] lg:flex-none"
+    <>
+      <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white/95 shadow-sm backdrop-blur-sm">
+        <div className="store-shell-inner overflow-visible max-sm:!px-3">
+          <div
+            className={cn(
+              'flex min-w-0 items-center gap-2 sm:gap-3 lg:gap-6',
+              // A place line sits under the name, so the bar can grow. Without one it stays the usual height.
+              place ? 'min-h-16 py-1.5 lg:min-h-[4.5rem]' : 'h-16 lg:h-[4.5rem]',
+            )}
           >
-            <StoreBrandLogo
+            {searchOpen ? (
+              <button
+                type="button"
+                onClick={handleSearch}
+                className={BACK_BUTTON_CLASS}
+                aria-label="Go back"
+              >
+                <ChevronLeft className="size-6" strokeWidth={1.75} />
+              </button>
+            ) : onBack ? (
+              <button
+                type="button"
+                onClick={onBack}
+                className={BACK_BUTTON_CLASS}
+                aria-label="Go back"
+              >
+                <ChevronLeft className="size-6" strokeWidth={1.75} />
+              </button>
+            ) : backTo ? (
+              <button type="button" onClick={goBack} className={BACK_BUTTON_CLASS} aria-label="Go back">
+                <ChevronLeft className="size-6" strokeWidth={1.75} />
+              </button>
+            ) : null}
+
+            <Link
+              to={shopHref}
+              onClick={(event) => {
+                if (!onBack) return
+                event.preventDefault()
+                onBack()
+              }}
+              className="flex min-w-0 flex-1 items-center overflow-hidden lg:min-w-[220px] lg:flex-none"
+            >
+              <StoreBrandLogo
+                storeName={storeName}
+                logoUrl={logoUrl}
+                location={place}
+                pending={storeLoading && !logoUrl}
+                variant="full"
+              />
+            </Link>
+
+            <HeaderActions
+              contact={
+                publishedContactHref ? (
+                  <ContactUsLink href={publishedContactHref} active={contactActive} />
+                ) : null
+              }
+              searchOpen={searchOpen}
+              onToggleSearch={handleSearch}
+              cartCount={cartCount}
+              cartHref={cartHref}
+              storeId={shopId}
               storeName={storeName}
               logoUrl={logoUrl}
-              location={place}
-              pending={storeLoading && !logoUrl}
-              variant="full"
             />
-          </Link>
-
-          <HeaderActions
-            contact={
-              publishedContactHref ? (
-                <ContactUsLink href={publishedContactHref} active={contactActive} />
-              ) : null
-            }
-            searchOpen={searchOpen}
-            onToggleSearch={handleSearch}
-            cartCount={cartCount}
-            cartHref={cartHref}
-            storeId={shopId}
-            storeName={storeName}
-            logoUrl={logoUrl}
-          />
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+      {ownerWhatsApp ? (
+        <StoreOwnerWhatsApp
+          phoneDigits={ownerWhatsApp}
+          storeName={storeName}
+          storeId={shopId}
+        />
+      ) : null}
+    </>
   )
 }

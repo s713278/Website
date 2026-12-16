@@ -86,6 +86,17 @@ export {
   type VendorOrderQuery,
 } from './vendor-orders.service'
 export {
+  listVendorCustomers,
+  vendorCustomersService,
+  type VendorCustomersQuery,
+} from './vendor-customers.service'
+export {
+  mapVendorCustomerPage,
+  mapVendorCustomerRow,
+  type VendorCustomerPage,
+  type VendorCustomerRow,
+} from '../mappers/vendor-customers'
+export {
   listVendorSubscriptions,
   vendorSubscriptionsService,
   type VendorSubscriptionQuery,
@@ -108,7 +119,13 @@ export { platformProductsService, type PlatformProductQuery } from './platform-p
 export type { RequestOptions } from '../types'
 export { platformCategoriesService } from './platform-categories.service'
 export { platformVendorsService, type PlatformVendorQuery } from './platform-vendors.service'
-export type { PlatformVendorRow } from '../mappers/platform-vendors'
+export {
+  classifyPlatformVendorBillingState,
+  derivePlatformVendorStoreState,
+  type PlatformVendorBillingState,
+  type PlatformVendorRow,
+  type PlatformVendorStoreState,
+} from '../mappers/platform-vendors'
 export type {
   PlatformBusinessType,
   PlatformCategory,

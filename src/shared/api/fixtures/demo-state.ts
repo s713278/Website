@@ -43,6 +43,8 @@ type DemoState = {
   trialEndsAt: string
   /** Vendor product id → the photo this tab uploaded for it. */
   productImages: Map<string, string>
+  /** `${vendorId}:${kind}` → the store logo or banner this tab uploaded for that vendor. */
+  storeImages: Map<string, string>
   /** Vendor product id → the shop's own description and features, kept apart from the catalog default. */
   productText: Map<string, { description?: string; features?: Row }>
 }
@@ -75,6 +77,7 @@ function seed(): DemoState {
     billingRevisions: new Map(),
     trialEndsAt: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString(),
     productImages: new Map(),
+    storeImages: new Map(),
     productText: new Map(),
   }
 }
@@ -153,6 +156,15 @@ export function demoProductImage(productId: string): string | null {
 
 export function setDemoProductImage(productId: string, url: string) {
   state.productImages.set(productId, url)
+}
+
+/** In-memory store logo (`logo`) or home banner (`banner`) for one vendor in Demo mode. */
+export function demoStoreImage(vendorId: string, kind: 'logo' | 'banner'): string | null {
+  return state.storeImages.get(`${vendorId}:${kind}`) ?? null
+}
+
+export function setDemoStoreImage(vendorId: string, kind: 'logo' | 'banner', url: string) {
+  state.storeImages.set(`${vendorId}:${kind}`, url)
 }
 
 /**

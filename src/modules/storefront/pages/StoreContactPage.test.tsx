@@ -13,6 +13,7 @@ const shop = {
   id: '273',
   name: 'SRK Traditional Foods and Pickles',
   products: [],
+  phone: '919111111111',
   theme: {
     primaryColor: '#10b981',
     accentColor: '#f97316',
@@ -85,7 +86,8 @@ describe('StoreContactPage', () => {
     expect(screen.getByText('Raod No-27F,Mayurinagar')).toBeTruthy()
     expect(screen.getByText('Ranga Reddy')).toBeTruthy()
     expect(screen.getByText('PIN: 500049')).toBeTruthy()
-    expect(screen.getByRole('link', { name: /Chat on WhatsApp/ })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /Product Enquiry/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Chat with .* on WhatsApp/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /Open in Maps/ }).getAttribute('href')).toBe(
       'https://www.google.com/maps/search/?api=1&query=17.510041%2C78.365615',
     )

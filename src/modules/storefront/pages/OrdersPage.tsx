@@ -179,7 +179,7 @@ function StoreOrders({ storeId }: { storeId: string }) {
                   My orders
                 </h1>
                 <p className="mt-0.5 text-sm text-slate-500">
-                  Past orders from this shop. For open orders, chat with the owner on WhatsApp.
+                  Past orders from this shop.
                 </p>
               </div>
             </div>

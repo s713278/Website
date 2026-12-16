@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { invalidateVendorContext, loadVendorContext } from '@/modules/vendor/lib/vendor-context-cache'
 import {
+  ApiError,
   authService,
   configureApiClient,
   isApiEnabled,
@@ -12,9 +13,13 @@ import {
   platformCategoriesService,
   platformProductsService,
   platformVendorsService,
+  vendorOnboardingService,
   vendorOrdersService,
+  vendorProductsService,
+  vendorService,
   vendorSubscriptionsService,
 } from '@/shared/api'
+import { clearVendorHeaderHint, readVendorHeaderHint } from '@/modules/vendor/store/vendor-header-hint-store'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import type { User } from '@/shared/types'
 import { AppRouter } from './index'
@@ -33,10 +38,15 @@ beforeAll(async () => {
     import('@/modules/admin/pages/AdminVendorsPage'),
     import('@/modules/admin/pages/AdminCategoriesPage'),
     import('@/modules/admin/pages/AdminProductsPage'),
+    import('@/modules/admin/components/ManagedStoreShell'),
     import('@/modules/vendor/components/VendorShell'),
     import('@/modules/vendor/pages/VendorOverviewPage'),
     import('@/modules/vendor/pages/VendorOrdersPage'),
+    import('@/modules/vendor/pages/VendorOrderDetailPage'),
     import('@/modules/vendor/pages/VendorSubscriptionsPage'),
+    import('@/modules/vendor/pages/VendorProductsPage'),
+    import('@/modules/vendor/pages/VendorStorefrontPage'),
+    import('@/modules/vendor/pages/VendorSettingsPage'),
   ])
 })
 
@@ -80,6 +90,7 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup()
   invalidateVendorContext()
+  clearVendorHeaderHint()
   useAuthStore.getState().clearSession()
   useAuthStore.getState().setHydrated(false)
   vi.restoreAllMocks()
@@ -123,12 +134,20 @@ describe('vendor order routes', () => {
 
     expect(await screen.findByRole('heading', { name: 'Orders' })).toBeTruthy()
     // The heading is the shell's; the page's read can land a moment after it under load.
-    await waitFor(() => expect(listOrders).toHaveBeenCalledWith('vendor-1', {
-      page: 0,
-      status: null,
-      startDate: null,
-      endDate: null,
-    }))
+    await waitFor(() =>
+      expect(listOrders).toHaveBeenCalledWith(
+        'vendor-1',
+        {
+          page: 0,
+          size: 5,
+          mobile: null,
+          status: null,
+          startDate: null,
+          endDate: null,
+        },
+        { signal: expect.any(AbortSignal) },
+      ),
+    )
   })
 })
 
@@ -415,6 +434,234 @@ describe('Vendor | Admin switch', () => {
     cleanup()
     window.history.pushState({}, '', '/admin/products')
     render(<AppRouter />)
+    await waitFor(() => expect(window.location.pathname).toBe('/vendor/login'))
+  })
+})
+
+describe('managed store routes (/admin/stores/:vendorId/*)', () => {
+  function signIn(user: Pick<User, 'role' | 'roles'> & Partial<User>) {
+    useAuthStore.getState().applySession({
+      token: 'test-token',
+      refreshToken: null,
+      user: {
+        id: 'test-user',
+        name: 'Test Admin',
+        email: 'admin@example.test',
+        vendors: [{ vendorId: 'vendor-1', name: 'Own Shop' }],
+        vendorId: 'vendor-1',
+        ...user,
+      },
+    })
+  }
+
+  beforeEach(() => {
+    vi.spyOn(vendorOrdersService, 'list').mockResolvedValue({
+      orders: [],
+      page: 0,
+      totalPages: 1,
+      totalElements: 0,
+      lastPage: true,
+    })
+    vi.spyOn(vendorOrdersService, 'get').mockResolvedValue(null)
+    vi.spyOn(vendorSubscriptionsService, 'list').mockResolvedValue({
+      subscriptions: [],
+      page: 0,
+      totalPages: 1,
+      totalElements: 0,
+      lastPage: true,
+    })
+    vi.spyOn(vendorProductsService, 'listSizes').mockResolvedValue([])
+    vi.spyOn(vendorService, 'getStoreProfile').mockResolvedValue({
+      vendorId: '9001',
+      businessName: 'Sample Pickle House',
+      description: null,
+      businessType: 'Traditional Foods',
+      ownerName: 'Meera Nair',
+      contactPerson: 'Meera Nair',
+      contactNumber: '5550000101',
+      email: 'sample-pickle-house@example.com',
+      address: '12 Market Road',
+      bannerImage: null,
+      storeIdentifier: 'sample-pickle-house',
+    })
+    vi.spyOn(vendorOnboardingService, 'getVendorContext').mockImplementation(async (vendorId) => {
+      if (String(vendorId) === '9004') {
+        return mapVendorContext({
+          data: {
+            vendor_id: '9004',
+            business_name: 'Sample Millet Kitchen',
+            store_identifier: null,
+            vendor_status: 'INACTIVE',
+            approval_status: 'PENDING',
+            onboarding: { status: 'IN_PROGRESS', next_step: 4 },
+          },
+        })
+      }
+      if (String(vendorId) === '999999') {
+        throw new ApiError('Store not found.', 404, null, '/v1/vendors/999999/context', 'not_found')
+      }
+      return mapVendorContext({
+        data: {
+          vendor_id: String(vendorId),
+          business_name: 'Sample Pickle House',
+          store_identifier: 'sample-pickle-house',
+          vendor_status: 'ACTIVE',
+          approval_status: 'APPROVED',
+          onboarding: { status: 'COMPLETED', next_step: 11 },
+        },
+      })
+    })
+  })
+
+  it('opens a store from Admin Vendors, keeps filters across navigation, and restores them on Back to all stores', async () => {
+    const listVendors = vi.spyOn(platformVendorsService, 'list').mockResolvedValue({
+      items: [
+        {
+          id: 9001,
+          name: 'Sample Pickle House',
+          phone: '5550000101',
+          ownerName: 'Meera Nair',
+          businessType: 'Traditional Foods',
+          vendorStatus: 'ACTIVE',
+          approvalStatus: 'APPROVED',
+          subscriptionStatus: 'ACTIVE',
+          createdAt: '05-01-2026',
+          areas: ['560038'],
+        },
+      ],
+      page: 0,
+      pageSize: 20,
+      totalElements: 25,
+      totalPages: 2,
+    })
+
+    signIn({ role: 'admin', roles: ['vendor', 'admin'] })
+    window.history.pushState({}, '', '/admin/vendors')
+    render(<AppRouter />)
+
+    await screen.findByRole('link', { name: 'Sample Pickle House' })
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search vendors' }), { target: { value: 'Pickle' } })
+    fireEvent.change(screen.getByLabelText('Store state'), { target: { value: 'OPEN' } })
+    fireEvent.change(screen.getByLabelText('Billing state'), { target: { value: 'ACTIVE' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await waitFor(() => expect(listVendors.mock.lastCall?.[0]).toEqual({
+      page: 0,
+      pageSize: 10,
+      searchKey: 'Pickle',
+      status: 'OPEN',
+      subscriptionStatus: 'ACTIVE',
+    }))
+
+    fireEvent.change(screen.getByLabelText('Rows per page'), { target: { value: '20' } })
+    await waitFor(() => expect(listVendors.mock.lastCall?.[0]).toMatchObject({ page: 0, pageSize: 20 }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(listVendors.mock.lastCall?.[0]).toMatchObject({ page: 1, pageSize: 20 }))
+
+    // Open the store from the table.
+    fireEvent.click(screen.getByRole('link', { name: 'Sample Pickle House' }))
+
+    expect(await screen.findByRole('status', { name: 'Managed store' })).toBeTruthy()
+    expect(window.location.pathname).toBe('/admin/stores/9001/overview')
+    expect(useAuthStore.getState().user).toMatchObject({ role: 'admin', vendorId: 'vendor-1' })
+
+    // Move to another tab inside the managed store, then return.
+    const rail = within(screen.getByRole('complementary', { name: 'Admin navigation' }))
+    fireEvent.click(rail.getByRole('link', { name: 'Orders' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Orders' })).toBeTruthy()
+    expect(window.location.pathname).toBe('/admin/stores/9001/orders')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Back to all stores' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Vendors' })).toBeTruthy()
+    expect(window.location.pathname).toBe('/admin/vendors')
+    await waitFor(() => expect(listVendors.mock.lastCall?.[0]).toEqual({
+      page: 1,
+      pageSize: 20,
+      searchKey: 'Pickle',
+      status: 'OPEN',
+      subscriptionStatus: 'ACTIVE',
+    }))
+    expect((screen.getByRole('searchbox', { name: 'Search vendors' }) as HTMLInputElement).value).toBe('Pickle')
+    expect((screen.getByLabelText('Store state') as HTMLSelectElement).value).toBe('OPEN')
+    expect((screen.getByLabelText('Billing state') as HTMLSelectElement).value).toBe('ACTIVE')
+    expect((screen.getByLabelText('Rows per page') as HTMLSelectElement).value).toBe('20')
+  })
+
+  it.each([
+    ['/admin/stores/9001', '/admin/stores/9001/overview', 'Overview'],
+    ['/admin/stores/9001/plan', '/admin/stores/9001/overview', 'Overview'],
+    ['/admin/stores/9001/unknown-tab', '/admin/stores/9001/overview', 'Overview'],
+    ['/admin/stores/9001/unknown/deep/path', '/admin/stores/9001/overview', 'Overview'],
+    ['/admin/stores/9001/orders', '/admin/stores/9001/orders', 'Orders'],
+    ['/admin/stores/9001/orders/subscriptions', '/admin/stores/9001/orders/subscriptions', 'Subscriptions'],
+    ['/admin/stores/9001/orders/4021', '/admin/stores/9001/orders/4021', 'Order #4021'],
+    ['/admin/stores/9001/products', '/admin/stores/9001/products', 'Products'],
+    ['/admin/stores/9001/storefront', '/admin/stores/9001/storefront', 'Store & Share'],
+    ['/admin/stores/9001/customers', '/admin/stores/9001/customers', 'Customers'],
+    ['/admin/stores/9001/settings', '/admin/stores/9001/settings', 'Settings'],
+  ])('deep-links %s directly to %s (%s) without visiting Vendors first', async (entry, expectedPath, heading) => {
+    signIn({ role: 'admin', roles: ['admin'], vendors: [], vendorId: undefined })
+    window.history.pushState({}, '', entry)
+
+    render(<AppRouter />)
+
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
+    await waitFor(() => expect(window.location.pathname).toBe(expectedPath))
+    expect(screen.getByRole('status', { name: 'Managed store' }).textContent).toContain(
+      'Sample Pickle House · Editing this store',
+    )
+    expect(useAuthStore.getState().user?.role).toBe('admin')
+  })
+
+  it('keeps a non-open store inspectable on Overview with exactly one non-blocking notice and no Continue setup', async () => {
+    signIn({ role: 'admin', roles: ['vendor', 'admin'] })
+    window.history.pushState({}, '', '/admin/stores/9004/overview')
+
+    render(<AppRouter />)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Latest orders' })).toBeTruthy()
+    const notices = screen.getAllByRole('status', { name: 'Store state' })
+    expect(notices).toHaveLength(1)
+    expect(notices[0].textContent).toContain('Setting up')
+    expect(screen.queryByRole('link', { name: 'Continue setup' })).toBeNull()
+    expect(readVendorHeaderHint('9004')).toBeNull()
+  })
+
+  it('shows an inline 404 error inside admin chrome without clearing the administrator session', async () => {
+    signIn({ role: 'admin', roles: ['admin'], vendors: [], vendorId: undefined })
+    window.history.pushState({}, '', '/admin/stores/999999/overview')
+
+    render(<AppRouter />)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toMatch(/not find|not found/i)
+    expect(within(alert).getByRole('link', { name: 'Back to all stores' }).getAttribute('href')).toBe('/admin/vendors')
+    expect(screen.getByRole('complementary', { name: 'Admin navigation' })).toBeTruthy()
+    expect(useAuthStore.getState().user?.role).toBe('admin')
+  })
+
+  it.each([
+    ['a vendor', { role: 'vendor', roles: ['vendor'] }, '/vendor'],
+    ['a customer', { role: 'customer', roles: ['customer'] }, '/cart'],
+  ] as const)('refuses %s without ADMIN access to /admin/stores/:vendorId/*', async (_who, user, home) => {
+    signIn({ role: user.role, roles: [...user.roles] })
+    window.history.pushState({}, '', '/admin/stores/9001/overview')
+
+    render(<AppRouter />)
+
+    await waitFor(() => expect(window.location.pathname).toBe(home))
+    expect(screen.queryByRole('status', { name: 'Managed store' })).toBeNull()
+  })
+
+  it('sends a signed-out visitor on /admin/stores/:vendorId/* to sign in', async () => {
+    useAuthStore.getState().clearSession()
+    window.history.pushState({}, '', '/admin/stores/9001/overview')
+
+    render(<AppRouter />)
+
     await waitFor(() => expect(window.location.pathname).toBe('/vendor/login'))
   })
 })

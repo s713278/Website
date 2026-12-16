@@ -1,15 +1,14 @@
 import { ArrowRight, ExternalLink, Globe, MapPin, Phone, User } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { mapsEmbedUrl, mapsSearchUrl, supportHelpMessage } from '@/modules/storefront/lib/store-contact'
-import { whatsappHref } from '@/modules/storefront/lib/whatsapp-order'
+import { mapsEmbedUrl, mapsSearchUrl } from '@/modules/storefront/lib/store-contact'
 import {
   hasStoreContactContent,
   type StoreContact,
   type StoreContactAddress,
   type StoreContactLink,
 } from '@/shared/api'
-import { WhatsAppIcon, WhatsAppActionLink } from './WhatsAppIcon'
+import { WhatsAppIcon } from './WhatsAppIcon'
 
 type StoreContactBlockProps = {
   contact: StoreContact
@@ -131,10 +130,9 @@ function formatContactNumber(raw: string) {
   return raw.trim()
 }
 
-function phoneLinks(contactNumber: string | undefined, businessName: string): {
+function phoneLinks(contactNumber: string | undefined): {
   display?: string
   callHref?: string
-  whatsappHref?: string
 } {
   const dial = contactNumber?.replace(/\D/g, '') ?? ''
   if (dial.length < 10) return {}
@@ -142,7 +140,6 @@ function phoneLinks(contactNumber: string | undefined, businessName: string): {
   return {
     display: formatContactNumber(contactNumber ?? ''),
     callHref: `tel:+${withCountry}`,
-    whatsappHref: whatsappHref(withCountry, supportHelpMessage(businessName)),
   }
 }
 
@@ -205,18 +202,18 @@ function SocialButton({ link }: { link: StoreContactLink }) {
       target="_blank"
       rel="noreferrer"
       className={cn(
-        'inline-flex min-h-12 items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold text-slate-800 transition',
+        'inline-flex min-h-12 w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 transition sm:w-auto',
         socialClass(link.platform),
       )}
     >
       <SocialGlyph platform={link.platform} />
       {platformLabel(link.platform)}
-      <ArrowRight className="size-4 text-slate-500" aria-hidden />
+      <ArrowRight className="ml-auto size-4 shrink-0 text-slate-500 sm:ml-0" aria-hidden />
     </a>
   )
 }
 
-/** Contact card laid out from the contact-us payload. */
+/** Contact card laid out from the contact-us payload. WhatsApp topics live on the floating control. */
 export function StoreContactBlock({ contact, className }: StoreContactBlockProps) {
   if (!hasStoreContactContent(contact)) return null
 
@@ -226,17 +223,24 @@ export function StoreContactBlock({ contact, className }: StoreContactBlockProps
   const point = address ? mapPoint(address) : undefined
   const embedUrl = point ? mapsEmbedUrl(point) : undefined
   const searchUrl = point ? mapsSearchUrl(point) : undefined
-  const phone = phoneLinks(contact.contactNumber, contact.businessName)
+  const phone = phoneLinks(contact.contactNumber)
+  const hasSocial = contact.socialLinks.length > 0
 
   return (
-    <div className={cn('grid items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(16rem,0.9fr)]', className)}>
+    <div
+      className={cn(
+        'grid items-start gap-4',
+        hasSocial && 'lg:grid-cols-[minmax(0,1.7fr)_minmax(16rem,0.9fr)]',
+        className,
+      )}
+    >
       <article className="overflow-hidden rounded-[1.75rem] border border-white bg-white p-4 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.28)] sm:p-6">
         <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
           <MapPin className="size-3.5" aria-hidden />
           Our store
         </p>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {contact.ownerName ? (
             <Fact icon={<User className="size-4" aria-hidden />} label="Owner" value={contact.ownerName} />
           ) : null}
@@ -262,21 +266,21 @@ export function StoreContactBlock({ contact, className }: StoreContactBlockProps
             <iframe
               title={`Map of ${contact.businessName}`}
               src={embedUrl}
-              className="h-64 w-full border-0 sm:h-72"
+              className="h-56 w-full border-0 sm:h-72"
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
             />
             {caption ? (
-              <div className="pointer-events-none absolute left-3 top-3 max-w-[16rem] rounded-xl bg-white/95 px-3 py-2 shadow-md ring-1 ring-slate-200/80">
-                <p className="text-sm font-semibold text-slate-900">{contact.businessName}</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{caption}</p>
+              <div className="pointer-events-none absolute left-2.5 top-2.5 max-w-[min(16rem,calc(100%-1.25rem))] rounded-xl bg-white/95 px-3 py-2 shadow-md ring-1 ring-slate-200/80 sm:left-3 sm:top-3">
+                <p className="truncate text-sm font-semibold text-slate-900">{contact.businessName}</p>
+                <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-slate-500">{caption}</p>
               </div>
             ) : null}
             <a
               href={searchUrl}
               target="_blank"
               rel="noreferrer"
-              className="absolute bottom-3 left-1/2 inline-flex min-h-10 -translate-x-1/2 items-center gap-2 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white shadow-md transition hover:bg-emerald-700"
+              className="absolute bottom-3 left-1/2 inline-flex min-h-11 -translate-x-1/2 items-center gap-2 rounded-full bg-emerald-600 px-4 text-sm font-semibold text-white shadow-md transition hover:bg-emerald-700 sm:min-h-10"
             >
               Open in Maps
               <ExternalLink className="size-3.5" aria-hidden />
@@ -285,7 +289,7 @@ export function StoreContactBlock({ contact, className }: StoreContactBlockProps
         ) : null}
 
         {columns.length ? (
-          <div className="mt-4 grid gap-4 rounded-2xl bg-[#f3fbf6] px-4 py-4 sm:grid-cols-3">
+          <div className="mt-4 grid gap-4 rounded-2xl bg-[#f3fbf6] px-4 py-4 sm:grid-cols-2 lg:grid-cols-3">
             {columns.map((column) => (
               <AddressColumn key={column.title} title={column.title} lines={column.lines} />
             ))}
@@ -296,7 +300,7 @@ export function StoreContactBlock({ contact, className }: StoreContactBlockProps
           <div className="mt-4 space-y-3">
             {contact.addresses.map((extra, index) => (
               <div key={`${extra.address1 ?? ''}-${extra.city ?? ''}-${index}`} className="rounded-2xl bg-[#f3fbf6] px-4 py-4">
-                <div className="grid gap-4 sm:grid-cols-3">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {addressColumns(extra).map((column) => (
                     <AddressColumn key={`${column.title}-${index}`} title={column.title} lines={column.lines} />
                   ))}
@@ -307,40 +311,17 @@ export function StoreContactBlock({ contact, className }: StoreContactBlockProps
         ) : null}
       </article>
 
-      <div className="grid gap-4">
-        {phone.whatsappHref ? (
-          <section className="rounded-[1.75rem] border border-emerald-100 bg-[#f3fbf6] px-5 py-5">
-            <div className="flex items-start gap-3">
-              <span className="inline-flex size-10 items-center justify-center rounded-full bg-white text-emerald-600 shadow-sm">
-                <WhatsAppIcon className="size-5" />
-              </span>
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">Need help?</h2>
-                <p className="mt-0.5 text-sm text-slate-500">Chat with us on WhatsApp for quick support.</p>
-              </div>
-            </div>
-            <WhatsAppActionLink
-              href={phone.whatsappHref}
-              className="mt-4 w-full bg-emerald-600 text-white hover:bg-emerald-700"
-            >
-              Chat on WhatsApp
-              <ArrowRight className="size-4" aria-hidden />
-            </WhatsAppActionLink>
-          </section>
-        ) : null}
-
-        {contact.socialLinks.length ? (
-          <section className="rounded-[1.75rem] border border-slate-200/80 bg-white px-5 py-5 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.2)]">
-            <h2 className="text-lg font-bold text-slate-900">Follow us on</h2>
-            <p className="mt-0.5 text-sm text-slate-500">Stay connected for updates.</p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {contact.socialLinks.map((link) => (
-                <SocialButton key={link.id} link={link} />
-              ))}
-            </div>
-          </section>
-        ) : null}
-      </div>
+      {hasSocial ? (
+        <section className="rounded-[1.75rem] border border-slate-200/80 bg-white px-4 py-5 shadow-[0_18px_50px_-28px_rgba(15,23,42,0.2)] sm:px-5">
+          <h2 className="text-lg font-bold text-slate-900">Follow us on</h2>
+          <p className="mt-0.5 text-sm text-slate-500">Stay connected for updates.</p>
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {contact.socialLinks.map((link) => (
+              <SocialButton key={link.id} link={link} />
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   )
 }

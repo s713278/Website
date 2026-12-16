@@ -231,11 +231,6 @@ Update the session document with the implementation, not in advance of it.
   `VENDOR_ORDER_WRITES_ENABLED` in `src/modules/vendor/lib/order-actions.ts` hides the status,
   cancel and payment-record controls; their handlers, helpers and service writes stay for a likely
   revert, so do not delete them as dead code.
-- `TEMP(vendor-orders-minimal-rows)`: vendor order rows show only order, customer and amount while
-  the team decides. `VENDOR_ORDER_DETAILS_SHOWN` in `src/modules/vendor/lib/order-actions.ts` hides
-  status and delivery date in rows, the Orders status/date filters and subtotal, and Overview's
-  status tiles and work queue, and the order page's delivery date; the hidden code stays for a
-  likely revert, so do not delete it as dead code.
 
 ## UI and design reference
 

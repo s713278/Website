@@ -1,11 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiErrorFromResponse, getHttp } from '@mithra/api-client'
+import { resetDemoState } from '../fixtures/demo-state'
 import { vendorImagesService } from './vendor-images.service'
 
 let live = true
 vi.mock('../mode', () => ({ isLiveApi: () => live }))
-beforeEach(() => { live = true })
-afterEach(() => vi.restoreAllMocks())
+beforeEach(() => {
+  live = true
+  resetDemoState()
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  resetDemoState()
+})
 
 describe('vendor image contract', () => {
   it('keeps a 404 as a failed read while a sibling image can succeed independently', async () => {
@@ -31,15 +38,64 @@ describe('vendor image contract', () => {
     vi.spyOn(getHttp(), 'get').mockRejectedValue(apiErrorFromResponse(500, { success: false, failure_reason: 'boom' }))
     await expect(vendorImagesService.getImage('91', 'logo')).rejects.toMatchObject({ status: 500 })
   })
-  it('keeps demo reads and uploads off the network', async () => {
+  it('stores and replaces demo logo and banner in memory per vendor, off the network', async () => {
     live = false
     const get = vi.spyOn(getHttp(), 'get').mockRejectedValue(new Error('Unexpected request'))
     const post = vi.spyOn(getHttp(), 'post').mockRejectedValue(new Error('Unexpected request'))
-    await expect(vendorImagesService.getImage('demo', 'logo')).resolves.toBeNull()
-    await expect(vendorImagesService.getImage('demo', 'banner')).resolves.toBeNull()
-    await expect(vendorImagesService.uploadImage('demo', 'logo', new File(['png'], 'logo.png', { type: 'image/png' }))).rejects.toThrow('Demo images')
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+
+    await expect(vendorImagesService.getImage('demo-1', 'logo')).resolves.toBeNull()
+    await expect(vendorImagesService.getImage('demo-1', 'banner')).resolves.toBeNull()
+
+    const firstLogo = await vendorImagesService.uploadImage(
+      'demo-1',
+      'logo',
+      new File(['png'], 'logo-1.png', { type: 'image/png' }),
+    )
+    expect(firstLogo).toMatch(/^blob:/)
+    await expect(vendorImagesService.getImage('demo-1', 'logo')).resolves.toBe(firstLogo)
+    // Sibling slot and other vendors remain independent.
+    await expect(vendorImagesService.getImage('demo-1', 'banner')).resolves.toBeNull()
+    await expect(vendorImagesService.getImage('demo-2', 'logo')).resolves.toBeNull()
+
+    const bannerUrl = await vendorImagesService.uploadImage(
+      'demo-1',
+      'banner',
+      new File(['webp'], 'banner.webp', { type: 'image/webp' }),
+    )
+    expect(bannerUrl).toMatch(/^blob:/)
+    await expect(vendorImagesService.getImage('demo-1', 'banner')).resolves.toBe(bannerUrl)
+
+    const replacedLogo = await vendorImagesService.uploadImage(
+      'demo-1',
+      'logo',
+      new File(['png'], 'logo-2.png', { type: 'image/png' }),
+    )
+    expect(replacedLogo).toMatch(/^blob:/)
+    expect(replacedLogo).not.toBe(firstLogo)
+    expect(revoke).toHaveBeenCalledWith(firstLogo)
+    await expect(vendorImagesService.getImage('demo-1', 'logo')).resolves.toBe(replacedLogo)
+
     expect(get).not.toHaveBeenCalled()
     expect(post).not.toHaveBeenCalled()
+  })
+
+  it('aborts demo store image reads and uploads when signal is aborted', async () => {
+    live = false
+    const controller = new AbortController()
+    controller.abort()
+
+    await expect(vendorImagesService.getImage('demo-1', 'logo', { signal: controller.signal }))
+      .rejects.toThrow()
+    await expect(
+      vendorImagesService.uploadImage(
+        'demo-1',
+        'logo',
+        new File(['png'], 'logo.png', { type: 'image/png' }),
+        { signal: controller.signal },
+      ),
+    ).rejects.toThrow()
+    await expect(vendorImagesService.getImage('demo-1', 'logo')).resolves.toBeNull()
   })
 
   it('reads both image types with query parameters and preserves an absent image', async () => {
@@ -55,21 +111,34 @@ describe('vendor image contract', () => {
     ])
   })
 
-  it('uploads the original file in multipart and image_type in the query', async () => {
-    const post = vi.spyOn(getHttp(), 'post').mockResolvedValue({ data: {
-      success: true, data: { image_url: 'https://images.example.test/banner.gif' },
-    } })
-    const file = new File(['gif'], 'banner.gif', { type: 'image/gif' })
+  it('uploads logo as THUMBNAIL and banner as HOMEBANNER in multipart for any vendorId', async () => {
+    const post = vi.spyOn(getHttp(), 'post')
+      .mockResolvedValueOnce({ data: { success: true, data: { image_url: 'https://images.example.test/logo.png' } } })
+      .mockResolvedValueOnce({ data: { success: true, data: { image_url: 'https://images.example.test/banner.gif' } } })
+    const logoFile = new File(['png'], 'logo.png', { type: 'image/png' })
+    const bannerFile = new File(['gif'], 'banner.gif', { type: 'image/gif' })
     const controller = new AbortController()
-    await expect(vendorImagesService.uploadImage('91', 'banner', file, { signal: controller.signal }))
+
+    await expect(vendorImagesService.uploadImage('42', 'logo', logoFile, { signal: controller.signal }))
+      .resolves.toBe('https://images.example.test/logo.png')
+    await expect(vendorImagesService.uploadImage('91', 'banner', bannerFile, { signal: controller.signal }))
       .resolves.toBe('https://images.example.test/banner.gif')
-    const [path, body, config] = post.mock.calls[0]
-    expect(path).toBe('/v1/vendors/91/images')
-    expect(body).toBeInstanceOf(FormData)
-    if (!(body instanceof FormData)) throw new Error('Expected multipart body')
-    expect(body.get('file')).toBe(file)
-    expect([...body.keys()]).toEqual(['file'])
-    expect(config).toMatchObject({ params: { image_type: 'HOMEBANNER' }, signal: controller.signal })
+
+    const [logoPath, logoBody, logoConfig] = post.mock.calls[0]
+    expect(logoPath).toBe('/v1/vendors/42/images')
+    expect(logoBody).toBeInstanceOf(FormData)
+    if (!(logoBody instanceof FormData)) throw new Error('Expected multipart body')
+    expect(logoBody.get('file')).toBe(logoFile)
+    expect([...logoBody.keys()]).toEqual(['file'])
+    expect(logoConfig).toMatchObject({ params: { image_type: 'THUMBNAIL' }, signal: controller.signal })
+
+    const [bannerPath, bannerBody, bannerConfig] = post.mock.calls[1]
+    expect(bannerPath).toBe('/v1/vendors/91/images')
+    expect(bannerBody).toBeInstanceOf(FormData)
+    if (!(bannerBody instanceof FormData)) throw new Error('Expected multipart body')
+    expect(bannerBody.get('file')).toBe(bannerFile)
+    expect([...bannerBody.keys()]).toEqual(['file'])
+    expect(bannerConfig).toMatchObject({ params: { image_type: 'HOMEBANNER' }, signal: controller.signal })
   })
 
   it.each([{}, { image_url: 'blob:local' }, { image_url: 123 }])('rejects unreadable responses rather than clearing a saved image: %j', async (data) => {

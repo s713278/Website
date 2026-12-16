@@ -33,7 +33,7 @@ describe('productCrawlerHtml', () => {
       new Request('https://mithradirect.com/stores/273/products/418?sku=6053Amla', {
         headers: { 'user-agent': 'WhatsApp/2.23' },
       }),
-      'https://qa.mithradirect.com/api',
+      'https://qa-api.mithradirect.com/api',
     )
 
     expect(html).toContain('og:title" content="Amla Pickle"')
@@ -52,7 +52,7 @@ describe('productCrawlerHtml', () => {
       new Request('https://mithradirect.com/stores/273/products/418', {
         headers: { 'user-agent': 'Mozilla/5.0 Chrome/120' },
       }),
-      'https://qa.mithradirect.com/api',
+      'https://qa-api.mithradirect.com/api',
     )
     expect(html).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()

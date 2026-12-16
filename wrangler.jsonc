@@ -9,6 +9,6 @@
     "not_found_handling": "single-page-application"
   },
   "vars": {
-    "API_BASE_URL": "https://qa.mithradirect.com/api"
+    "API_BASE_URL": "https://qa-api.mithradirect.com/api"
   }
 }

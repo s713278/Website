@@ -33,6 +33,8 @@ export interface DashboardShellProps {
   headerActions?: ReactNode
   /** Banners under the top bar, above every surface. */
   banners?: ReactNode
+  /** Optional content rendered inside `<main>` in place of `<Outlet />` (e.g. inline error chrome). */
+  children?: ReactNode
 }
 
 /**
@@ -104,6 +106,7 @@ export function DashboardShell({
   railFoot,
   headerActions,
   banners,
+  children,
 }: DashboardShellProps) {
   const { pathname } = useLocation()
   const [navOpen, setNavOpen] = useState(false)
@@ -201,10 +204,12 @@ export function DashboardShell({
         {banners}
 
         <main className="flex-1 px-[var(--vc-gutter)] pt-4 pb-6">
-          {/* A page chunk still downloading loads here, with the chrome around it. */}
-          <Suspense fallback={<PageLoader />}>
-            <Outlet />
-          </Suspense>
+          {children ?? (
+            /* A page chunk still downloading loads here, with the chrome around it. */
+            <Suspense fallback={<PageLoader />}>
+              <Outlet />
+            </Suspense>
+          )}
         </main>
       </div>
 

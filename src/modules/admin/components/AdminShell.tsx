@@ -1,3 +1,4 @@
+import { type ReactNode } from 'react'
 import { LayoutDashboard, Package, Store, Tags } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 import { SideSwitch } from '@/shared/auth/components/SideSwitch'
@@ -45,6 +46,31 @@ function AdminBanner() {
       <strong className="font-semibold">Admin.</strong> You look after the shared catalog and see every store. Each
       vendor manages only their own store.
     </div>
+  )
+}
+
+/** Admin chrome frame around custom inline content (such as managed-store load errors). */
+export function AdminChromeFrame({
+  title,
+  subtitle = 'Platform catalog',
+  children,
+}: {
+  title: string
+  subtitle?: string
+  children: ReactNode
+}) {
+  return (
+    <DashboardShell
+      audience="Admin"
+      nav={NAV}
+      mobileNav={NAV}
+      title={title}
+      subtitle={subtitle}
+      railHead={<SideSwitch current="admin" />}
+      railFoot={<RailFoot />}
+    >
+      {children}
+    </DashboardShell>
   )
 }
 
