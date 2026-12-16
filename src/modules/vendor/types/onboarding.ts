@@ -23,7 +23,13 @@ export const ONBOARDING_CONFIG = {
   /** Structural sanity bound for a stored draft — not a plan limit. */
   maxPersistedCategories: 50,
   businessTypePageSize: 9,
+  /** Categories Step 4 shows per set. */
   categoryPageSize: 6,
+  /**
+   * Categories Step 4 reads per request: the whole flat catalog, since the list endpoint has no
+   * search and Step 4 searches what is loaded. A larger catalog pages on through Show more.
+   */
+  categoryReadSize: 500,
   productPageSize: 6,
   businessTypeSearchDebounceMs: 650,
   draftSaveDelayMs: 1200,

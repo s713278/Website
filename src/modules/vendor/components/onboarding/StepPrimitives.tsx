@@ -273,11 +273,16 @@ export function ChoiceCard({
  * press. A disabled button stays focusable, so a press that reveals no card keeps focus on
  * it. Key it by the list it pages so a new search starts with the button again.
  */
-export function LoadMoreButton({ label, disabled, pressOnly = false, onClick }: {
+export function LoadMoreButton({ label, disabled, pressOnly = false, shownCount, onClick }: {
   label: string
   disabled: boolean
   /** Keep the button and load only on presses, as while a search filters loaded pages client-side. */
   pressOnly?: boolean
+  /**
+   * How many cards show. A set revealed from loaded items never passes through `disabled`, so a
+   * change here is what watches the list end again when it is still in view.
+   */
+  shownCount?: number
   /**
    * `pressed` is true for the vendor's press, false for a load the scroll triggered; `hadFocus`
    * says whether the button held focus as it was pressed.
@@ -298,7 +303,7 @@ export function LoadMoreButton({ label, disabled, pressOnly = false, onClick }: 
     }, { root: document.getElementById('onboarding-form-scroll') })
     observer.observe(sentinel)
     return () => observer.disconnect()
-  }, [autoLoad, disabled])
+  }, [autoLoad, disabled, shownCount])
 
   if (autoLoad) return <div ref={sentinelRef} className="h-px w-full" aria-hidden="true" />
 
