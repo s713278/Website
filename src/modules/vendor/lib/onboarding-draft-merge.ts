@@ -5,7 +5,7 @@ import type {
   StorefrontDraft,
   VendorOnboardingDraftV1,
 } from '../types/onboarding'
-import type { AccountStep, SavedBaselines } from './onboarding-progress'
+import { businessTypeIdOf, type AccountStep, type SavedBaselines } from './onboarding-progress'
 
 /**
  * Unsaved draft input against the account and against another tab, merged field by field.
@@ -255,11 +255,13 @@ function vendorEntry(field: DraftField, entry: Entry | undefined): unknown {
 
 /**
  * A field's value as far as the vendor sets it, so a value the account only stores in its own
- * way is not taken for a change made elsewhere: sizes without what the server fills in, slots
- * without the ids the account numbers itself, and a flat charge without the free-delivery
- * threshold, which is written as zero (`account` is the draft with the account copy applied).
+ * way is not taken for a change made elsewhere: a business type by its id, sizes without what
+ * the server fills in, slots without the ids the account numbers itself, and a flat charge
+ * without the free-delivery threshold, which is written as zero (`account` is the draft with
+ * the account copy applied).
  */
 function vendorValue(field: DraftField, value: unknown, account: VendorOnboardingDraftV1): unknown {
+  if (field === 'businessType') return businessTypeIdOf(value)
   if (!Array.isArray(value)) {
     const flat = field === 'delivery.shipping' && account.delivery.shippingStrategy === 'FLAT'
     return flat && value ? { charge: (value as DeliveryDraft['shipping']).charge } : value

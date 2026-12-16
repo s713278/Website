@@ -11,7 +11,6 @@ import {
   projectedCategoryTotal,
   projectedProductTotal,
   projectedSkuTotal,
-  retainAssignedCatalog,
 } from '../lib/onboarding-catalog-limits'
 import {
   applyCreatedEntry,
@@ -26,7 +25,6 @@ import {
   type SavedBaselines,
 } from '../lib/onboarding-progress'
 import { accountSkuId } from '../lib/onboarding-sku-id'
-import type { SavedTypeState } from '../lib/onboarding-saved-type'
 import { isApprovalGranted } from '../lib/onboarding-account-status'
 import {
   cancelScheduledDraftSave,
@@ -162,25 +160,6 @@ type OnboardingStore = {
    */
   returnStep: OnboardingStep | null
   /**
-   * Whether the business type is locked this visit (see `resolveSavedType`): once the account
-   * holds a category or the store is submitted. Until then `changeBusinessType` switches it and
-   * Step 3 re-saves it. In memory only; the wizard sets it on entry from the account and this
-   * browser's record.
-   */
-  savedType: SavedTypeState
-  /**
-   * Record where the saved type stands. Locking it also retires Step 3 from the edited set
-   * when the draft already holds that type, since Step 3 then has no input of its own.
-   */
-  setSavedType: (savedType: SavedTypeState) => void
-  /**
-   * The account's assigned categories are confirmed to reach outside the saved type (see
-   * `assignedCatalogIsMixed`), as the old type change could leave them. Catalog changes and
-   * submission then wait for support. In memory only; the wizard resets it on entry.
-   */
-  catalogMixed: boolean
-  setCatalogMixed: (mixed: boolean) => void
-  /**
    * Steps 3-9 whose account data was read in this wizard visit. In memory only, never
    * persisted: every entry re-reads the account, so the wizard resets it on entry, on a
    * change of vendor and while there is no ready session, then sets it from what that read
@@ -301,14 +280,9 @@ type OnboardingStore = {
     invalidateFrom?: OnboardingStep,
   ) => void
   /**
-   * Switch the Step 3 business type, keeping only what the account already holds.
-   *
-   * The unsaved selections belong to the previous business type and are cleared; the
-   * assigned categories, products, and account sizes are one-way and stay, so the switch
-   * neither blanks the live preview nor strands a vendor whose account is at a plan limit.
-   *
-   * Refused, changing nothing, while the type is locked, still being checked or unknown;
-   * returns whether the draft now holds `businessType`.
+   * Switch the Step 3 business type alone; the catalog does not depend on it. Refused,
+   * changing nothing, once the store is submitted; returns whether the draft now holds
+   * `businessType`.
    */
   changeBusinessType: (businessType: BusinessTypeReference) => boolean
   updateRuntime: (patch: Partial<OnboardingRuntimeState>, invalidateFrom?: OnboardingStep) => void
@@ -459,8 +433,6 @@ function emptyDraftState(
     loadedSteps: [],
     savedBaselines: {},
     returnStep: null,
-    savedType: { status: 'unknown' },
-    catalogMixed: false,
   }
 }
 
@@ -795,8 +767,6 @@ export const useOnboardingStore = create<OnboardingStore>((set) => ({
   loadedSteps: [],
   savedBaselines: {},
   returnStep: null,
-  savedType: { status: 'unknown' },
-  catalogMixed: false,
 
   setLoadedSteps(steps) {
     set({ loadedSteps: normalizeEditedSteps(steps) })
@@ -808,24 +778,6 @@ export const useOnboardingStore = create<OnboardingStore>((set) => ({
 
   resetSavedBaselines() {
     set({ savedBaselines: {} })
-  },
-
-  setSavedType(savedType) {
-    set((state) => {
-      const holdsSaved = savedType.status === 'locked'
-        && state.draft.business.businessType?.id === savedType.type.id
-      return holdsSaved && state.editedSteps.includes(3)
-        ? {
-            savedType,
-            editedSteps: state.editedSteps.filter((step) => step !== 3),
-            fieldEdits: withoutSteps(state.fieldEdits, [3]),
-          }
-        : { savedType }
-    })
-  },
-
-  setCatalogMixed(catalogMixed) {
-    set({ catalogMixed })
   },
 
   setDraftOwner(ownerId) {
@@ -1098,19 +1050,9 @@ export const useOnboardingStore = create<OnboardingStore>((set) => ({
 
   changeBusinessType(businessType): boolean {
     const state: OnboardingStore = useOnboardingStore.getState()
-    const { savedType } = state
-    if (savedType.status === 'locked') return savedType.type.id === businessType.id
-    if (savedType.status === 'checking' || savedType.status === 'unresolved') return false
     if (state.draft.business.businessType?.id === businessType.id) return true
-    const { accountCatalog } = state
-    state.updateDraft(
-      (current) => ({
-        ...current,
-        business: { ...current.business, businessType },
-        ...retainAssignedCatalog(current, accountCatalog),
-      }),
-      3,
-    )
+    if (selectStoreIsSubmitted(state)) return false
+    state.updateDraft((current) => ({ ...current, business: { ...current.business, businessType } }), 3)
     return true
   },
 

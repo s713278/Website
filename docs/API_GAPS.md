@@ -49,11 +49,11 @@ flat `getVendorStorefront`, `loadVendorStorefront`, `getVendorProductSkus` in `s
 | Approval status vocabulary | Identifying approved vendors consistently | The documented contract and existing fixtures use `approval_status: APPROVED`, while a current supplied vendor context reports `approval_status: ACTIVE`. The frontend treats both as approved at its status boundary; the backend should publish one canonical enum and clarify whether `ACTIVE` belongs to `vendor_status` only. |
 | ~~QR sharing~~ **closed 21 Sep 2026** | The ticket's offline-friendly QR requirement | The dashboard and approved setup Step 10 generate the QR in-browser from the canonical storefront URL. Vendors can save the PNG, and the native file-share action appears only when the device supports sharing that file. |
 | Readable storefront before approval | Restoring Step 9 branding when a vendor resumes | `GET /{identifier}/storefront` is the only read carrying theme, tagline, badges and welcome message, and it `404`s until `approval_status: APPROVED` — exactly the vendor who needs it cannot use it. Resume repopulates the store name from the vendor record and keeps this owner's local copy of the other Step 9 fields. On another device or after the local draft is cleared they return to defaults. Logo/banner URLs restore separately through the authenticated images read. |
-| Saved business type is not readable or enforced | Locking the business type once a category is saved | `"Others"` doubles as "not chosen", vendor categories carry no type, and a type PATCH is accepted even after categories (they stay, mismatched). The wizard locks once categories exist, re-reads before type and first-category writes, and for `"Others"` checks the category list, which no longer tells types apart (temporary, `TEMP(onboarding-saved-type)`). See [below](#saved-business-type-is-not-readable-or-enforced). |
+| Business type changes during setup | Changing the type without losing setup progress, and locking it for every client | The type save moves `next_step` back to 4, nothing in the contract rejects a late change, and `"Others"` doubles as "not chosen". The wizard locks the type at submission and works out the resume step itself (temporary, `TEMP(onboarding-progress-reset)`). See [below](#business-type-changes-during-setup). |
 | Per-SKU fulfillment flags | Restoring Step 6 exactly | Neither the SKU list nor `GET /skus/{sku_id}` exposes `home_delivery` / `store_pickup`, though both are writable. A resumed SKU defaults both to true. |
 | Vendor-triggered approval | Testing the approval transition end to end | `PATCH /approval` returns `500` for a vendor token, so vendor credentials cannot exercise the administrator's approval transition. Login and a single active-size create/read-back have been verified with a manually approved live test account; this does not verify the approval transition itself. |
 | Date-scoped vendor revenue | The dashboard's "Today's sales" tile, and any earnings figure a vendor is shown | **No aggregate revenue endpoint exists** — all 117 paths enumerated, zero matches for revenue, sales, earning, payout, settlement, income, transaction, invoice, billing or payment. `GET /v1/users/{user_id}/dashboard` carries `payment_dues.paid_amount`, but it is **cumulative, never date-scoped**, so it cannot answer "today". The only derivation available is paginating `GET /v1/vendors/{id}/orders/?start_date=&end_date=` and summing client-side: both bounds are honoured live and a malformed date returns `417`, so the filter is real, but this spends N requests to produce one number and the per-order amount field is **unconfirmed** — no test vendor has orders yet. Backend should expose a date-scoped vendor revenue aggregate. Until then a vendor-facing revenue figure is either omitted or explicitly labelled cumulative. |
-| Profile update contract differs from measured behavior | Safely editing an approved store's names | `PUT /v1/vendors/{id}` exists; the earlier universal JPA-failure claim was retracted by the 6 September source correction after successful gone-live and unfinished-vendor tests. The schema still requires `assign_categories` and omits partial-merge semantics. Approved Step 9 uses the [scoped profile exception](#approved-store-profile-updates); dashboard Settings stays read-only. |
+| General vendor update changes setup progress | Using `PUT /v1/vendors/{id}` for any store edit | On QA it ignored a business type sent alone and moved `next_step` forward, and a store name sent alone turned completed setup back into Step 10. The wizard does not use it. See [below](#general-vendor-update-ignores-the-type-and-changes-progress). Dashboard Settings stays read-only. |
 | 14-day trial in production | The agreed 14-day free trial and access enforcement | Go-live now starts a trial (on dev a successful go-live counts as complete and approved; once a vendor verification step exists, the trial must start at approval), and `GET /v1/vendors/{vendor_id}/subscription` carries `trial_started_at` and `trial_ends_at`. Dev deliberately runs a 1-day trial so subscriptions come due quickly; production must give 14 days, a [release blocker](./VENDOR_BILLING_BACKEND_BRIEF.md#5-release-blockers). The app counts days from `trial_ends_at` and assumes no length. |
 | Vendor platform billing | Vendor-to-MithraDirect recurring fees, trial eligibility, verification and store access | The backend published its own billing API, and the Live API reads it. Gaps A–L are summarised [below](#vendor-platform-billing); the [backend billing brief](./VENDOR_BILLING_BACKEND_BRIEF.md) owns their detail and the production release blockers. The explicitly labeled [development preview](./VENDOR_BILLING_PREVIEW.md) stays demo-only; it never grants real access. |
 | `eligible_features` is unexplained | Deciding what a plan actually unlocks | Live returns `["DASHBOARD","VIEW","CATALOG"]` where the doc example returns five entries including `ORDERS` and `PRICES`. Nothing documents what the list governs. Mapped but **not** used for gating: gating on it would hide Orders from every FREE-tier vendor, which is currently all of them. |
@@ -286,104 +286,86 @@ changed existing account data.
 
 ### Approved-store profile updates
 
-Checked against current QA OpenAPI on 9 November 2026. Image POST permits a vendor's own ID;
-storefront PUT saves branding; general profile PUT permits Vendor/Admin/Customer_Care after login.
-None documents an active/approved-store prohibition. This contract inspection made no authenticated
-writes and does not establish preservation of completed onboarding or approval on current QA.
+Step 9 saves an approved store the way setup does: pending images, then the storefront PUT, which
+carries the store name. QA, 16 December 2026: that PUT alone updated the name in the context, the
+vendor record and the storefront. It rejects unknown fields (`400`, e.g. `owner_name`), and Step 9
+collects no owner name or contact person. Step 9 sends neither the business-type PATCH nor the
+[general vendor update](#general-vendor-update-ignores-the-type-and-changes-progress), because both
+change setup progress, and it never invokes go-live to recover from an edit failure.
 
-The existing Step 9 business-type PATCH is unsuitable for completed-store editing: it explicitly
-sets `onboarding_step` to `STEP_3_COMPLETED`, and QA (10 November 2026) moved `next_step` back to 4
-from any later step. It also requires `business_type` (`400` without it). Setup Step 9 therefore
-never sends it: the storefront PUT alone saves the store name. The storefront PUT rejects
-unknown fields (`400`, e.g. `owner_name`). Step 9 no longer collects owner name or contact person.
-Approved Step 9 instead uses general
-profile PUT for `business_name` only, without status, approval, address, category, business-type
-or onboarding fields. It never invokes go-live to recover from an edit failure.
+Still to verify with an approved test vendor: image replacement, partial failures, and clearing
+optional text. The storefront mapper omits blank optional text, so no clearing is promised.
 
-**Approved temporary exception:** send that nonblank profile field without
-`assign_categories`. The source correction of 6 September (commit `a59bf1959fc101ee4a4d855cf395e35b6a68f2cf`)
-reports successful writes on gone-live and unfinished stores, a partial merge, ignored nulls, and
-unenforced `assign_categories`; the older JPA error came from a malformed request. This historical
-measurement is not a new live verification. Do not send empty category lists to satisfy the schema.
-Remove this exception when the backend publishes an accurate partial-update contract with category
-assignment optional/separate, and reverify the mapped request against it.
+### Business type changes during setup
 
-Before release, verify a dedicated eligible test vendor through read → save → read-back → reload,
-including unchanged vendor/approval/completion status, image replacement and partial failures.
-Storefront blank-field clearing remains unverified: its current mapper omits blank optional text,
-and profile PUT historically ignores null. No clearing capability is promised here.
+Product decision (16 December 2026): a vendor may change the type until the store is approved. The
+frontend locks it at submission until the first gap below is fixed
+([ADR 0016](./adr/0016-business-type-stays-editable-until-submission.md)). The type is for reporting
+only: since MFPS-195 categories are one flat catalog with no type.
 
-### Saved business type is not readable or enforced
+The QA results here come from a throwaway vendor on 16 December 2026 unless dated otherwise.
+Production was not tested.
 
-Product rule: one vendor has one business type, and its catalog belongs to it. It is fixed once the
-account holds a category; only support may change it afterwards. The contract supports neither half:
+#### A type save resets progress
 
-MFPS-172 (QA, 16 November 2026): `GET /v1/vendors/{vendor_id}` now returns `business_type_id` (ids
-as in `GET /v1/business-types/`; omitted when the type matches no entry) and reflects a
-business-type PATCH immediately. Untested: whether the PATCH accepts the id; `/context` did not
-return it on two vendors. Still open:
+- **Contract:** `PATCH /v1/vendors/{vendor_id}/business-type` sets `onboarding_step` to
+  `STEP_3_COMPLETED`.
+- **QA:** saved from a later step, it moved `next_step` back to 4 and left categories, products,
+  sizes and checkout unchanged. A later save then moved `next_step` to just after its own step
+  (product 6, size 7, checkout 9, store details 10). Go-live worked while `next_step` was 4. On an
+  approved store the PATCH was accepted too, and the store then read as unsubmitted.
+- **Required:** keep the vendor's existing progress when the type changes.
 
-- **No enforcement.** `PATCH /v1/vendors/{vendor_id}/business-type` accepts a different type at any
-  time. QA, 16 November 2026 (fresh vendor): the PATCH always returns 200; a fresh vendor record
-  reads Others/30 with `next_step` 3; a type PATCH moves `next_step` 3→4, and another type with no
-  categories stays at 4; `PATCH …/categories` moves it to 5; a type PATCH after categories keeps
-  them (now mismatched) and moves `next_step` 5→4; an empty categories PATCH is a 400, so
-  categories cannot be cleared. **Required:** reject a business-type change to another type once
-  the vendor has any assigned category (a distinct error code), still accepting a same-type re-save.
-- **`"Others"` means two things.** A never-configured vendor reports `business_type: "Others"`
-  with Others' `business_type_id` (30 on QA), indistinguishable from a vendor who chose Others.
-  **Required:** omit both until a type is saved.
-- **Categories carry no type.** `GET /v1/vendors/{vendor_id}/categories` returns `id`, `ref_id`,
-  `name`, `image_path`, `icon`. `ref_id` is the platform category id (QA, 12 November 2026: an
-  assigned platform category 117 came back as `ref_id: 117`). Since MFPS-195 (contract of
-  16 December 2026) no category has a type: `CategoryDTO` dropped `business_type` and
-  `business_type_id`, `GET /v1/categories/` dropped its `business_type_id` filter, and the vendor's
-  `business_type` is for reporting only.
+**Workaround, `TEMP(onboarding-progress-reset)`:** the wizard notices a position that moved back,
+resumes after the last step with saved data, and reads the saved logo and banner
+([mechanism](./API_ARCHITECTURE.md#vendor-setup-account-hydration)). It never writes to the account.
 
-**Open decision:** the product rule above predates MFPS-195. With categories in one flat catalog, a
-vendor's catalog no longer belongs to a business type, so whether the type should still lock once a
-category is saved needs a product answer. Until then the lock stays as described below.
+**Removal condition:** the backend's type save keeps progress, confirmed by changing the type at a
+late step and reading the context back. Then delete `onboarding-progress-reset.ts` and every use
+carrying the marker. The type can then also open for submitted, unapproved stores.
 
-**Current frontend behavior:** the type locks once the store is submitted, the context's
-`next_step` is past 4, or the assigned categories read holds a category (at `next_step` 4 only that
-read tells, since a type PATCH after categories also gives 4). Until then the fresh vendor record is
-the current type (`"Others"` included once Step 3 is saved), another card switches it, dropping
-unsaved Step 4–6 picks silently, and Step 3 re-saves it. One fresh read stands in for enforcement:
-the assigned categories before an unlocked Step 3 type save (a category found there locks the type
-and the save is refused). A type changed on another device between this browser's Step 3 save and
-its first category save is not detected; that accepted race can produce a mixed catalog until the
-backend enforces the lock. A changed Step 3 must be saved
-before the first category save. The browser that lands the first category assignment records its
-type per vendor (cleared on sign-out; see
-[SESSION.md](./SESSION.md#browser-local-state-owned-by-a-session)); the record is consulted only
-once locked, so an older record is ignored until then. Once locked, the wizard takes the type the
-vendor record returns by `business_type_id` and `business_type`, unless it says `"Others"`; then
-this browser's record when it matches the record's id (or the record has none). For `"Others"`
-with an id, it reads the flat category list (`GET /v1/categories/`) and takes
-Others when it holds every assigned category. Since MFPS-195 that list holds every type's
-categories, so this accepts `"Others"` for any vendor whose categories are all still listed; it no
-longer tells a vendor who chose Others from one who never saved a type. That answer is recorded, so the read runs once per
-browser, and its first page stands in for Step 4's own read when it holds the whole catalog. With none of these (no id, or a
-category missing from the list) it never guesses: Steps 3-4 offer **Try again**, then support,
-and submission waits. Only Step 3's picker reads the business-type list, nine at a time.
+**Known limits until then:**
 
-Before the lock, a vendor could save a second type and assign its categories on top of the first
-type's, so some accounts already hold a mixed catalog. The frontend never removes or reassigns
-assigned entries. It calls the catalog mixed only when the complete category list
-holds some assigned categories but not all, judging the assigned categories as read on entry
-(never what a save adds during the visit) against the list above, when that visit read it. It
-reads nothing for this check alone. When detected, Steps 4-6 and submission
-point the vendor to support. Since MFPS-195 the flat list holds every type's categories, so the
-check no longer finds categories of two types. Step 4's own list is not evidence for it: an assigned
-category missing there is only no longer listed (unverified whether the list hides an inactive one).
+- A vendor who had reached Step 10 reopens on Step 9, because nothing readable tells whether store
+  details were saved.
+- Saving Step 9 before its saved images have loaded, or after a failed image read, omits the image
+  fields. On QA the backend then keeps both saved images.
+- The dashboard's "Step X of 10" shows the account's own position, so it can read low until the
+  next save.
 
-**TEMP(onboarding-saved-type), removal condition:** once the vendor record no longer reports
-`"Others"` for a vendor that has not saved a type, delete the Others category-list check and the
-`"Others"` exclusions marked `TEMP(onboarding-saved-type)` in `src/modules/vendor/lib/` and the
-wizard, and resolve from this browser's record and the record's `business_type_id` and name. Once
-the backend rejects a type change after categories, delete the Step 3 guard read (`typeGuardReads`).
-Backend enforcement of the lock is still required either way: the frontend lock does not cover other
-clients.
+#### A type name listed twice cannot be saved
+
+- **QA:** the PATCH for `Stationery` failed with `417` and "Query did not return a unique result: 2
+  results were returned". The vendor stays on Step 3 with the choice kept and the backend's message.
+- **Required:** remove the duplicate business type and keep names unique, or save the type by id.
+
+#### No backend lock on the type
+
+- **QA:** the PATCH accepted a change at every stage tried, including an approved store. The
+  contract documents no rejection.
+- **Required:** reject a change to another type once the store is approved, with a distinct error
+  code.
+- **Meanwhile:** the wizard reads the store's status before each type save. The read and the save
+  are not atomic, so a store submitted in between can still be changed, and other clients are not
+  covered.
+
+#### `"Others"` also means "not chosen"
+
+- **QA (16 November 2026):** a vendor who never chose reports `business_type: "Others"` with that
+  type's `business_type_id`, the same as one who chose it. The id is omitted when the type matches
+  no entry.
+- **Required:** omit both fields until a type is saved.
+- **Meanwhile:** the wizard counts `"Others"` as the saved type only once Step 3 is saved.
+
+#### General vendor update ignores the type and changes progress
+
+- **QA:** `PUT /v1/vendors/{vendor_id}` with only a business type returned success, did not change
+  the type, and moved `next_step` from 5 to 10. With only a store name, on an approved store, it
+  turned completed setup into Step 10, and the dashboard showed "Setup incomplete". Submitting
+  again restored the store with the same trial dates.
+- **Required:** save the type or reject it, and never change setup progress. The contract should
+  document that the update is partial.
+- **Meanwhile:** the wizard does not call it.
 
 ### Onboarding continuity a vendor still loses
 
@@ -545,8 +527,8 @@ the frontend works around it with an inline comment at the call site.
   held the first few "and nothing else", which direct measurement disproved (see corrections).
   A never-configured vendor reports `business_type: "Others"`, which is indistinguishable from a
   vendor who genuinely chose Others; see
-  [saved business type](#saved-business-type-is-not-readable-or-enforced) for how the wizard tells
-  them apart. Since MFPS-172, the business-type PATCH, the storefront `business_name` and a logo
+  ["Others" also means "not chosen"](#others-also-means-not-chosen) for how the wizard tells them
+  apart. Since MFPS-172, the business-type PATCH, the storefront `business_name` and a logo
   upload are reflected on the next vendor-record read (QA, 16 November 2026).
 - **A vendor can only remove SKUs. Categories and products are additive for this role,
   permanently.** Verified live against the dev API with a `VENDOR` token:
@@ -571,7 +553,8 @@ the frontend works around it with an inline comment at the call site.
     choice is permanent before it is made. Silently allowing it produced the worst
     outcome: Continue was a no-op, the draft was marked clean, and the next resume handed
     the selection straight back.
-  - Resume position comes from `onboarding.next_step`, not from the resources. A leftover
+  - Resume position comes from `onboarding.next_step`, not from the resources (except after a
+    [type save moved it back](#a-type-save-resets-progress)). A leftover
     unpriced product is permanent, and deriving the step from gaps reopened Step 6 for it
     forever, discarding the delivery, payment and storefront work already saved.
 - **`GET /v1/home` returns `500`** for a plain `zip_code` query.
@@ -610,8 +593,9 @@ workarounds don't get re-proposed:
   which is exactly the distinction that matters, because a product cannot be un-assigned, so a
   leftover unpriced one is permanent and would otherwise reopen Step 6 forever.
 
-  The frontend now reads `next_step` and nothing else for resume position. `derivedResumeStep`
-  survives only as a fallback if the field stops being returned; it is not a second opinion.
+  The frontend reads `next_step` for resume position. `derivedResumeStep` survives only as a
+  fallback if the field stops being returned; it is not a second opinion. One case found since does
+  move `next_step` backwards: a [business type save](#a-type-save-resets-progress).
 
 These were recorded as blocking contract gaps. All were **wrong**, and all were disproved by calling
 the API instead of reading `openapi.json`. The lesson is in the first two: an operation typed as a
@@ -656,10 +640,8 @@ upload or authorize treating S3/Cloudflare delivery as production-ready.
   restoration for initial setup using the agreed progress rule in
   [vendor setup images](./API_ARCHITECTURE.md#vendor-setup-images), reads each image
   independently, keeps optional read failures nonblocking with per-image Retry, and omits
-  untouched unknown URL fields on save. Still open: recovery after a browser reload following a
-  partial upload with an unchanged Step 9 pointer, and live verification that omitted existing
-  image fields are preserved; revisit the initial-setup assumption when partial-save re-entry
-  recovery is implemented.
+  untouched unknown URL fields on save. On QA, 16 December 2026, a storefront PUT without the image
+  fields kept both saved images.
 - **Nullable image read:** GET prose permits `image_url: null` before upload, but
   `ImageUploadResponse.image_url` is an optional, non-nullable string in the schema. Backend
   should publish a nullable response property. The mapper accepts the explicitly documented null;

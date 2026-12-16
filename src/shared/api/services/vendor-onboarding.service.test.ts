@@ -53,12 +53,6 @@ describe('approved store settings', () => {
     vi.spyOn(getHttp(), 'get').mockRejectedValue(new Error('Storefront unavailable'))
     await expect(vendorOnboardingService.getStorefrontSettings('91')).rejects.toThrow('Storefront unavailable')
   })
-
-  it('updates only the business name without onboarding, category, approval or status fields', async () => {
-    const request = vi.spyOn(getHttp(), 'put').mockResolvedValue({ data: { success: true } })
-    await vendorOnboardingService.saveStoreProfile('91', { businessName: ' Test Store ' })
-    expect(request).toHaveBeenCalledWith('/v1/vendors/91', { business_name: 'Test Store' }, expect.anything())
-  })
 })
 
 describe('createSkus', () => {

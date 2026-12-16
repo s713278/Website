@@ -232,31 +232,16 @@ Sign-out, session loss and foreign-draft replacement clear runtime and revoke it
 behavior lives in [API_ARCHITECTURE.md](./API_ARCHITECTURE.md#vendor-setup-images).
 
 The persisted draft buffers unsaved input only; it never decides setup progress, which every entry
-takes from the account's `next_step`. Each step's saved baseline, including Step 8's private payment
+takes from the account's `next_step` (corrected from the account's own data when a business type
+save moved it back). Each step's saved baseline, including Step 8's private payment
 details, and the step a save returns to are kept in memory only and reset on entry; neither is
 written to the draft. The draft does record, per unsaved field, the safe saved value its edit
 started from ([below](#onboarding-draft-format-and-sync)). See
 [API_ARCHITECTURE.md](./API_ARCHITECTURE.md#vendor-setup-account-hydration).
 
-The saved business type has its own session-owned record, `md-vendor-onboarding-saved-type-v1`,
-separate from the draft so that discarding or replacing a draft never unlocks the type. Per vendor
-id it holds the type the vendor's first category assignment was saved under, written as that
-assignment lands, or that the Others category list alone settled (so that check runs once). It is
-read only once the account holds a category or the store is submitted, so a record an earlier
-Step 3 save wrote is ignored until then. There is no in-flight marker. Reads and writes
-use the signed-in vendor's entry only, an explicit sign-out clears every entry (so a fresh demo
-starts unlocked), and involuntary session loss keeps them. The full rule and its temporary account
-fallbacks are in [API_GAPS.md](./API_GAPS.md#saved-business-type-is-not-readable-or-enforced).
-
-A draft written before the type locked can hold another type than the saved one, with that
-type's catalog picked on top and its progress collapsed. Restoring it repairs it silently, with no
-notice: progress and the open step come from the account as for any draft; once the saved type
-is resolved it replaces the draft's, and once the assigned categories are read too, unsaved
-categories recorded under another type leave the draft with their products and sizes. The same
-repair runs when an open type changed elsewhere. Assigned
-entries and entries with no recorded type stay; an unresolved type changes nothing. Other unsaved
-input is kept. A saved catalog already mixed on the account is never changed; when it is confirmed
-(see the API gap above), catalog steps and submission point the vendor to support.
+The business type has no browser record: every entry takes it from the account. Earlier builds kept
+one under `md-vendor-onboarding-saved-type-v1`; that key is removed at startup and on explicit
+sign-out, with the superseded draft key.
 
 Completed active stores with granted approval may edit Step 9 in the wizard; pending-review stores
 remain locked. Eligibility uses the verified account context and the existing completion predicate,

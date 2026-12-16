@@ -258,15 +258,17 @@ The onboarding wizard uses `vendorImagesService` → package `imagesService` for
 `mapVendorImageUrl` accepts the documented null for an absent image and requires an HTTP(S) URL
 otherwise; the frontend uses the returned URL without constructing Cloudflare transformations.
 
-With verified context `onboarding.status: IN_PROGRESS` and `next_step` from 1 through 9,
+With verified context `onboarding.status: IN_PROGRESS` and `next_step` from 1 through 8,
 Step 9 starts with empty image selectors without fetching saved URLs or waiting on an image read.
-Earlier pointers cover a continuous wizard visit whose context was loaded before reaching Step 9.
+This covers a continuous wizard visit whose context was loaded before reaching Step 9.
 Sign-in prefetch waits for context before deciding whether image restoration is needed. An empty
 initial-setup result stays local to the visit; it is not cached as an account response, and an
 already-cached successful image read takes precedence. Selection and Continue are available after
-the other required step reads succeed. Recovery after a browser reload following a partially
-successful image save while the context still points to Step 9 is deferred: without a cached
-confirmed image, that entry also assumes empty images.
+the other required step reads succeed. A context at Step 9 reads both images, because the account may
+already hold them: an upload whose step save then failed, or a saved Step 9 whose pointer a business
+type save moved back and a later save returned to 9. The assumption is also dropped once this visit
+knows the pointer moved back (`TEMP(onboarding-progress-reset)`,
+[below](#vendor-setup-account-hydration)).
 
 Other contexts restore logo and banner independently through `vendorImagesService.getImage`
 and separate per-vendor resource-cache entries. A successful read applies immediately even if
@@ -280,12 +282,12 @@ fieldset. No 404 is converted into a successful empty image. An unsubmitted Step
 images unless the initial-setup rule applies or the visit/cache already holds them. Saved URLs
 and pending Files/object URLs are separate runtime state and follow draft/session ownership.
 Selecting a replacement previews it locally; Continue uploads pending images before saving store details
-through the storefront PUT, which carries the store name. Setup Step 9 never sends the Step 3
+through the storefront PUT, which carries the store name. Step 9 never sends the Step 3
 business-type PATCH, which resets onboarding to Step 3 (QA, 10 November 2026). Resume and
 dashboard Settings take the store name from the vendor record. Each successful upload is recorded immediately in runtime, its resource
 cache and the active visit, superseding any older in-flight read. It survives a sibling upload
-or later settings-write failure; retry sends only remaining pending files. Storefront/profile
-writes invalidate only their own reads, keeping confirmed image results for back-navigation and
+or later settings-write failure; retry sends only remaining pending files. Storefront writes
+invalidate only the profile and storefront reads, keeping confirmed image results for back-navigation and
 wizard re-entry. Unknown untouched image URLs are omitted from the storefront request rather
 than sent as null/empty strings. Selected-file upload failures still block the save and keep the
 vendor on Step 9. A canceled or foreign-session result cannot update runtime/cache or start the
@@ -331,16 +333,14 @@ A failed settings read blocks the form/save and offers Retry; image-read failure
 separate visible-details behavior described above.
 
 **Save changes** saves in place without go-live or another review submission. Pending image uploads
-run first, followed by storefront PUT and a general profile PUT containing only the business name.
-Completed stores never use the business-type PATCH: that endpoint
-documents a reset to `STEP_3_COMPLETED`. The frontend sends no approval, activation or onboarding
-fields. The profile contract exception and live-verification limits are owned by
-[API_GAPS.md](./API_GAPS.md#approved-store-profile-updates).
+run first, followed by the storefront PUT, which carries the store name, as in setup. Nothing else is
+sent: the business-type PATCH and the general vendor update both change setup progress
+([gaps](./API_GAPS.md#approved-store-profile-updates)).
 
 Successful hydration vouches for unchanged approved Step 9 settings, so Save sends no redundant
 writes. Failed saves retain edits and uploaded-image successes; retries do not upload those images
 again. Both successful and failed Step 9 writes invalidate cached profile and storefront reads,
-since a later failure may follow an already successful write; confirmed image uploads remain
+since a failed save may still have landed; confirmed image uploads remain
 cached independently. Re-entry restores the account copy. Optional-text clearing retains the
 existing mapper limitations; no deletion semantics are added.
 
@@ -394,27 +394,37 @@ one) adds to that progress during a visit, and an edit never takes it away: chan
 step locks nothing after it. Only Steps 1-2 still reset progress, because a new number is a new
 session. The rules live in `onboarding-progress.ts`.
 
-**The business type locks once the account holds a category** (`resolveSavedType` in
-`onboarding-saved-type.ts`), or the store is submitted. A context `next_step` past 4 says so with no
-read; at `next_step` 4 the assigned categories are read (one request, which Step 4 reuses); at
-`next_step` 3 nothing is assigned and nothing is read. Until it locks, the profile's type is the
-current one (`"Others"` included once Step 3 is saved), another card switches it, and Step 3
-re-saves it. A `TEMP(onboarding-saved-type)` guard stands in for backend enforcement: an unlocked
-Step 3 type save first re-reads the assigned categories (one found locks the type and refuses the
-save). The first Step 4 save reads nothing first, so a type changed on another device before it
-goes undetected (an accepted race). A changed, unsaved Step 3 blocks that first
-Step 4 save. The type locks, and this browser records it, as the first category assignment lands.
-Once locked the evidence is the type the profile returns by `business_type_id` and name (not
-`"Others"`), then this browser's record when it matches the profile's id. When the profile says
-`"Others"` with an id, the flat category list is read and settles it when it holds every assigned
-category (which no longer tells types apart; see the gap below). The category evidence is read only when Step 3, Step 4 or an unsubmitted
-Step 10 needs the type; those steps show the page loader meanwhile (Step 4's list read for a type
-the profile names starts alongside). When that list's first page holds the whole catalog it is
-filed as Step 4's read, so Step 4 does not read it again. A locked type replaces any unsaved
-Step 3 choice in the draft. Step 3's cards stay pressable and another locked type only shows a
-warning; with no answer Steps 3-4 show **Try again**
-instead (a fresh context and profile read), and Step 10 lists it as a readiness item. Gap and
-temporary fallbacks: [API_GAPS.md](./API_GAPS.md#saved-business-type-is-not-readable-or-enforced).
+**The business type stays editable until the store is submitted**
+([ADR 0016](./adr/0016-business-type-stays-editable-until-submission.md)). The account's type is the
+profile's `business_type_id` and name (`accountBusinessType` in `onboarding-resume.ts`); `"Others"`
+counts only once Step 3 is saved, and without an id nothing is selected. Changing it edits only the
+type, and Step 4 can be saved while the change is unsaved. Every type save first reads the context
+afresh, joining no earlier request. If the store is now submitted, nothing is written and the visit
+starts again from the account. If the read fails, the choice stays with the step's error. An
+unchanged type reads and writes nothing. Once submitted, the cards stay pressable and another type
+only shows a warning. Demo mode follows the same rule.
+
+**A position moved back by a type save is corrected** (`TEMP(onboarding-progress-reset)`,
+`onboarding-progress-reset.ts`; cause and removal condition in
+[API_GAPS.md](./API_GAPS.md#a-type-save-resets-progress)). On QA every other setup save left
+`next_step` past its own step, so an account that already holds data for the step `next_step` names
+is taken to have been moved back:
+
+| `next_step` | Moved back when the account holds | Further reads |
+|---|---|---|
+| 4 | Categories | Products, sizes, checkout |
+| 5 | Products | Sizes, checkout |
+| 6 | Sizes | Checkout |
+| 7 | Delivery settings | None |
+| 8 | Payment options | None |
+
+The check uses a read the landed step makes anyway, so a correct position costs nothing more. Setup
+then resumes at the step after the last one with saved data, never before `next_step` and at most
+Step 9; gaps such as a product without a size do not count. The landed step keeps its loader
+meanwhile. If a read fails, the vendor stays on that step. If the vendor has opened another step, it
+stays open and only the reachable steps grow. Positions 3, 9 and 10 and submitted stores are not
+checked. From the moment a position is known to have moved back, on entry or by a later context read
+in the visit, saved logo and banner are read instead of assumed absent, even if the correction fails.
 
 **After a page load, saved values come from the account.** The stored draft first puts each saved
 step's recorded saved values back in place of unsaved edits (`restoreSavedValues`; steps the draft
@@ -446,8 +456,7 @@ assigned category or product is never dropped), local additions stay, a changed 
 while the account's copy is the one it started from, and a removed size stays removed while the
 account's copy is unchanged. An old-format list counts the account's entries as saved and its own
 other entries as additions. Products and sizes whose category or product left the draft go with it,
-once that parent list has merged. Before the lock the profile's type (once Step 3 is saved) merges
-like any field; at `next_step` 3 an unsaved choice outranks it; a locked type replaces any choice. Step 9's other store details are
+once that parent list has merged. The business type merges like any field, compared by id. Step 9's other store details are
 unreadable before approval: an edit stays pending against its recorded saved value, or, from an
 old-format draft that lists Step 9 as edited, until Step 9 is saved, since no saved value is
 known. The oldest drafts marked every step edited, so their other store details count as saved
@@ -477,8 +486,8 @@ an approved store's Step 6 likewise, while a store under review keeps Step 6 rea
 
 Each catalog step builds only from the step before it **as saved** (`lib/onboarding-saved-catalog.ts`):
 saved is the step's baseline, else its draft copy while it holds no unsaved input, plus anything the
-account reports assigned (in demo mode, whose entry takes each unedited catalog step's draft copy as
-its baseline, what its simulated save stored). Step 5 lists product panels only for saved categories,
+account reports assigned (in demo mode, whose entry takes the draft copy of each unedited catalog
+step, and of a saved Step 3, as its baseline, what its simulated save stored). Step 5 lists product panels only for saved categories,
 so an unsaved Step 4 pick reads no product list; Step 6 lists, and starts a blank size for, only saved
 products. A pick under an unsaved parent stays in the draft, hidden: the step's Continue neither
 checks nor sends it, and it reappears once the parent is saved; removing an unsaved category drops
@@ -498,8 +507,9 @@ is blocked until none remain.
 On opening, Step 4 also reads the flat category catalog, and Step 5 its default
 (first saved) category panel's first product page, alongside the step's account reads, into the reference
 cache the list paints from; the step's page loader waits for both, and the list then makes no request of
-its own. Each starts as soon as its input is known (a chosen business type for Step 4, the categories for
-Step 5), and Continue's prefetch never starts it. A failed page does not block the step and is not
+its own. Each starts as soon as its input is known (the profile for Step 4, which reads no list while
+an unsubmitted store has no business type; the categories for Step 5), and Continue's prefetch never
+starts it. A failed page does not block the step and is not
 cached: the list reads it again itself, and shows "Something went wrong" with **Try again** if that
 fails too. A first-page read in flight is shared by key, so a second prefetch or a list that mounts
 meanwhile joins it instead of sending another request. Every product panel, including one opened later (read once, on first
@@ -563,7 +573,7 @@ vendor that moves when another tab or device may have saved:
   (`AWAY_AFTER_MS`); this counts for every vendor. Shorter tab switches, window blur and focus
   (DevTools, a file picker, a window side by side) do not count, so they cost no reads.
 - **Saved in another tab:** every wizard write that reaches the account (a step save, a Step 9 or
-  first type save that may have landed, go-live) writes the note
+  type save that may have landed, go-live) writes the note
   `md-vendor-onboarding-saved-signal-v1` (`{ vendorId, at }`, nothing else) to `localStorage`.
   The browser's other tabs receive it as a `storage` event and move the count for that vendor
   only; the writing tab does not receive it. Unreadable notes and unavailable storage are ignored.
@@ -581,8 +591,8 @@ context and what that write is built from (`revalidationReads` in `onboarding-fr
 
 | Step | Read again, besides the context |
 |------|---------------------------------|
-| 3 | The profile while the type is unlocked; and always, before an unlocked type save, the assigned categories |
-| 4, 5 | Categories (and always, before the first category save, the profile); products |
+| 3 | The profile. The context is read before every type save, away or not |
+| 4, 5 | Categories; products |
 | 6 | Products and sizes |
 | 7, 8 | Checkout settings |
 | 9 | An approved store's storefront settings. Before approval the store name comes from the context and nothing else is readable; images are sent only when picked |

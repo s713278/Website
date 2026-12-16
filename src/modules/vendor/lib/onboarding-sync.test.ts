@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, getHttp, vendorOnboardingService, type VendorSkuRef } from '@/shared/api'
+import { ApiError, getHttp, vendorImagesService, vendorOnboardingService, type VendorSkuRef } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import type { User } from '@/shared/types'
 import { createEmptyOnboardingDraft, createEmptyRuntimeState } from '../data/onboarding-defaults'
@@ -415,8 +415,8 @@ describe('persistSkus reports the account SKU identity', () => {
 
   it('reports the current account SKU set after a create so capacity stays cumulative', async () => {
     // One size already on the account, one new local size added in the draft. After the
-    // create, the account holds both — and that is what a later business-type switch must
-    // count against, since the create clears the draft but not the account.
+    // create, the account holds both — and that is what the plan limit must count
+    // against.
     let created = false
     const captured: number[][] = []
 
@@ -1091,27 +1091,36 @@ describe('persistStep Step 9 writes', () => {
     }
   }
 
-  function spyWrites() {
-    const calls: string[] = []
-    vi.spyOn(vendorOnboardingService, 'saveBusinessType').mockImplementation(async () => { calls.push('businessType') })
-    vi.spyOn(vendorOnboardingService, 'saveStorefront').mockImplementation(async () => { calls.push('storefront') })
-    vi.spyOn(vendorOnboardingService, 'saveStoreProfile').mockImplementation(async () => { calls.push('profile') })
-    return calls
+  /** Every request that reaches the HTTP client, so a write through any service is seen. */
+  function spyRequests() {
+    const requests: string[] = []
+    for (const method of ['get', 'post', 'put', 'patch', 'delete'] as const) {
+      // One method's type stands for all: the overloads differ only past the URL.
+      vi.spyOn(getHttp(), method as 'post').mockImplementation(async (url: string) => {
+        requests.push(`${method.toUpperCase()} ${url}`)
+        return { data: { success: true } }
+      })
+    }
+    return requests
   }
 
   // The business-type PATCH resets onboarding to Step 3, which resumed vendors on Step 4;
-  // the storefront PUT carries the store name.
-  it('saves setup Step 9 through the storefront write alone', async () => {
-    const calls = spyWrites()
+  // the storefront PUT carries the store name, so no general vendor update is sent either.
+  it('sends the storefront request alone, in setup and for an approved store', async () => {
+    const requests = spyRequests()
     await persistStep(9, '91', step9Draft(), createEmptyRuntimeState(), vi.fn(), vi.fn())
-    expect(calls).toEqual(['storefront'])
-    expect(vendorOnboardingService.saveStorefront).toHaveBeenCalledWith('91', expect.objectContaining({ storeName: 'Test Store' }))
+    expect(requests).toEqual(['PUT /v1/vendors/91/storefront'])
+    expect(getHttp().put).toHaveBeenCalledWith(
+      '/v1/vendors/91/storefront', expect.objectContaining({ business_name: 'Test Store' }), expect.anything())
   })
 
-  it('never sends the business-type write for an approved store', async () => {
-    const calls = spyWrites()
-    await persistStep(9, '91', step9Draft(), createEmptyRuntimeState(), vi.fn(), vi.fn(), [], { approvedStore: true })
-    expect(calls).toEqual(['storefront', 'profile'])
+  it('adds only the pending image uploads to the storefront request', async () => {
+    const requests = spyRequests()
+    const upload = vi.spyOn(vendorImagesService, 'uploadImage').mockResolvedValue('https://images.example.test/logo.png')
+    const logoFile = new File(['logo'], 'logo.png', { type: 'image/png' })
+    await persistStep(9, '91', step9Draft(), { ...createEmptyRuntimeState(), logoFile }, vi.fn(), vi.fn())
+    expect(upload.mock.calls.map(([vendorId, kind, file]) => [vendorId, kind, file])).toEqual([['91', 'logo', logoFile]])
+    expect(requests).toEqual(['PUT /v1/vendors/91/storefront'])
   })
 })
 

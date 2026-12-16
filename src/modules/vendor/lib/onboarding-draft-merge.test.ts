@@ -66,6 +66,20 @@ describe('merging an account read with unsaved fields', () => {
     expect(result.edits).toEqual(edits)
   })
 
+  it('judges a business type by id, so the list’s icon and order are no change made elsewhere', () => {
+    const type = (id: number, listed = false) => ({ id, name: `Type ${id}`, icon: listed ? 'https://cdn.example.test/a.svg' : null, displayOrder: listed ? id : null })
+    const withType = (businessType: ReturnType<typeof type>) => draftWith({ business: { ...empty.business, businessType } })
+    const edits = { businessType: { at: 5, saved: type(7, true) } }
+
+    const kept = merge(withType(type(8, true)), withType(type(7)), ['businessType'], edits)
+    expect(kept.draft.business.businessType).toEqual(type(8, true))
+    expect(kept.edits).toEqual({ businessType: { at: 5, saved: type(7) } })
+
+    const moved = merge(withType(type(8, true)), withType(type(9)), ['businessType'], edits)
+    expect(moved.draft.business.businessType).toEqual(type(9))
+    expect(moved.edits).toEqual({})
+  })
+
   it('lets the account win once it has moved past the value the edit started from', () => {
     const result = merge(withDelivery({ shipping: shipping(45) }), withDelivery({ shipping: shipping(30) }), ['delivery.shipping'],
       { 'delivery.shipping': { at: 5, saved: shipping(20) } })

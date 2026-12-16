@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { StrictMode } from 'react'
+import { Profiler, StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -18,7 +18,6 @@ import {
 import type { OnboardingResource } from '../../lib/onboarding-resume'
 import { invalidateVendorContext, loadVendorContext, peekVendorContext } from '../../lib/vendor-context-cache'
 import { useOnboardingStore } from '../../store/onboarding-store'
-import { readSavedTypeRecord, recordConfirmedType } from '../../lib/onboarding-saved-type-record'
 import { createEmptyOnboardingDraft } from '../../data/onboarding-defaults'
 import { ONBOARDING_CONFIG, ONBOARDING_DRAFT_VERSION, type OnboardingStep } from '../../types/onboarding'
 type OnboardingStoreState = ReturnType<typeof useOnboardingStore.getState>
@@ -52,6 +51,15 @@ function invalidateAll() {
   invalidateMeasurementCatalog()
 }
 
+const SAVED_CATEGORIES = [{ vendorCategoryId: 500, platformCategoryId: 10, name: 'Juices', imageUrl: null }]
+const SAVED_PRODUCTS = [{ vendorProductId: 900, platformProductId: 31, platformCategoryId: 10, name: 'Test Juice', measurementId: 2 }]
+
+/**
+ * The account's `next_step`, set by `renderAccount`. Every save moves it past its own step, so
+ * by default the account holds only what the steps before it saved.
+ */
+let accountPosition = 11
+
 let scrollIntoView: PropertyDescriptor | undefined
 let scrollTo: PropertyDescriptor | undefined
 
@@ -67,6 +75,7 @@ beforeEach(() => {
   scrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
   localStorage.clear()
+  accountPosition = 11
   invalidateAll()
   useOnboardingStore.getState().abandonDraft()
   useAuthStore.getState().applySession({
@@ -79,7 +88,6 @@ beforeEach(() => {
   useAuthStore.getState().setHydrated(true)
   vi.spyOn(vendorImagesService, 'getImage').mockResolvedValue(null)
   vi.spyOn(vendorOnboardingService, 'getStorefrontSettings').mockResolvedValue(savedSettings())
-  vi.spyOn(vendorOnboardingService, 'saveStoreProfile').mockResolvedValue(undefined)
   vi.spyOn(vendorOnboardingService, 'getVendorProfile').mockResolvedValue({
     businessName: 'Test Store', businessType: 'Beverages', businessTypeId: 7, contactNumber: '',
   })
@@ -87,13 +95,9 @@ beforeEach(() => {
     items: [{ id: 7, name: 'Beverages', icon: null, displayOrder: 1 }],
     pageNumber: 0, pageSize: 100, totalPages: 1, totalElements: 1, lastPage: true,
   })
-  vi.spyOn(vendorOnboardingService, 'getVendorCategories').mockResolvedValue([
-    { vendorCategoryId: 500, platformCategoryId: 10, name: 'Juices', imageUrl: null },
-  ])
-  vi.spyOn(vendorOnboardingService, 'getVendorProducts').mockResolvedValue([
-    { vendorProductId: 900, platformProductId: 31, platformCategoryId: 10, name: 'Test Juice', measurementId: 2 },
-  ])
-  vi.spyOn(vendorOnboardingService, 'getVendorSkus').mockResolvedValue([savedSize])
+  vi.spyOn(vendorOnboardingService, 'getVendorCategories').mockImplementation(async () => accountPosition > 4 ? SAVED_CATEGORIES : [])
+  vi.spyOn(vendorOnboardingService, 'getVendorProducts').mockImplementation(async () => accountPosition > 5 ? SAVED_PRODUCTS : [])
+  vi.spyOn(vendorOnboardingService, 'getVendorSkus').mockImplementation(async () => accountPosition > 6 ? [savedSize] : [])
   vi.spyOn(vendorOnboardingService, 'getMeasurements').mockResolvedValue(SAMPLE_MEASUREMENT_CATALOG)
   vi.spyOn(vendorOnboardingService, 'getCheckoutOptions').mockResolvedValue(null)
   vi.spyOn(vendorOnboardingService, 'createSkus').mockResolvedValue(undefined)
@@ -124,6 +128,7 @@ afterEach(() => {
 })
 
 function renderAccount(approvalStatus: string, nextStep = 11, maxSkus = 2, skuUsage = 1, strict = false, catalogPreview?: unknown, vendorStatus = 'ACTIVE') {
+  accountPosition = nextStep
   vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(mapVendorContext({
     data: {
       vendor_id: 91, vendor_status: vendorStatus, approval_status: approvalStatus,
@@ -160,6 +165,12 @@ function liveRegion() {
 
 function shownCopies(text: string) {
   return screen.getAllByText(text).filter((element) => !element.closest('[data-slot="toast"]'))
+}
+
+/** Open a step from the stepper. */
+async function goToStep(step: OnboardingStep) {
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^Step ${step},`) }))
+  await screen.findByRole('button', { name: new RegExp(`^Step ${step},.*You are here`) })
 }
 
 async function openSizes() {
@@ -545,18 +556,19 @@ describe('account copy per step around unsaved edits', () => {
   it('takes the account copy for unedited steps, merges the edited one, and opens the account’s step', async () => {
     // The product was added when the account held none.
     seedEdited([5], { products: { at: 1, saved: [] } })
-    renderAccount('PENDING', 6)
+    renderAccount('PENDING', 7)
 
     // Saved progress is the account's: the unsaved Step 5 edit does not hold the vendor there.
-    await waitFor(() => expect(useOnboardingStore.getState().loadedSteps).toEqual([3, 4, 5, 6]))
+    await screen.findByRole('button', { name: /^Step 7,.*You are here/ })
+    expect(useOnboardingStore.getState().furthestVisitedStep).toBe(7)
+    await goToStep(6)
+    await waitFor(() => expect(useOnboardingStore.getState().loadedSteps).toEqual([3, 4, 5, 6, 7, 8]))
     const state = useOnboardingStore.getState()
     expect(state.draft.categories.map((category) => category.id)).toEqual([10])
     expect(state.draft.business.businessType?.id).toBe(7)
     // The unsaved addition stays, and so does the product the account has saved since.
     expect(state.draft.products.map((product) => product.id)).toEqual([localProduct.id, 31])
     expect(state.draft.products[0]).toEqual(localProduct)
-    expect(state.draft.currentStep).toBe(6)
-    expect(state.furthestVisitedStep).toBe(6)
     // Step 6 builds only from saved products, so the unsaved local product gets no size.
     expect(state.draft.skus.some((sku) => sku.productId === localProduct.id)).toBe(false)
     expect(state.editedSteps).toEqual([5])
@@ -565,14 +577,16 @@ describe('account copy per step around unsaved edits', () => {
 
   it('rebuilds the whole draft from the account when nothing is edited', async () => {
     seedEdited([])
-    renderAccount('PENDING', 6)
+    renderAccount('PENDING', 7)
 
-    await waitFor(() => expect(useOnboardingStore.getState().draft.currentStep).toBe(6))
+    await waitFor(() => expect(useOnboardingStore.getState().draft.currentStep).toBe(7))
+    await goToStep(6)
+    await waitFor(() => expect(useOnboardingStore.getState().loadedSteps).toContain(6))
     const state = useOnboardingStore.getState()
     expect(state.draft.categories.map((category) => category.id)).toEqual([10])
     expect(state.draft.products.map((product) => product.id)).toEqual([31])
     expect(state.draft.skus.map((sku) => sku.id)).toEqual(['sku-4001'])
-    expect(state.furthestVisitedStep).toBe(6)
+    expect(state.furthestVisitedStep).toBe(7)
     expect(state.recoveryMessage).toMatch(/Picked up/)
   })
 
@@ -619,9 +633,8 @@ describe('saved progress belongs to the account', () => {
   })
 
   it('opens the account’s step on reload even with an unsaved earlier edit, keeping the edit', async () => {
-    // A saved business type is locked, so the unsaved earlier edit here is a store detail,
-    // recorded with the saved value it started from (store details are unreadable before
-    // approval, so that record is what keeps it pending).
+    // A store detail, recorded with the saved value it started from (store details are
+    // unreadable before approval, so that record is what keeps it pending).
     const storefront = { ...createEmptyOnboardingDraft().storefront, tagline: 'Unsaved tagline' }
     useOnboardingStore.setState({
       draft: {
@@ -1095,9 +1108,13 @@ describe('measurement catalog reads', () => {
     await screen.findByRole('button', { name: /Step 4,.*You are here/ })
     expect(getMeasurements).not.toHaveBeenCalled()
 
-    // The vendor has finished Step 4 and moves on.
+    // The vendor has saved a category on Step 4 and moves on.
     act(() => {
-      useOnboardingStore.setState({ furthestVisitedStep: 5 })
+      useOnboardingStore.getState().setAccountCatalog({ categoryIds: [10] })
+      useOnboardingStore.setState((state) => ({
+        furthestVisitedStep: 5,
+        draft: { ...state.draft, categories: [{ id: 10, name: 'Juices', businessTypeId: null, description: null, imageUrl: null, displayOrder: null }] },
+      }))
       useOnboardingStore.getState().goToStep(5)
     })
     expect(await screen.findByRole('status', { name: 'Loading this step' })).toBeTruthy()
@@ -1250,7 +1267,6 @@ describe('Products action feedback', () => {
     await toProducts()
     const scroll = vi.mocked(HTMLElement.prototype.scrollIntoView)
     scroll.mockClear()
-    act(() => useOnboardingStore.getState().updateDraft((draft) => ({ ...draft, products: [], skus: [] }), 5))
     fireEvent.click(screen.getByRole('button', { name: /^Continue/ }))
     const message = 'Choose at least one product to continue.'
     expect(liveRegion().textContent).toBe(message)
@@ -1275,8 +1291,7 @@ describe('Products action feedback', () => {
       useOnboardingStore.getState().updateDraft((draft) => ({
         ...draft,
         categories: [...draft.categories, second],
-        products: draft.products.filter((product) => product.categoryId !== second.id),
-        skus: [],
+        products: [{ id: 31, name: 'Test Juice', description: null, imageUrl: null, measurementId: 2, measurementName: null, categoryId: 10 }],
       }), 5)
     })
     fireEvent.click(screen.getByRole('button', { name: /^Continue/ }))
@@ -1318,13 +1333,14 @@ describe('Missing choices on Steps 3 and 4', () => {
 describe('Plan-limit messages on Step 4', () => {
   it('stay inline as well as in the toast', async () => {
     vi.spyOn(vendorOnboardingService, 'getCategories').mockResolvedValue(EMPTY_PAGE)
-    renderAccount('PENDING', 4)
-    await screen.findByRole('button', { name: /Step 4,.*You are here/ })
+    // One category is saved, so three more pass the limit of three.
+    renderAccount('PENDING', 5)
+    await goToStep(4)
     await waitFor(() => expect(stepSpinner()).toBeNull())
-    const extra = [11, 12, 13, 14].map((id) => ({ id, name: `Extra ${id}`, businessTypeId: 7, description: null, imageUrl: null, displayOrder: id }))
+    const extra = [11, 12, 13].map((id) => ({ id, name: `Extra ${id}`, businessTypeId: 7, description: null, imageUrl: null, displayOrder: id }))
     act(() => useOnboardingStore.getState().updateDraft((draft) => ({ ...draft, categories: [...draft.categories, ...extra] }), 4))
 
-    fireEvent.click(screen.getByRole('button', { name: /^Continue/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     const message = 'Your plan allows 3 categories in total, including those already saved to your store.'
     expect(liveRegion().textContent).toBe(message)
@@ -1404,19 +1420,26 @@ async function cacheEveryResource() {
 /** The resources still resolved in the shared cache for vendor 91. */
 const cachedResources = () => ALL_RESOURCES.filter((resource) => peekOnboardingResource('91', resource))
 
-describe('the business type locks once the account holds a category', () => {
+describe('the business type stays editable until the store is submitted', () => {
   // The shape the vendor record builds: no icon or display order.
   const beverages = { id: 7, name: 'Beverages', icon: null, displayOrder: null }
   const bakery = { id: 8, name: 'Bakery', icon: null, displayOrder: null }
-  const dairy = { id: 9, name: 'Dairy', icon: null, displayOrder: null }
   const others = { id: 30, name: 'Others', icon: null, displayOrder: null }
+  // The shape Step 3's list returns.
+  const listed = (type: BusinessTypeReference) => ({ ...type, icon: `https://cdn.example.test/${type.id}.svg`, displayOrder: type.id })
   const LOCKED = 'Business type cannot be changed now. Contact support to change it.'
-  const UNRESOLVED = 'We couldn’t confirm your saved business type. Try again.'
+  const PENDING_TYPE = 'Save or undo your changes to business type.'
   const currentStepIs = (step: number) => screen.findByRole('button', { name: new RegExp(`^Step ${step},.*You are here`) })
   const card = (name: string) => screen.findByRole('button', { name: new RegExp(`${name}$`) })
+  const isChosen = async (name: string) => (await card(name)).getAttribute('aria-pressed') === 'true'
+  const openStep = async (step: number) => {
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Step ${step},`) }))
+    await currentStepIs(step)
+  }
   const toast = () => document.querySelector('[data-slot="toast"]:not([data-ending-style]) [data-slot="toast-title"]')?.textContent ?? ''
-  const profileNames = (type: BusinessTypeReference) => vi.mocked(vendorOnboardingService.getVendorProfile)
-    .mockResolvedValue({ businessName: 'Test Store', businessType: type.name, businessTypeId: type.id, contactNumber: '' })
+  const saveType = () => vi.mocked(vendorOnboardingService.saveBusinessType)
+  const profileNames = (type: { id: number | null; name: string | null }) => vi.mocked(vendorOnboardingService.getVendorProfile)
+    .mockResolvedValue({ businessName: 'Test Store', businessType: type.name, businessTypeId: type.id, contactNumber: '+919876543210' })
   const contextAt = (nextStep: number) => vi.mocked(vendorOnboardingService.getVendorContext).mockResolvedValue(mapVendorContext({
     data: {
       vendor_id: 91, vendor_status: 'ACTIVE', approval_status: 'PENDING', store_identifier: 'test-store', business_name: 'Test Store',
@@ -1424,534 +1447,639 @@ describe('the business type locks once the account holds a category', () => {
       subscription: { limits: { max_categories: 3, max_products: 10, max_skus: 2 }, usage: { skus: 0 } },
     },
   }))
-  /**
-   * Flat global category catalog for tests. Keys are historical business-type ids used only to
-   * assemble fixtures; requests no longer send `business_type_id`.
-   */
-  function listCategories(lists: Record<number, number[]>) {
-    const allIds = [...new Set(Object.values(lists).flat())]
-    vi.mocked(vendorOnboardingService.getCategories).mockImplementation(async (params = {}) => {
-      const ids = allIds
-      return {
-        items: ids.map((id) => ({ id, name: `Category ${id}`, icon: null, businessTypeId: null, description: null, imageUrl: null, displayOrder: id })),
-        pageNumber: params.pageNumber ?? 0, pageSize: params.pageSize ?? 12, totalPages: 1, totalElements: ids.length, lastPage: true,
-      }
+  function listCategories(...ids: number[]) {
+    vi.mocked(vendorOnboardingService.getCategories).mockResolvedValue({
+      items: ids.map((id) => ({ id, name: `Category ${id}`, icon: null, businessTypeId: null, description: null, imageUrl: null, displayOrder: id })),
+      pageNumber: 0, pageSize: 100, totalPages: 1, totalElements: ids.length, lastPage: true,
     })
-  }
-  /** The query of each whole-catalog read the saved-type check makes. */
-  const typeListReads = () => vi.mocked(vendorOnboardingService.getCategories).mock.calls
-    .map(([params]) => params).filter((params) => params?.pageSize === 100)
-  const FLAT_CATALOG_READ = { pageNumber: 0, pageSize: 100, sortBy: 'id', sortOrder: 'ASC' }
-  /** Every category-list read (flat catalog; type id is ignored). */
-  const typeCategoryReads = (_typeId: number) => vi.mocked(vendorOnboardingService.getCategories).mock.calls.length
-  /** A new account: no catalog saved yet. */
-  function emptyAccount() {
-    vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([])
-    vi.mocked(vendorOnboardingService.getVendorProducts).mockResolvedValue([])
-    vi.mocked(vendorOnboardingService.getVendorSkus).mockResolvedValue([])
   }
   const assigned = (...ids: number[]) => vi.mocked(vendorOnboardingService.getVendorCategories)
     .mockResolvedValue(ids.map((id, index) => ({ vendorCategoryId: 500 + index, platformCategoryId: id, name: `Category ${id}`, imageUrl: null })))
-  /** The order of a mock's latest call, across every mock. */
-  const lastCallOrder = (mock: { mock: { invocationCallOrder: number[] } }) => Math.max(...mock.mock.invocationCallOrder)
+  /** An unsubmitted account at a resume position, with its checkout saved too once past Step 8. */
+  function accountAt(nextStep: number) {
+    if (nextStep > 8) vi.mocked(vendorOnboardingService.getCheckoutOptions).mockResolvedValue(READY_CHECKOUT)
+    renderAccount('PENDING', nextStep)
+  }
   const notBusy = () => waitFor(() => expect(screen.getByRole('button', { name: /^(Continue|Save changes)$/ }).hasAttribute('aria-busy')).toBe(false))
+  /** Every read of the account; Step 3's and Step 4's own reference lists do not count. */
+  const accountReads = () => Object.values(accountReadCounts()).reduce((sum, count) => sum + count, 0)
 
   beforeEach(() => {
     // The reference cache is module-level; 48 other keys push an earlier test's list out.
     for (let index = 0; index < 48; index++) writeReferenceCache(`test-filler:${index}`, EMPTY_PAGE, false)
-    // Step 3's picker reads its own first page of nine.
     vi.mocked(vendorOnboardingService.getBusinessTypes).mockResolvedValue({
-      items: [beverages, bakery, others], pageNumber: 0, pageSize: 9, totalPages: 1, totalElements: 3, lastPage: true,
+      items: [beverages, bakery, others].map(listed), pageNumber: 0, pageSize: 9, totalPages: 1, totalElements: 3, lastPage: true,
     })
   })
 
-  it('refuses another type once locked: it warns, keeps the selection and writes nothing', async () => {
-    const save = vi.mocked(vendorOnboardingService.saveBusinessType)
-    renderAccount('PENDING', 5)
-    await currentStepIs(5)
-    fireEvent.click(screen.getByRole('button', { name: /^Step 3,/ }))
-    await currentStepIs(3)
-    const categoryReads = vi.mocked(vendorOnboardingService.getVendorCategories).mock.calls.length
+  it.each([4, 5, 6, 7, 9, 10])('changes a saved type from Step %i, sending only the type and returning there with everything kept', async (from) => {
+    accountAt(from)
+    await currentStepIs(from)
+    await waitFor(() => expect(stepSpinner()).toBeNull())
+    const before = useOnboardingStore.getState()
 
+    await openStep(3)
+    expect(await isChosen('Beverages')).toBe(true)
+    fireEvent.click(await card('Bakery'))
+    expect(await isChosen('Bakery')).toBe(true)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(toast()).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await currentStepIs(from)
+    expect(saveType()).toHaveBeenCalledTimes(1)
+    expect(saveType()).toHaveBeenCalledWith('91', { businessType: 'Bakery' })
+    const { draft, editedSteps, furthestVisitedStep } = useOnboardingStore.getState()
+    expect(draft.business.businessType?.id).toBe(8)
+    expect(draft.categories).toEqual(before.draft.categories)
+    expect(draft.products).toEqual(before.draft.products)
+    expect(draft.skus).toEqual(before.draft.skus)
+    expect(draft.completedSteps).toEqual(before.draft.completedSteps)
+    expect(furthestVisitedStep).toBe(from)
+    // Step 6 may hold the blank size it offers a product without one.
+    expect(editedSteps).toEqual(before.editedSteps)
+
+    // Saved once, it can still be changed.
+    await openStep(3)
+    fireEvent.click(await card('Others'))
+    expect(await isChosen('Others')).toBe(true)
+    expect(toast()).toBe('')
+  })
+
+  it.each([
+    ['PENDING', beverages], ['PENDING', others], ['APPROVED', beverages], ['APPROVED', others],
+  ] as const)('a submitted %s store shows its saved type %j and refuses another, writing nothing', async (approval, type) => {
+    profileNames(type)
+    renderAccount(approval)
+    await currentStepIs(10)
+    await openStep(3)
+
+    expect(await isChosen(type.name)).toBe(true)
     // Locked cards stay focusable and pressable, so the press can say why nothing changes.
     const other = await card('Bakery')
     expect(other.matches(':disabled')).toBe(false)
-    other.focus()
-    expect(document.activeElement).toBe(other)
     fireEvent.click(other)
     await waitFor(() => expect(toast()).toBe(LOCKED))
-    expect(screen.getAllByText(LOCKED)).toHaveLength(1)
-    expect((await card('Beverages')).getAttribute('aria-pressed')).toBe('true')
     expect(other.getAttribute('aria-pressed')).toBe('false')
-    const state = useOnboardingStore.getState()
-    expect(state.savedType).toEqual({ status: 'locked', type: beverages })
-    expect(state.draft.business.businessType).toEqual(beverages)
-    expect(state.editedSteps).not.toContain(3)
-    expect(state.draft.completedSteps).toContain(4)
+    expect(useOnboardingStore.getState().draft.business.businessType).toEqual(type)
 
-    // Saving the unchanged type returns to where the vendor was, without a write.
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    await currentStepIs(5)
-    expect(save).not.toHaveBeenCalled()
-    // `next_step` past Step 4 says categories are saved: Step 3 reads none to know it.
-    expect(vi.mocked(vendorOnboardingService.getVendorCategories).mock.calls.length).toBe(categoryReads)
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await currentStepIs(4)
+    expect(saveType()).not.toHaveBeenCalled()
   })
 
-  it('lets the vendor change the type freely before the first save', async () => {
-    profileNames(others)
-    emptyAccount()
-    renderAccount('PENDING', 3)
-    await currentStepIs(3)
+  it('lets an approved but unsubmitted store change its type', async () => {
+    renderAccount('APPROVED', 7)
+    await currentStepIs(7)
+    await openStep(3)
+    fireEvent.click(await card('Bakery'))
+    expect(await isChosen('Bakery')).toBe(true)
+    expect(toast()).toBe('')
+  })
 
+  it.each(['saved', 'unsaved'])('keeps unsaved categories, products and sizes on a type change and after a reload (type %s)', async (change) => {
+    const PENDING_CATEGORY = -1_000_000
+    accountAt(7)
+    await currentStepIs(7)
+    for (const step of [4, 5, 6]) {
+      await openStep(step)
+      await waitFor(() => expect(useOnboardingStore.getState().loadedSteps).toContain(step))
+    }
+    act(() => {
+      const store = useOnboardingStore.getState()
+      store.updateDraft((draft) => ({ ...draft, categories: [...draft.categories,
+        { id: 20, name: 'Breads', businessTypeId: null, description: null, imageUrl: null, displayOrder: 1 }] }), 4)
+      expect(store.addPendingCategory({ name: 'Home bakes' })).toBe(PENDING_CATEGORY)
+      store.updateDraft((draft) => ({ ...draft, products: [...draft.products,
+        { id: 41, name: 'Rye', categoryId: 20, description: null, imageUrl: null, measurementId: null, measurementName: null }] }), 5)
+      store.updateDraft((draft) => ({ ...draft, skus: [...draft.skus, { ...draft.skus[0]!, id: 'draft-sku-41', productId: 41 }] }), 6)
+    })
+    const catalog = () => {
+      const { draft } = useOnboardingStore.getState()
+      return [draft.categories.map(({ id }) => id), draft.products.map(({ id }) => id), draft.skus.map(({ id }) => id)]
+    }
+    const kept = [[10, 20, PENDING_CATEGORY], [31, 41], ['sku-4001', 'draft-sku-41']]
+
+    await openStep(3)
+    fireEvent.click(await card('Bakery'))
+    expect(catalog()).toEqual(kept)
+    if (change === 'saved') {
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await waitFor(() => expect(saveType()).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(useOnboardingStore.getState().draft.currentStep).not.toBe(3))
+      expect(catalog()).toEqual(kept)
+      profileNames(bakery)
+    }
+
+    act(() => useOnboardingStore.getState().flushPersistence())
+    cleanup()
+    invalidateAll()
+    useOnboardingStore.setState({ persistenceInitialized: false })
+    // The backend moves the position back to Step 4 after a type save; the account keeps its data.
+    vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue(SAVED_CATEGORIES)
+    vi.mocked(vendorOnboardingService.getVendorProducts).mockResolvedValue(SAVED_PRODUCTS)
+    vi.mocked(vendorOnboardingService.getVendorSkus).mockResolvedValue([savedSize])
+    renderAccount('PENDING', change === 'saved' ? 4 : 7)
+    await screen.findByRole('button', { name: /You are here/ })
+    for (const step of [4, 5, 6] as const) {
+      act(() => useOnboardingStore.setState({ furthestVisitedStep: 7 }))
+      fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^Step ${step},`) }))
+      await waitFor(() => expect(useOnboardingStore.getState().loadedSteps).toContain(step))
+    }
+    expect(catalog()).toEqual(kept)
+  })
+
+  it('writes and reads nothing when the vendor changes the type and then changes it back', async () => {
+    accountAt(9)
+    await currentStepIs(9)
+    await openStep(3)
+    fireEvent.click(await card('Bakery'))
+    expect(pendingSteps(useOnboardingStore.getState())).toEqual([3])
+    // The list's copy of the saved type carries an icon and order the vendor record lacks.
     fireEvent.click(await card('Beverages'))
-    fireEvent.click(await card('Bakery'))
-    expect(useOnboardingStore.getState().draft.business.businessType).toEqual(bakery)
-    expect(toast()).not.toBe(LOCKED)
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: null })
+    expect(pendingSteps(useOnboardingStore.getState())).toEqual([])
+    const reads = accountReads()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await currentStepIs(9)
+    expect(saveType()).not.toHaveBeenCalled()
+    // Step 9 already holds its reads, so nothing was read either.
+    expect(accountReads()).toBe(reads)
   })
 
-  it('takes a type saved on another device while the page was away, never sending this tab’s choice', async () => {
+  it('saves categories while a changed type is unsaved, and Step 10 asks to save or undo it', async () => {
+    accountAt(10)
+    listCategories(10, 20)
+    const saveCategories = vi.spyOn(vendorOnboardingService, 'saveCategories').mockResolvedValue(undefined)
+    await currentStepIs(10)
+    expect(screen.queryByText(PENDING_TYPE)).toBeNull()
+    await openStep(3)
+    fireEvent.click(await card('Bakery'))
+
+    await openStep(4)
+    fireEvent.click(await screen.findByRole('button', { name: /Category 20/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(saveCategories).toHaveBeenCalledTimes(1))
+    expect(saveType()).not.toHaveBeenCalled()
+    await waitFor(() => expect(useOnboardingStore.getState().draft.currentStep).not.toBe(4))
+    expect(pendingSteps(useOnboardingStore.getState())).toEqual([3])
+
+    await openStep(10)
+    expect(await screen.findByText(PENDING_TYPE)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Submit for review' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+
+    await openStep(3)
+    fireEvent.click(await card('Beverages'))
+    await openStep(10)
+    expect(screen.queryByText(PENDING_TYPE)).toBeNull()
+  })
+
+  it('does not change the type when a category is saved', async () => {
+    accountAt(4)
+    listCategories(10, 20)
+    vi.spyOn(vendorOnboardingService, 'saveCategories').mockResolvedValue(undefined)
+    await currentStepIs(4)
+    fireEvent.click(await screen.findByRole('button', { name: /Category 20/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await currentStepIs(5)
+
+    await openStep(3)
+    fireEvent.click(await card('Bakery'))
+    expect(await isChosen('Bakery')).toBe(true)
+    expect(toast()).toBe('')
+  })
+
+  it('reads no categories before saving a changed type', async () => {
+    accountAt(4)
+    await currentStepIs(4)
+    await waitFor(() => expect(stepSpinner()).toBeNull())
+    await openStep(3)
+    fireEvent.click(await card('Bakery'))
+    const categories = vi.mocked(vendorOnboardingService.getVendorCategories)
+    const reads = categories.mock.calls.length
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await currentStepIs(4)
+    expect(saveType()).toHaveBeenCalledTimes(1)
+    expect(categories.mock.calls.length).toBe(reads)
+  })
+
+  describe('an unsaved change after the page was away', () => {
+    async function changeThenLeave() {
+      accountAt(9)
+      await currentStepIs(9)
+      await openStep(3)
+      // Saved in this visit first, so the saved value is the list's copy, not the record's.
+      fireEvent.click(await card('Bakery'))
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await currentStepIs(9)
+      profileNames(bakery)
+      await openStep(3)
+      fireEvent.click(await card('Others'))
+      act(() => hideAndShowTab())
+    }
+
+    it('is saved while the account still holds the type it started from', async () => {
+      await changeThenLeave()
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+      await currentStepIs(9)
+      expect(saveType()).toHaveBeenLastCalledWith('91', { businessType: 'Others' })
+      expect(useOnboardingStore.getState().draft.business.businessType?.id).toBe(30)
+    })
+
+    it('gives way to a type saved elsewhere, writing nothing', async () => {
+      await changeThenLeave()
+      profileNames(beverages)
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+      await currentStepIs(9)
+      expect(saveType()).toHaveBeenCalledTimes(1)
+      expect(useOnboardingStore.getState().draft.business.businessType).toEqual(beverages)
+      expect(pendingSteps(useOnboardingStore.getState())).toEqual([])
+    })
+  })
+
+  it('takes a type saved on another device while the page was away, never sending this tab’s first choice', async () => {
     profileNames(others)
-    emptyAccount()
-    listCategories({ 7: [10], 8: [20], 30: [301] })
-    renderAccount('PENDING', 3)
+    accountAt(3)
     await currentStepIs(3)
     fireEvent.click(await card('Bakery'))
-    // Another device saves Beverages and moves on.
     contextAt(4)
     profileNames(beverages)
 
     act(() => hideAndShowTab())
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
 
-    await waitFor(() => expect(useOnboardingStore.getState().draft.business.businessType).toEqual(beverages))
+    // Saved there already: sending it again would move the account's progress back to Step 4.
+    await currentStepIs(4)
+    expect(useOnboardingStore.getState().draft.business.businessType).toEqual(beverages)
+    expect(useOnboardingStore.getState().draft.completedSteps).toContain(3)
     await notBusy()
-    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'open' })
-    expect(vendorOnboardingService.saveBusinessType).not.toHaveBeenCalledWith('91', { businessType: 'Bakery' })
-    expect(toast()).not.toBe(LOCKED)
+    expect(saveType()).not.toHaveBeenCalled()
+    expect(toast()).toBe('')
   })
 
-  it('saves Step 9 on the first press after the page was away, without checking an unsettled Others type', async () => {
-    // Others was saved on another device, so only the category check could confirm it.
+  it('still saves a first choice of Others after an away while the account has not saved Step 3', async () => {
     profileNames(others)
-    listCategories({ 7: [10], 8: [20], 30: [301] })
-    vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([])
-    // Step 10 checks the type once it opens; only Others list reads made before the write count.
-    // (The assigned categories are prefetched for Step 10 alongside the save regardless.)
-    let othersReadsAtSave = -1
-    const save = vi.spyOn(vendorOnboardingService, 'saveStorefront').mockImplementation(async () => {
-      othersReadsAtSave = typeCategoryReads(30)
-    })
-    renderAccount('PENDING', 9, 2, 1, false, undefined, 'INACTIVE')
-    await currentStepIs(9)
-    await waitFor(() => expect(continueDisabled('Review readiness')).toBe(false))
-    act(() => {
-      useOnboardingStore.getState().updateDraft((draft) => ({
-        ...draft, storefront: { ...draft.storefront, businessLocation: 'Test Market' },
-      }), 9)
-      useOnboardingStore.getState().updateRuntime({ orderWhatsapp: '9876543210' })
-    })
-    const othersReadsBefore = typeCategoryReads(30)
+    accountAt(3)
+    await currentStepIs(3)
+    fireEvent.click(await card('Others'))
 
     act(() => hideAndShowTab())
-    fireEvent.click(screen.getByRole('button', { name: 'Review readiness' }))
-
-    await currentStepIs(10)
-    expect(save).toHaveBeenCalledTimes(1)
-    expect(othersReadsAtSave).toBe(othersReadsBefore)
-  })
-
-  it('before a category is saved, takes the record’s type as current and stays open', async () => {
-    vi.mocked(vendorOnboardingService.getVendorProfile)
-      .mockResolvedValue({ businessName: 'Test Store', businessType: 'Juices (old name)', businessTypeId: 7, contactNumber: '' })
-    emptyAccount()
-    listCategories({ 7: [10], 8: [20], 30: [301] })
-    renderAccount('PENDING', 4)
-    await currentStepIs(4)
-
-    await waitFor(() => expect(useOnboardingStore.getState().loadedSteps).toContain(4))
-    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'open' })
-    expect(useOnboardingStore.getState().draft.business.businessType).toEqual({ id: 7, name: 'Juices (old name)', icon: null, displayOrder: null })
-    expect(typeListReads()).toEqual([])
-    expect(vendorOnboardingService.getBusinessTypes).not.toHaveBeenCalled()
-  })
-
-  it('lets a saved type with no categories change, and Continue re-saves it after reading the categories', async () => {
-    emptyAccount()
-    listCategories({ 7: [10], 8: [20] })
-    renderAccount('PENDING', 4)
-    await currentStepIs(4)
-    fireEvent.click(screen.getByRole('button', { name: /^Step 3,/ }))
-    await currentStepIs(3)
-
-    fireEvent.click(await card('Bakery'))
-    expect(useOnboardingStore.getState().draft.business.businessType).toEqual(bakery)
-    expect(toast()).not.toBe(LOCKED)
-    const categories = vi.mocked(vendorOnboardingService.getVendorCategories)
-    const readsBefore = categories.mock.calls.length
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-
-    await currentStepIs(4)
-    const save = vi.mocked(vendorOnboardingService.saveBusinessType)
-    expect(save).toHaveBeenCalledWith('91', { businessType: 'Bakery' })
-    // The categories were read again before the type was sent.
-    expect(categories.mock.calls.length).toBe(readsBefore + 1)
-    expect(lastCallOrder(categories)).toBeLessThan(save.mock.invocationCallOrder[0]!)
-    expect(await screen.findByRole('button', { name: /Category 20/ })).toBeTruthy()
-    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'open' })
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: null })
-  })
-
-  it('locks the type once the first category save lands, without reading the vendor record first', async () => {
-    profileNames(bakery)
-    emptyAccount()
-    listCategories({ 7: [10], 8: [20] })
-    const saveCategories = vi.spyOn(vendorOnboardingService, 'saveCategories').mockResolvedValue(undefined)
-    renderAccount('PENDING', 4)
-    await currentStepIs(4)
-    fireEvent.click(await screen.findByRole('button', { name: /Category 20/ }))
-    const profile = vi.mocked(vendorOnboardingService.getVendorProfile)
-    const profileReads = profile.mock.calls.length
-
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-    await currentStepIs(5)
-    expect(saveCategories).toHaveBeenCalledWith('91', [20])
-    // No guard read: a type changed on another device before this save goes undetected.
-    expect(profile.mock.calls.length).toBe(profileReads)
-    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: bakery })
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: bakery })
 
-    fireEvent.click(screen.getByRole('button', { name: /^Step 3,/ }))
-    await currentStepIs(3)
-    fireEvent.click(await card('Beverages'))
-    await waitFor(() => expect(toast()).toBe(LOCKED))
-    expect(useOnboardingStore.getState().draft.business.businessType).toEqual(bakery)
-    expect(vendorOnboardingService.saveBusinessType).not.toHaveBeenCalled()
+    await currentStepIs(4)
+    expect(saveType()).toHaveBeenCalledTimes(1)
+    expect(saveType()).toHaveBeenCalledWith('91', { businessType: 'Others' })
   })
 
-  it('locks the type when a category save lands after the vendor left Step 4', async () => {
-    profileNames(bakery)
-    emptyAccount()
-    listCategories({ 8: [20] })
-    const saved = deferred<undefined>()
-    vi.spyOn(vendorOnboardingService, 'saveCategories').mockReturnValue(saved.promise)
-    renderAccount('PENDING', 4)
-    await currentStepIs(4)
-    fireEvent.click(await screen.findByRole('button', { name: /Category 20/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-    await waitFor(() => expect(vendorOnboardingService.saveCategories).toHaveBeenCalledTimes(1))
+  describe('the store’s status before a changed type is saved', () => {
+    const readContext = () => vi.mocked(vendorOnboardingService.getVendorContext)
+    const contextReads = () => readContext().mock.calls.length
+    const submittedContext = (approval: string) => mapVendorContext({
+      data: {
+        vendor_id: 91, vendor_status: 'ACTIVE', approval_status: approval, store_identifier: 'test-store', business_name: 'Test Store',
+        onboarding: { status: 'COMPLETED', next_step: 11 },
+        subscription: { limits: { max_categories: 3, max_products: 10, max_skus: 2 }, usage: { skus: 1 } },
+      },
+    })
+    const inProgress = async () => (await readContext().mock.results[0]!.value) as ReturnType<typeof mapVendorContext>
+    /** A changed type on Step 3, reached from Step 9, with the page never away. */
+    async function changeType() {
+      accountAt(9)
+      await currentStepIs(9)
+      await openStep(3)
+      fireEvent.click(await card('Bakery'))
+    }
+    const press = () => fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
-    fireEvent.click(screen.getByRole('button', { name: /^Step 3,/ }))
-    await currentStepIs(3)
-    await act(async () => saved.resolve(undefined))
+    it.each([3, 9])('is read again without an away, and alone, before the save (Step %i account)', async (position) => {
+      if (position === 3) profileNames(others)
+      accountAt(position)
+      await currentStepIs(position)
+      if (position !== 3) await openStep(3)
+      fireEvent.click(await card('Bakery'))
+      const before = accountReadCounts()
+      const context = await inProgress()
+      const read = deferred<typeof context>()
+      readContext().mockReturnValueOnce(read.promise)
 
-    await waitFor(() => expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: bakery }))
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: bakery })
+      fireEvent.click(screen.getByRole('button', { name: position === 3 ? 'Continue' : 'Save changes' }))
+      await waitFor(() => expect(contextReads()).toBe(before.getVendorContext! + 1))
+      expect(accountReadCounts()).toEqual({ ...before, getVendorContext: before.getVendorContext! + 1 })
+      expect(saveType()).not.toHaveBeenCalled()
+
+      await act(async () => read.resolve(context))
+      await currentStepIs(position === 3 ? 4 : 9)
+      expect(saveType()).toHaveBeenCalledTimes(1)
+      expect(saveType()).toHaveBeenCalledWith('91', { businessType: 'Bakery' })
+    })
+
+    it('does not join a context read that started before the press', async () => {
+      await changeType()
+      const context = await inProgress()
+      const earlier = deferred<typeof context>()
+      invalidateVendorContext('91')
+      void loadVendorContext('91', () => earlier.promise)
+      const reads = contextReads()
+
+      press()
+      await currentStepIs(9)
+      expect(contextReads()).toBe(reads + 1)
+      expect(saveType()).toHaveBeenCalledTimes(1)
+    })
+
+    it('is read once, with the vendor record, after an away', async () => {
+      await changeType()
+      const before = accountReadCounts()
+      act(() => hideAndShowTab())
+      press()
+      await currentStepIs(9)
+      expect(accountReadCounts()).toEqual({
+        ...before, getVendorContext: before.getVendorContext! + 1, getVendorProfile: before.getVendorProfile! + 1,
+      })
+      expect(saveType()).toHaveBeenCalledTimes(1)
+    })
+
+    it('is not read for an unchanged type, even after an away', async () => {
+      accountAt(9)
+      await currentStepIs(9)
+      await openStep(3)
+      await card('Bakery')
+      const before = accountReadCounts()
+      press()
+      await currentStepIs(9)
+      await openStep(3)
+      act(() => hideAndShowTab())
+      press()
+      await currentStepIs(9)
+      expect(accountReadCounts()).toEqual(before)
+      expect(saveType()).not.toHaveBeenCalled()
+    })
+
+    it('is not read when no type is chosen', async () => {
+      profileNames(others)
+      accountAt(3)
+      await currentStepIs(3)
+      await card('Bakery')
+      const before = accountReadCounts()
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+      await waitFor(() => expect(toast()).toMatch(/^Choose /))
+      expect(accountReadCounts()).toEqual(before)
+    })
+
+    it.each([
+      ['PENDING', false], ['APPROVED', false], ['PENDING', true], ['APPROVED', true],
+    ] as const)('refuses the change when another device submitted the store (%s, away %s), showing the type it locked', async (approval, away) => {
+      await changeType()
+      // The other device also changed the type before it submitted.
+      profileNames(others)
+      readContext().mockResolvedValue(submittedContext(approval))
+      if (away) act(() => hideAndShowTab())
+      press()
+
+      await currentStepIs(10)
+      expect(saveType()).not.toHaveBeenCalled()
+      await openStep(3)
+      await waitFor(async () => expect(await isChosen('Others')).toBe(true))
+      expect(await isChosen('Bakery')).toBe(false)
+      fireEvent.click(await card('Bakery'))
+      await waitFor(() => expect(toast()).toBe(LOCKED))
+      expect(useOnboardingStore.getState().draft.business.businessType).toEqual(others)
+      expect(pendingSteps(useOnboardingStore.getState())).toEqual([])
+    })
+
+    it('keeps the choice and shows an error when the read fails, then reads again on the next press', async () => {
+      await changeType()
+      const reads = contextReads()
+      readContext().mockRejectedValueOnce(new Error('Could not reach the server'))
+      press()
+      expect((await screen.findAllByText('Could not reach the server')).length).toBeGreaterThan(0)
+      await notBusy()
+      expect(saveType()).not.toHaveBeenCalled()
+      expect(await isChosen('Bakery')).toBe(true)
+      expect(pendingSteps(useOnboardingStore.getState())).toEqual([3])
+
+      press()
+      await currentStepIs(9)
+      expect(contextReads()).toBe(reads + 2)
+      expect(saveType()).toHaveBeenCalledTimes(1)
+      expect(saveType()).toHaveBeenCalledWith('91', { businessType: 'Bakery' })
+    })
+
+    it('saves once when pressed twice', async () => {
+      await changeType()
+      const context = await inProgress()
+      const read = deferred<typeof context>()
+      readContext().mockReturnValue(read.promise)
+      press()
+      press()
+      await act(async () => read.resolve(context))
+      await currentStepIs(9)
+      expect(saveType()).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(['opens another step', 'opens another step and returns', 'leaves setup'])('writes nothing when the vendor %s during the read', async (leaving) => {
+      await changeType()
+      const context = await inProgress()
+      const read = deferred<typeof context>()
+      const reads = contextReads()
+      readContext().mockReturnValueOnce(read.promise)
+      press()
+      await waitFor(() => expect(contextReads()).toBe(reads + 1))
+      if (leaving === 'leaves setup') cleanup()
+      else {
+        await openStep(9)
+        if (leaving !== 'opens another step') await openStep(3)
+      }
+      await act(async () => read.resolve(context))
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+      expect(saveType()).not.toHaveBeenCalled()
+      expect(useOnboardingStore.getState().draft.business.businessType?.id).toBe(8)
+      expect(pendingSteps(useOnboardingStore.getState())).toEqual([3])
+    })
   })
 
-  it('locks the type on a retry with nothing new to assign after a lost response', async () => {
-    profileNames(bakery)
-    emptyAccount()
-    listCategories({ 8: [20] })
-    const saveCategories = vi.spyOn(vendorOnboardingService, 'saveCategories').mockRejectedValue(new Error('Network Error'))
-    renderAccount('PENDING', 4)
-    await currentStepIs(4)
-    fireEvent.click(await screen.findByRole('button', { name: /Category 20/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-    await waitFor(() => expect(saveCategories).toHaveBeenCalledTimes(1))
-    await notBusy()
-    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'open' })
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: null })
-
-    // The assignment landed after all: the retry finds nothing new to send.
-    assigned(20)
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-    await currentStepIs(5)
-    expect(saveCategories).toHaveBeenCalledTimes(1)
-    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: bakery })
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: bakery })
-  })
-
-  it('refuses a Step 3 type save once the categories read before it finds one assigned elsewhere', async () => {
-    emptyAccount()
-    renderAccount('PENDING', 4)
-    await currentStepIs(4)
-    fireEvent.click(screen.getByRole('button', { name: /^Step 3,/ }))
-    await currentStepIs(3)
-    fireEvent.click(await card('Bakery'))
-    // Another tab saves a Beverages category meanwhile.
-    assigned(10)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    await waitFor(() => expect(toast()).toBe(LOCKED))
-    await notBusy()
-    expect(vendorOnboardingService.saveBusinessType).not.toHaveBeenCalled()
-    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: beverages })
-    expect(useOnboardingStore.getState().draft.business.businessType).toEqual(beverages)
-    await currentStepIs(3)
-  })
-
-  it('locks to the type this visit saved, not the vendor record read before it, once a category is assigned elsewhere', async () => {
-    profileNames(beverages)
-    emptyAccount()
-    listCategories({ 7: [10], 8: [20], 30: [301] })
-    renderAccount('PENDING', 4)
-    await currentStepIs(4)
-    fireEvent.click(screen.getByRole('button', { name: /^Step 3,/ }))
-    await currentStepIs(3)
-    fireEvent.click(await card('Bakery'))
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    await currentStepIs(4)
-    const save = vi.mocked(vendorOnboardingService.saveBusinessType)
-    expect(save).toHaveBeenCalledWith('91', { businessType: 'Bakery' })
-
-    fireEvent.click(screen.getByRole('button', { name: /^Step 3,/ }))
-    await currentStepIs(3)
-    // Another device assigns a Bakery category meanwhile.
-    assigned(20)
-    fireEvent.click(await card('Others'))
-    fireEvent.click(screen.getByRole('button', { name: /^(Continue|Save changes)$/ }))
-
-    await waitFor(() => expect(toast()).toBe(LOCKED))
-    await notBusy()
-    expect(save).toHaveBeenCalledTimes(1)
-    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: bakery })
-    expect(useOnboardingStore.getState().draft.business.businessType).toEqual(bakery)
-    // The category was saved on another device, so this browser records no category save.
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: null })
-  })
-
-  it('asks for an unsaved Step 3 change to be saved before the first category save, reading nothing', async () => {
-    emptyAccount()
-    listCategories({ 7: [10], 8: [20] })
-    const saveCategories = vi.spyOn(vendorOnboardingService, 'saveCategories').mockResolvedValue(undefined)
-    renderAccount('PENDING', 4)
-    await currentStepIs(4)
-    fireEvent.click(screen.getByRole('button', { name: /^Step 3,/ }))
-    await currentStepIs(3)
-    fireEvent.click(await card('Bakery'))
-    fireEvent.click(screen.getByRole('button', { name: /^Step 4,/ }))
-    await currentStepIs(4)
-    fireEvent.click(await screen.findByRole('button', { name: /Category 20/ }))
-    const profileReads = vi.mocked(vendorOnboardingService.getVendorProfile).mock.calls.length
-
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-    expect((await screen.findAllByText('Save or undo your changes to business type.')).length).toBeGreaterThan(0)
-    expect(saveCategories).not.toHaveBeenCalled()
-    expect(vi.mocked(vendorOnboardingService.getVendorProfile).mock.calls.length).toBe(profileReads)
-    await currentStepIs(4)
-  })
-
-  it('ignores an older record of this browser while the account holds no category', async () => {
-    recordConfirmedType('91', dairy)
-    emptyAccount()
-    renderAccount('PENDING', 4)
-    await currentStepIs(4)
-    await waitFor(() => expect(useOnboardingStore.getState().loadedSteps).toContain(4))
-    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'open' })
-    expect(useOnboardingStore.getState().draft.business.businessType).toEqual(beverages)
-
-    fireEvent.click(screen.getByRole('button', { name: /^Step 3,/ }))
-    await currentStepIs(3)
-    fireEvent.click(await card('Bakery'))
-    expect(useOnboardingStore.getState().draft.business.businessType).toEqual(bakery)
-    expect(toast()).not.toBe(LOCKED)
-  })
-
-  it('re-sends a Step 3 save whose response was lost, keeping the choice open', async () => {
+  it('preselects nothing for a new vendor whose record already says Others', async () => {
     profileNames(others)
-    emptyAccount()
-    listCategories({ 8: [20] })
-    const save = vi.mocked(vendorOnboardingService.saveBusinessType)
-    save.mockRejectedValueOnce(new Error('Network Error'))
-    renderAccount('PENDING', 3)
+    accountAt(3)
     await currentStepIs(3)
+    for (const name of ['Beverages', 'Bakery', 'Others']) expect(await isChosen(name)).toBe(false)
+
+    fireEvent.click(await card('Others'))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await currentStepIs(4)
+    expect(saveType()).toHaveBeenCalledWith('91', { businessType: 'Others' })
+  })
+
+  it.each([4, 7])('shows Others as the saved type at Step %i and lets it change, checking no category list', async (from) => {
+    profileNames(others)
+    accountAt(from)
+    await currentStepIs(from)
+    await openStep(3)
+    expect(await isChosen('Others')).toBe(true)
+    expect(vi.mocked(vendorOnboardingService.getCategories).mock.calls.length).toBe(from === 4 ? 1 : 0)
+    fireEvent.click(await card('Beverages'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await currentStepIs(from)
+    expect(saveType()).toHaveBeenCalledWith('91', { businessType: 'Beverages' })
+  })
+
+  it('lets a vendor whose record has no type id choose one and continue', async () => {
+    profileNames({ id: null, name: 'Beverages' })
+    accountAt(7)
+    await currentStepIs(7)
+    await openStep(3)
+    for (const name of ['Beverages', 'Bakery', 'Others']) expect(await isChosen(name)).toBe(false)
+
     fireEvent.click(await card('Bakery'))
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await currentStepIs(7)
+    expect(saveType()).toHaveBeenCalledWith('91', { businessType: 'Bakery' })
+    await openStep(4)
+    expect(await screen.findByLabelText('Search category')).toBeTruthy()
+  })
 
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+  it.each(['PENDING', 'APPROVED'])('opens Step 4 of a submitted %s store whose record has no type id, as Step 3 offers no choice', async (approval) => {
+    profileNames({ id: null, name: 'Beverages' })
+    listCategories(10, 20)
+    const saveCategories = vi.spyOn(vendorOnboardingService, 'saveCategories').mockResolvedValue(undefined)
+    renderAccount(approval)
+    await currentStepIs(10)
+    await openStep(4)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Category 20/ }))
+    expect(screen.queryByText('Choose a business type first')).toBeNull()
+    // The list was read once, with the step's other reads.
+    expect(vendorOnboardingService.getCategories).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }))
+    await waitFor(() => expect(saveCategories).toHaveBeenCalledWith('91', [20]))
+  })
+
+  it('still asks an unsubmitted store for a type before Step 4', async () => {
+    profileNames({ id: null, name: 'Beverages' })
+    accountAt(7)
+    await currentStepIs(7)
+    await openStep(4)
+    expect(await screen.findByText('Choose a business type first')).toBeTruthy()
+    expect(screen.queryByLabelText('Search category')).toBeNull()
+  })
+
+  it('shows a load error when Step 3’s vendor record read fails, and the saved type after Try again', async () => {
+    vi.mocked(vendorOnboardingService.getVendorProfile).mockRejectedValueOnce(new Error('down'))
+    accountAt(4)
+    await currentStepIs(4)
+    await openStep(3)
+    expect(await screen.findByText('Something went wrong')).toBeTruthy()
+    expect(document.getElementById('business-type')).toBeNull()
+    expect(continueDisabled('Save changes')).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await isChosen('Beverages')).toBe(true)
+    expect(screen.queryByText('Something went wrong')).toBeNull()
+    expect(continueDisabled('Save changes')).toBe(false)
+  })
+
+  it.each([beverages, others])('does not block a vendor whose saved category is no longer listed (type %j)', async (type) => {
+    profileNames(type)
+    accountAt(10)
+    assigned(10, 99)
+    listCategories(10, 11)
+    await currentStepIs(10)
+    expect((await screen.findAllByText(/ready|readiness/i)).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Contact support/)).toBeNull()
+
+    for (const step of [4, 5, 6]) {
+      await openStep(step)
+      await waitFor(() => expect(stepSpinner()).toBeNull())
+      expect(continueDisabled('Save changes')).toBe(false)
+      expect(screen.queryByText(/Contact support/)).toBeNull()
+    }
+    expect(useOnboardingStore.getState().draft.categories.map(({ id, businessTypeId }) => [id, businessTypeId]))
+      .toEqual([[10, null], [99, null]])
+  })
+
+  it('keeps the choice when a type save fails, and sends it again on the next press', async () => {
+    accountAt(9)
+    await currentStepIs(9)
+    await openStep(3)
+    saveType().mockRejectedValueOnce(apiErrorFromResponse(400, { success: false, status: 400, message: 'Invalid business type' }))
+    fireEvent.click(await card('Bakery'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(saveType()).toHaveBeenCalledTimes(1))
     await notBusy()
-    expect(screen.getAllByText(/Network Error|Could not save this step/).length).toBeGreaterThan(0)
-    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'open' })
+    expect(screen.getAllByText(/Invalid business type|Could not save this step/).length).toBeGreaterThan(0)
+    expect(await isChosen('Bakery')).toBe(true)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-    await currentStepIs(4)
-    expect(save).toHaveBeenCalledTimes(2)
-    expect(save).toHaveBeenLastCalledWith('91', { businessType: 'Bakery' })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await currentStepIs(9)
+    expect(saveType()).toHaveBeenCalledTimes(2)
+    expect(saveType()).toHaveBeenLastCalledWith('91', { businessType: 'Bakery' })
   })
 
-  it('reads the categories once for Step 3 at `next_step` 4, and Step 4 reuses them', async () => {
-    emptyAccount()
-    renderAccount('PENDING', 4)
-    await currentStepIs(4)
-    await waitFor(() => expect(useOnboardingStore.getState().loadedSteps).toContain(4))
-    const categories = vi.mocked(vendorOnboardingService.getVendorCategories)
-    expect(categories).toHaveBeenCalledTimes(1)
-
-    fireEvent.click(screen.getByRole('button', { name: /^Step 3,/ }))
-    await currentStepIs(3)
-    fireEvent.click(screen.getByRole('button', { name: /^Step 4,/ }))
-    await currentStepIs(4)
-    expect(categories).toHaveBeenCalledTimes(1)
-  })
-
-  describe('in demo mode', () => {
+  it('in demo mode, keeps the type editable after the simulated category save, with the picks kept', async () => {
     const grocery = { id: -101, name: 'Grocery & essentials', icon: null, displayOrder: 1 }
     const freshProduce = { id: -201, businessTypeId: -101, name: 'Fresh produce', description: 'Everyday fruit and vegetables', imageUrl: null, displayOrder: 1 }
-
-    function renderDemoAt(step: 3 | 4) {
-      vi.stubEnv('VITE_USE_API', 'false')
-      configureApiClient({ useApi: false })
-      useOnboardingStore.setState({
-        draft: {
-          ...createEmptyOnboardingDraft(),
-          catalogSource: 'sample',
-          mobileVerified: true,
-          currentStep: step,
-          completedSteps: ([1, 2, 3] as OnboardingStep[]).filter((done) => done < step),
-          business: { businessType: grocery, businessName: 'Test Store' },
-        },
-        furthestVisitedStep: step,
-        draftOwnerId: '91',
-      })
-      render(<MemoryRouter><OnboardingWizard /></MemoryRouter>)
-    }
-
-    it('keeps a simulated Step 3 save open and locks at the simulated category save', async () => {
-      renderDemoAt(3)
-      await currentStepIs(3)
-      fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-      await currentStepIs(4)
-      expect(useOnboardingStore.getState().savedType).toEqual({ status: 'open' })
-      expect(readSavedTypeRecord('91')).toEqual({ confirmed: null })
-
-      act(() => useOnboardingStore.getState().updateDraft((draft) => ({ ...draft, categories: [freshProduce] }), 4))
-      fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-      await currentStepIs(5)
-      expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: grocery })
-      expect(readSavedTypeRecord('91')).toEqual({ confirmed: grocery })
-      expect(vendorOnboardingService.saveBusinessType).not.toHaveBeenCalled()
+    vi.stubEnv('VITE_USE_API', 'false')
+    configureApiClient({ useApi: false })
+    useOnboardingStore.setState({
+      draft: {
+        ...createEmptyOnboardingDraft(),
+        catalogSource: 'sample', mobileVerified: true, currentStep: 3, completedSteps: [1, 2] as OnboardingStep[],
+        business: { businessType: grocery, businessName: 'Test Store' },
+      },
+      furthestVisitedStep: 3, draftOwnerId: '91',
     })
-
-    it('ignores an older simulated record until Step 4 is saved', async () => {
-      recordConfirmedType('91', grocery)
-      renderDemoAt(3)
-      await currentStepIs(3)
-      expect(useOnboardingStore.getState().savedType).toEqual({ status: 'open' })
-    })
-  })
-
-  it('reopens the choice at once when the server refuses a Step 3 save', async () => {
-    profileNames(others)
-    emptyAccount()
-    vi.mocked(vendorOnboardingService.saveBusinessType).mockRejectedValue(apiErrorFromResponse(400, { success: false, status: 400, message: 'Invalid business type' }))
-    renderAccount('PENDING', 3)
+    render(<MemoryRouter><OnboardingWizard /></MemoryRouter>)
     await currentStepIs(3)
-    fireEvent.click(await card('Bakery'))
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await currentStepIs(4)
+    act(() => useOnboardingStore.getState().updateDraft((draft) => ({ ...draft, categories: [freshProduce] }), 4))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await currentStepIs(5)
 
-    await waitFor(() => expect(vendorOnboardingService.saveBusinessType).toHaveBeenCalledTimes(1))
-    await notBusy()
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: null })
-    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'open' })
-    fireEvent.click(await card('Beverages'))
-    expect(useOnboardingStore.getState().draft.business.businessType).toEqual(beverages)
+    await openStep(3)
+    const other = (await screen.findAllByRole('button', { pressed: false })).find((button) => button.closest('#business-type'))!
+    fireEvent.click(other)
+    expect(toast()).toBe('')
+    expect(other.getAttribute('aria-pressed')).toBe('true')
+    expect(useOnboardingStore.getState().draft.categories).toEqual([freshProduce])
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await currentStepIs(5)
+    expect(saveType()).not.toHaveBeenCalled()
   })
 
-  it('resumes a vendor who chose Others past Step 3, locked to Others by the assigned categories', async () => {
-    profileNames(others)
-    vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([
-      { vendorCategoryId: 500, platformCategoryId: 301, name: 'Misc', imageUrl: null },
-    ])
-    vi.mocked(vendorOnboardingService.getVendorProducts).mockResolvedValue([
-      { vendorProductId: 900, platformProductId: 31, platformCategoryId: 301, name: 'Test Juice', measurementId: 2 },
-    ])
-    listCategories({ 7: [10, 11], 8: [20], 30: [301] })
-    renderAccount('PENDING', 4)
+  it('in demo mode, leaves nothing unsaved after a reload when the type is changed and changed back', async () => {
+    vi.stubEnv('VITE_USE_API', 'false')
+    configureApiClient({ useApi: false })
+    const empty = createEmptyOnboardingDraft()
+    const grocery = { id: -101, name: 'Grocery & essentials', icon: null, displayOrder: 1 }
+    useOnboardingStore.setState({
+      draft: {
+        ...empty, catalogSource: 'sample', mobileVerified: true, currentStep: 10,
+        completedSteps: [1, 2, 3, 4, 5, 6, 7, 8, 9] as OnboardingStep[],
+        business: { businessType: grocery, businessName: 'Test Store' },
+      },
+      furthestVisitedStep: 10, draftOwnerId: '91', persistenceInitialized: true, persistenceStatus: 'saving',
+    })
+    act(() => useOnboardingStore.getState().flushPersistence())
+    useOnboardingStore.setState({ persistenceInitialized: false })
+    render(<MemoryRouter><OnboardingWizard /></MemoryRouter>)
+    await screen.findByRole('button', { name: /You are here/ })
 
-    await currentStepIs(4)
-    // Step 4 lists the flat catalog, with the saved category chosen.
-    expect((await screen.findByRole('button', { name: /Misc|Category 301/ })).getAttribute('aria-pressed')).toBe('true')
-    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: others })
-    expect(useOnboardingStore.getState().draft.business.businessType).toEqual(others)
-    // Categories are flat — the check reads GET /v1/categories/ with no business_type_id.
-    expect(typeListReads()).toEqual([FLAT_CATALOG_READ])
-    expect(typeCategoryReads(30)).toBe(1)
-    expect(useOnboardingStore.getState().catalogMixed).toBe(false)
-
-    fireEvent.click(screen.getByRole('button', { name: /^Step 3,/ }))
-    await currentStepIs(3)
-    expect((await card('Others')).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(await card('Beverages'))
-    await waitFor(() => expect(toast()).toBe(LOCKED))
-    expect(useOnboardingStore.getState().draft.business.businessType).toEqual(others)
-
-    // The answer is recorded, so a later entry tells it without reading every list again.
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: others })
-    cleanup()
-    invalidateAll()
-    vi.mocked(vendorOnboardingService.getCategories).mockClear()
-    vi.mocked(vendorOnboardingService.getBusinessTypes).mockClear()
-    renderAccount('PENDING', 4)
-    await currentStepIs(4)
-    expect((await screen.findByRole('button', { name: /Misc/ })).getAttribute('aria-pressed')).toBe('true')
-    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: others })
-    expect(typeListReads()).toEqual([])
-    expect(vendorOnboardingService.getBusinessTypes).not.toHaveBeenCalled()
+    await openStep(3)
+    const saved = await screen.findByRole('button', { name: /Grocery & essentials/ })
+    const other = screen.getAllByRole('button', { pressed: false }).find((button) => button.closest('#business-type'))!
+    fireEvent.click(other)
+    expect(pendingSteps(useOnboardingStore.getState())).toContain(3)
+    fireEvent.click(saved)
+    expect(saved.getAttribute('aria-pressed')).toBe('true')
+    expect(pendingSteps(useOnboardingStore.getState())).not.toContain(3)
   })
 
-  it('locks Others when assigned categories are on the flat catalog (types no longer own category lists)', async () => {
-    profileNames(others)
-    vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([
-      { vendorCategoryId: 500, platformCategoryId: 20, name: 'Breads', imageUrl: null },
-    ])
-    vi.mocked(vendorOnboardingService.getVendorProducts).mockResolvedValue([])
-    vi.mocked(vendorOnboardingService.getVendorSkus).mockResolvedValue([])
-    listCategories({ 7: [10, 11], 8: [20, 21], 30: [301] })
-    renderAccount('PENDING', 4)
-
-    await currentStepIs(4)
-    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: others })
-    expect(typeListReads()).toEqual([FLAT_CATALOG_READ])
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: others })
-    expect(useOnboardingStore.getState().catalogMixed).toBe(false)
-  })
-
-  it('resolves a record without `business_type_id` as unresolved without reading any category list', async () => {
-    vi.mocked(vendorOnboardingService.getVendorProfile)
-      .mockResolvedValue({ businessName: 'Test Store', businessType: 'Beverages', businessTypeId: null, contactNumber: '' })
-    vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([
-      { vendorCategoryId: 500, platformCategoryId: 10, name: 'Juices', imageUrl: null },
-    ])
-    vi.mocked(vendorOnboardingService.getVendorProducts).mockResolvedValue([])
-    vi.mocked(vendorOnboardingService.getVendorSkus).mockResolvedValue([])
-    listCategories({ 7: [10, 11], 8: [20, 21], 30: [301] })
-    renderAccount('PENDING', 4)
-
-    await currentStepIs(4)
-    expect(await screen.findByText(UNRESOLVED)).toBeTruthy()
-    expect(vendorOnboardingService.getCategories).not.toHaveBeenCalled()
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: null })
-  })
-
-  it('records no type when the record names one, and none the categories cannot settle', async () => {
-    renderAccount('PENDING', 4)
-    await currentStepIs(4)
-    await waitFor(() => expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: beverages }))
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: null })
-
-    cleanup()
-    invalidateAll()
-    profileNames(others)
-    // Flat catalog includes every category id — Others locks from membership on that list.
-    listCategories({ 7: [10], 8: [10], 30: [301] })
-    renderAccount('PENDING', 4)
-    await waitFor(() => expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: others }))
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: others })
-  })
-
-  describe('drafts left by the old type change', () => {
-    const MIXED = 'Your catalog has categories from more than one business type. Contact support to continue.'
+  describe('a draft from when categories belonged to a business type', () => {
     const PENDING_CATEGORY = -1_000_001
     const PENDING_PRODUCT = -1_000_002
     const category = (id: number, businessTypeId: number, pending?: true) => ({
@@ -1966,10 +2094,9 @@ describe('the business type locks once the account holds a category', () => {
     })
 
     /**
-     * What a vendor's browser held after the old behaviour: Beverages saved with its catalog,
-     * then Bakery chosen and never saved, with Bakery categories (one listed, one authored),
-     * products and sizes picked on top; progress collapsed to Step 4; and an unrelated unsaved
-     * tagline. `edited` is the envelope's edited-steps field; absent is the legacy shape.
+     * Beverages saved with its catalog, then Bakery chosen and never saved, with Bakery
+     * categories (one listed, one authored), products and sizes picked on top, and an unrelated
+     * unsaved tagline. `edited` is the envelope's edited-steps field; absent is the legacy shape.
      */
     function plantOldDraft(edited: { editedSteps?: OnboardingStep[]; hasLocalEdits?: boolean }) {
       const empty = createEmptyOnboardingDraft()
@@ -1992,141 +2119,36 @@ describe('the business type locks once the account holds a category', () => {
       // Read the browser's draft as a fresh page load does.
       useOnboardingStore.setState({ persistenceInitialized: false })
     }
-    const storedDraft = () => parsePersistedEnvelope(JSON.parse(localStorage.getItem(ONBOARDING_DRAFT_STORAGE_KEY) ?? 'null'))
 
     it.each([
       ['edited steps', { editedSteps: [3, 4, 5, 6, 9] as OnboardingStep[] }],
       ['the legacy flag absent', {}],
       ['the legacy flag set', { hasLocalEdits: true }],
-    ])('restores the saved type and drops the other type’s unsaved catalog, silently (%s)', async (_, edited) => {
+    ])('takes the saved type and keeps every unsaved pick, whatever type it names (%s)', async (_, edited) => {
       seedReadyAccount('Test City')
       plantOldDraft(edited)
+      localStorage.setItem('md-vendor-onboarding-saved-type-v1', JSON.stringify({ 91: { confirmed: bakery } }))
       renderAccount('PENDING', 10)
 
       await currentStepIs(10)
       await waitFor(() => expect(useOnboardingStore.getState().loadedSteps).toContain(6))
-      const state = useOnboardingStore.getState()
-      expect(state.savedType).toEqual({ status: 'locked', type: beverages })
-      expect(state.draft.business.businessType).toEqual(beverages)
-      expect(state.draft.completedSteps).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
-      // The saved catalog stays; Bakery's unsaved selections and everything under them go.
-      expect(state.draft.categories.map(({ id }) => id)).toEqual([10])
-      expect(state.draft.products.map(({ id }) => id)).toEqual([31])
-      expect(state.draft.skus.map(({ id }) => id)).toEqual(['sku-4001'])
-      // Unrelated unsaved input is kept.
-      expect(state.draft.storefront.tagline).toBe('Unsaved tagline')
-      // No notice of any kind, and nothing written to the account.
+      const { draft } = useOnboardingStore.getState()
+      expect(draft.business.businessType).toEqual(beverages)
+      expect(draft.completedSteps).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+      expect(draft.categories.map(({ id }) => id)).toEqual([10, 20, PENDING_CATEGORY])
+      expect(draft.products.map(({ id }) => id)).toEqual([31, 41, PENDING_PRODUCT])
+      expect(draft.skus.map(({ id }) => id)).toEqual(['sku-4001', 'draft-sku-41', 'draft-sku-pending'])
+      // The account's own category names no type.
+      expect(draft.categories[0]!.businessTypeId).toBeNull()
+      expect(draft.storefront.tagline).toBe('Unsaved tagline')
       expect(toast()).toBe('')
-      expect(screen.queryByText(LOCKED)).toBeNull()
-      expect(screen.queryByText(MIXED)).toBeNull()
-      expect(vendorOnboardingService.saveBusinessType).not.toHaveBeenCalled()
-      // The repaired draft is one the next page load can open.
+      expect(saveType()).not.toHaveBeenCalled()
+      // The type record earlier versions kept in this browser is gone.
+      expect(localStorage.getItem('md-vendor-onboarding-saved-type-v1')).toBeNull()
+      // The merged draft is one the next page load can open.
       act(() => useOnboardingStore.getState().flushPersistence())
-      expect(storedDraft()?.draft.business.businessType).toEqual(beverages)
-      expect(storedDraft()?.draft.categories.map(({ id }) => id)).toEqual([10])
-    })
-
-    it('keeps the draft’s catalog while the saved type is unresolved, guessing nothing', async () => {
-      seedReadyAccount('Test City')
-      profileNames(others)
-      // Empty flat catalog — assigned draft categories cannot confirm Others.
-      listCategories({})
-      plantOldDraft({ editedSteps: [3, 4, 5, 6] })
-      renderAccount('PENDING', 10)
-
-      await currentStepIs(10)
-      await waitFor(() => expect(useOnboardingStore.getState().savedType.status).toBe('unresolved'))
-      const state = useOnboardingStore.getState()
-      expect(state.draft.business.businessType).toEqual(bakery)
-      expect(state.draft.categories.map(({ id }) => id)).toEqual([10, 20, PENDING_CATEGORY])
-      expect(readSavedTypeRecord('91')).toEqual({ confirmed: null })
-    })
-
-    it('does not treat assigned categories from former type lists as mixed (flat catalog)', async () => {
-      // Both 10 and 20 are on the flat catalog; cross-type "mixed" no longer applies.
-      vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([
-        { vendorCategoryId: 500, platformCategoryId: 10, name: 'Juices', imageUrl: null },
-        { vendorCategoryId: 501, platformCategoryId: 20, name: 'Bread', imageUrl: null },
-      ])
-      listCategories({ 7: [10, 11], 8: [20] })
-      renderAccount('PENDING', 6)
-      await currentStepIs(6)
-      expect(screen.queryByText(MIXED)).toBeNull()
-
-      fireEvent.click(screen.getByRole('button', { name: /^Step 4,/ }))
-      await currentStepIs(4)
-      expect(await screen.findByRole('button', { name: /Category 11/ })).toBeTruthy()
-      expect(screen.queryByText(MIXED)).toBeNull()
-      expect(useOnboardingStore.getState().catalogMixed).toBe(false)
-      expect(useOnboardingStore.getState().draft.categories.map(({ id }) => id)).toEqual([10, 20])
-    })
-
-    it('does not block a vendor whose saved category is no longer listed', async () => {
-      vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([
-        { vendorCategoryId: 500, platformCategoryId: 10, name: 'Juices', imageUrl: null },
-        { vendorCategoryId: 501, platformCategoryId: 99, name: 'Retired', imageUrl: null },
-      ])
-      listCategories({ 7: [10, 11] })
-      renderAccount('PENDING', 4)
-      await currentStepIs(4)
-
-      expect(await screen.findByRole('button', { name: /Category 11/ })).toBeTruthy()
-      expect(screen.queryByText(MIXED)).toBeNull()
-      expect(useOnboardingStore.getState().catalogMixed).toBe(false)
-    })
-
-    it('does not block Step 10 submission for a formerly mixed type catalog', async () => {
-      seedReadyAccount('Test City')
-      vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([
-        { vendorCategoryId: 500, platformCategoryId: 10, name: 'Juices', imageUrl: null },
-        { vendorCategoryId: 501, platformCategoryId: 20, name: 'Bread', imageUrl: null },
-      ])
-      listCategories({ 7: [10, 11], 8: [20] })
-      renderAccount('PENDING', 10)
-      await currentStepIs(10)
-      fireEvent.click(screen.getByRole('button', { name: /^Step 4,/ }))
-      await currentStepIs(4)
-      expect(screen.queryByText(MIXED)).toBeNull()
-      expect(useOnboardingStore.getState().catalogMixed).toBe(false)
-    })
-
-    it('never calls a category the vendor authors and saves this visit mixed', async () => {
-      // Beverages' list fits one page; the authored category is not on it.
-      listCategories({ 7: [10, 11], 8: [20] })
-      vi.spyOn(vendorOnboardingService, 'createCategory').mockResolvedValue(900)
-      const save = vi.spyOn(vendorOnboardingService, 'saveCategories').mockResolvedValue(undefined)
-      renderAccount('PENDING', 4)
-      await currentStepIs(4)
-      expect(await screen.findByRole('button', { name: /Category 11/ })).toBeTruthy()
-
-      act(() => { useOnboardingStore.getState().addPendingCategory({ name: 'Zed Two Cat' }) })
-      fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-      await currentStepIs(5)
-      expect(save).toHaveBeenCalled()
-      expect(useOnboardingStore.getState().accountCatalog.categoryIds).toContain(900)
-      expect(screen.queryByText(MIXED)).toBeNull()
-
-      fireEvent.click(screen.getByRole('button', { name: /^Step 4,/ }))
-      await currentStepIs(4)
-      expect(await screen.findByRole('button', { name: /Category 11/ })).toBeTruthy()
-      expect(screen.queryByText(MIXED)).toBeNull()
-      expect(useOnboardingStore.getState().catalogMixed).toBe(false)
-    })
-
-    it('does not call the catalog mixed while the saved type’s list is only partly read', async () => {
-      vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([
-        { vendorCategoryId: 500, platformCategoryId: 10, name: 'Juices', imageUrl: null },
-        { vendorCategoryId: 501, platformCategoryId: 20, name: 'Bread', imageUrl: null },
-      ])
-      vi.mocked(vendorOnboardingService.getCategories).mockResolvedValue({
-        items: [{ id: 10, name: 'Juices', icon: null, businessTypeId: 7, description: null, imageUrl: null, displayOrder: 1 }],
-        pageNumber: 0, pageSize: 6, totalPages: 2, totalElements: 7, lastPage: false,
-      })
-      renderAccount('PENDING', 4)
-
-      await currentStepIs(4)
-      expect(await screen.findByRole('button', { name: /Juices/ })).toBeTruthy()
-      expect(screen.queryByText(MIXED)).toBeNull()
+      const stored = parsePersistedEnvelope(JSON.parse(localStorage.getItem(ONBOARDING_DRAFT_STORAGE_KEY) ?? 'null'))
+      expect(stored?.draft.business.businessType).toEqual(beverages)
     })
   })
 })
@@ -2282,9 +2304,9 @@ describe('per-step account reads', () => {
       const getVendorCategories = vi.spyOn(vendorOnboardingService, 'getVendorCategories').mockReturnValue(saved.promise)
       const list = deferred<Awaited<ReturnType<typeof vendorOnboardingService.getCategories>>>()
       const getCategories = vi.spyOn(vendorOnboardingService, 'getCategories').mockReturnValue(list.promise)
-      renderAccount('PENDING', 4)
+      renderAccount('PENDING', 5)
 
-      await screen.findByRole('button', { name: /Step 4,.*You are here/ })
+      await goToStep(4)
       expect(stepSpinner()).toBeTruthy()
       // The list's read starts while the saved categories are still being read.
       await waitFor(() => expect(getCategories).toHaveBeenCalledTimes(1))
@@ -2312,12 +2334,13 @@ describe('per-step account reads', () => {
         .mockRejectedValueOnce(new Error('Categories are down'))
         .mockRejectedValueOnce(new Error('Categories are down'))
         .mockResolvedValueOnce(listed)
-      renderAccount('PENDING', 4)
+      renderAccount('PENDING', 5)
+      await goToStep(4)
 
       expect(await screen.findByText('Something went wrong')).toBeTruthy()
       expect(screen.queryByText('Categories are down')).toBeNull()
       expect(stepSpinner()).toBeNull()
-      expect(continueDisabled()).toBe(false)
+      expect(continueDisabled('Save changes')).toBe(false)
       expect(screen.queryByRole('button', { name: /Smoothies/ })).toBeNull()
       // The step's read failed and cached nothing, so the step read the page itself.
       expect(getCategories).toHaveBeenCalledTimes(2)
@@ -2395,9 +2418,9 @@ describe('per-step account reads', () => {
       const getVendorProducts = vi.spyOn(vendorOnboardingService, 'getVendorProducts').mockReturnValue(saved.promise)
       const list = deferred<Awaited<ReturnType<typeof vendorOnboardingService.getProductsByCategory>>>()
       const getProducts = vi.spyOn(vendorOnboardingService, 'getProductsByCategory').mockReturnValue(list.promise)
-      renderAccount('PENDING', 5)
+      renderAccount('PENDING', 6)
 
-      await screen.findByRole('button', { name: /Step 5,.*You are here/ })
+      await goToStep(5)
       expect(stepSpinner()).toBeTruthy()
       // The panel's read starts while the saved products are still being read.
       await waitFor(() => expect(getProducts).toHaveBeenCalledTimes(1))
@@ -2444,13 +2467,14 @@ describe('per-step account reads', () => {
         .mockRejectedValueOnce(new Error('Products are down'))
         .mockRejectedValueOnce(new Error('Products are down'))
         .mockResolvedValueOnce(listed)
-      renderAccount('PENDING', 5)
+      renderAccount('PENDING', 6)
+      await goToStep(5)
 
       await screen.findByText('Something went wrong')
       expect(panel().getByText('Something went wrong')).toBeTruthy()
       expect(screen.queryByText('Products are down')).toBeNull()
       expect(stepSpinner()).toBeNull()
-      expect(continueDisabled()).toBe(false)
+      expect(continueDisabled('Save changes')).toBe(false)
       expect(screen.queryByRole('button', { name: /Test Juice/ })).toBeNull()
       expect(screen.queryByLabelText('Search in Juices')).toBeNull()
       // The step's read failed and cached nothing, so the panel read the page itself.
@@ -2550,8 +2574,8 @@ describe('per-step account reads', () => {
     const products = deferred<Awaited<ReturnType<typeof vendorOnboardingService.getVendorProducts>>>()
     vi.spyOn(vendorOnboardingService, 'getVendorProducts').mockReturnValue(products.promise)
     stubReferencePages()
-    renderAccount('APPROVED', 5)
-    await screen.findByRole('button', { name: /Step 5,.*You are here/ })
+    renderAccount('APPROVED', 6)
+    await goToStep(5)
     const local = {
       id: 77, name: 'Local Juice', description: null, imageUrl: null,
       measurementId: null, measurementName: null, categoryId: 10,
@@ -2573,8 +2597,8 @@ describe('per-step account reads', () => {
     const products = deferred<Awaited<ReturnType<typeof vendorOnboardingService.getVendorProducts>>>()
     vi.spyOn(vendorOnboardingService, 'getVendorProducts').mockReturnValue(products.promise)
     stubReferencePages()
-    renderAccount('APPROVED', 5)
-    await screen.findByRole('button', { name: /Step 5,.*You are here/ })
+    renderAccount('APPROVED', 6)
+    await goToStep(5)
     act(() => useOnboardingStore.getState().goToStep(4))
     await waitFor(() => expect(stepSpinner()).toBeNull())
 
@@ -2592,8 +2616,8 @@ describe('per-step account reads', () => {
     const products = deferred<Awaited<ReturnType<typeof vendorOnboardingService.getVendorProducts>>>()
     vi.spyOn(vendorOnboardingService, 'getVendorProducts').mockReturnValue(products.promise)
     stubReferencePages()
-    renderAccount('APPROVED', 5)
-    await screen.findByRole('button', { name: /Step 5,.*You are here/ })
+    renderAccount('APPROVED', 6)
+    await goToStep(5)
     cleanup()
 
     await act(async () => products.resolve([
@@ -2606,9 +2630,9 @@ describe('per-step account reads', () => {
 
   it('opens Step 6 on sample units when the units read fails', async () => {
     vi.spyOn(vendorOnboardingService, 'getMeasurements').mockRejectedValue(new Error('down'))
-    renderAccount('APPROVED', 6)
+    renderAccount('APPROVED', 7)
 
-    expect(await screen.findByRole('button', { name: 'Add another size to Test Juice' })).toBeTruthy()
+    expect(await openSizes()).toBeTruthy()
     expect(screen.queryByText('Something went wrong')).toBeNull()
     const state = useOnboardingStore.getState()
     expect(state.measurementCatalog).toBe(SAMPLE_MEASUREMENT_CATALOG)
@@ -2618,22 +2642,21 @@ describe('per-step account reads', () => {
 
   it('applies the account sizes to Step 6 after an upstream edit, so its Continue deletes none', async () => {
     stubReferencePages()
-    renderAccount('APPROVED', 5)
-    await screen.findByRole('button', { name: /Step 5,.*You are here/ })
-    await waitFor(() => expect(useOnboardingStore.getState().loadedSteps).toEqual([3, 4, 5]))
+    renderAccount('APPROVED', 7)
+    await goToStep(5)
+    await waitFor(() => expect(useOnboardingStore.getState().loadedSteps).toEqual([3, 4, 5, 7, 8]))
 
     // Back on Step 4, a category change rewrites the never-loaded sizes section.
     act(() => {
       useOnboardingStore.getState().goToStep(4)
       useOnboardingStore.getState().updateDraft((draft) => ({ ...draft, skus: [] }), 4)
-      useOnboardingStore.setState({ furthestVisitedStep: 6 })
       useOnboardingStore.getState().goToStep(6)
     })
 
     await waitFor(() => expect(useOnboardingStore.getState().draft.skus.map((sku) => sku.id)).toEqual(['sku-4001']))
     expect(useOnboardingStore.getState().editedSteps).not.toContain(6)
-    await waitFor(() => expect(continueDisabled()).toBe(false))
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await waitFor(() => expect(continueDisabled('Save changes')).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await screen.findByRole('button', { name: /Step 7,.*You are here/ })
     expect(vendorOnboardingService.deleteSku).not.toHaveBeenCalled()
   })
@@ -2682,7 +2705,7 @@ describe('Continue prefetches the next step’s account reads', () => {
     await waitFor(() => expect(continueDisabled(action)).toBe(false))
   }
 
-  it('reads Step 4’s categories as the Step 3 guard, before the save, and Step 4 reuses them', async () => {
+  it('reads Step 4’s categories while the Step 3 save is in flight, and Step 4 reuses them', async () => {
     const save = deferred<undefined>()
     vi.spyOn(vendorOnboardingService, 'saveBusinessType').mockReturnValue(save.promise)
     // A new account: nothing is assigned before the first type save.
@@ -2694,7 +2717,6 @@ describe('Continue prefetches the next step’s account reads', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await waitFor(() => expect(vendorOnboardingService.saveBusinessType).toHaveBeenCalledTimes(1))
     expect(categories).toHaveBeenCalledTimes(1)
-    expect(categories.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(vendorOnboardingService.saveBusinessType).mock.invocationCallOrder[0]!)
     expect(screen.getByRole('button', { name: 'Continue' }).getAttribute('aria-busy')).toBe('true')
 
     await act(async () => save.resolve(undefined))
@@ -2759,16 +2781,19 @@ describe('Continue prefetches the next step’s account reads', () => {
 
   it('reads Step 7’s checkout settings while a setup store’s Step 6 save is in flight, then moves on', async () => {
     const save = deferred<undefined>()
-    vi.mocked(vendorOnboardingService.updateSkuPrice).mockReturnValue(save.promise)
+    vi.mocked(vendorOnboardingService.createSkus).mockReturnValue(save.promise)
     await openAt(6)
-    fireEvent.change(within(screen.getByRole('group', { name: 'Test Juice, 1 L size' })).getByLabelText('MRP (₹)'), { target: { value: '110' } })
+    // The product's first size, in the blank row Step 6 offers.
+    fillNewSize()
     const checkout = vi.mocked(vendorOnboardingService.getCheckoutOptions)
     expect(checkout).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-    await waitFor(() => expect(vendorOnboardingService.updateSkuPrice).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(vendorOnboardingService.createSkus).toHaveBeenCalledTimes(1))
     expect(checkout).toHaveBeenCalledTimes(1)
 
+    const { unit } = useOnboardingStore.getState().draft.skus[0]!
+    vi.mocked(vendorOnboardingService.getVendorSkus).mockResolvedValue([{ ...savedSize, unit, quantity: 2, listPrice: 180, salePrice: 160 }])
     await act(async () => save.resolve(undefined))
     await screen.findByRole('button', { name: /Step 7,.*You are here/ })
     expect(document.querySelector('[data-slot="toast"]:not([data-ending-style])')?.textContent ?? '').not.toContain('Changes saved.')
@@ -2812,12 +2837,13 @@ describe('catalog saves reuse this visit’s account reads', () => {
   const smoothies = { id: 11, name: 'Smoothies', businessTypeId: 7, description: null, imageUrl: null, displayOrder: 2 }
   const lemonade = { id: 32, name: 'Lemonade', description: null, imageUrl: null, measurementId: 2, measurementName: null, categoryId: 10 }
 
-  async function openAt(step: OnboardingStep) {
+  /** A catalog step reopened after its first save, so the account already holds an entry of it. */
+  async function reopen(step: 4 | 5) {
     stubReferencePages()
-    renderAccount('PENDING', step)
-    await screen.findByRole('button', { name: new RegExp(`Step ${step},.*You are here`) })
+    renderAccount('PENDING', step + 1)
+    await goToStep(step)
     await waitFor(() => expect(stepSpinner()).toBeNull())
-    await waitFor(() => expect(continueDisabled()).toBe(false))
+    await waitFor(() => expect(continueDisabled('Save changes')).toBe(false))
   }
   const addCategory = () => act(() => useOnboardingStore.getState().updateDraft((draft) => ({
     ...draft, categories: [...draft.categories, smoothies],
@@ -2828,10 +2854,10 @@ describe('catalog saves reuse this visit’s account reads', () => {
 
   it('assigns a new category against the categories Step 4 already read', async () => {
     const save = vi.spyOn(vendorOnboardingService, 'saveCategories').mockResolvedValue(undefined)
-    await openAt(4)
+    await reopen(4)
     addCategory()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await screen.findByRole('button', { name: /Step 5,.*You are here/ })
 
     expect(save).toHaveBeenCalledWith('91', [11])
@@ -2840,10 +2866,10 @@ describe('catalog saves reuse this visit’s account reads', () => {
 
   it('assigns a new product against the products Step 5 already read', async () => {
     const assign = vi.spyOn(vendorOnboardingService, 'assignProducts').mockResolvedValue(undefined)
-    await openAt(5)
+    await reopen(5)
     addProduct()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await screen.findByRole('button', { name: /Step 6,.*You are here/ })
 
     expect(assign).toHaveBeenCalledWith('91', 10, [32])
@@ -2852,7 +2878,7 @@ describe('catalog saves reuse this visit’s account reads', () => {
 
   it('assigns against the re-check’s read after an away, reading nothing more itself', async () => {
     const save = vi.spyOn(vendorOnboardingService, 'saveCategories').mockResolvedValue(undefined)
-    await openAt(4)
+    await reopen(4)
     addCategory()
     // Another device assigned category 11 meanwhile: nothing is left to send.
     vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([
@@ -2861,7 +2887,7 @@ describe('catalog saves reuse this visit’s account reads', () => {
     ])
 
     act(() => hideAndShowTab())
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await screen.findByRole('button', { name: /Step 5,.*You are here/ })
 
     expect(save).not.toHaveBeenCalled()
@@ -2870,9 +2896,9 @@ describe('catalog saves reuse this visit’s account reads', () => {
 
   it('reads the account again when retrying a failed category save, which may have landed', async () => {
     const save = vi.spyOn(vendorOnboardingService, 'saveCategories').mockRejectedValueOnce(new Error('Network Error'))
-    await openAt(4)
+    await reopen(4)
     addCategory()
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(await screen.findAllByText('Network Error')).not.toHaveLength(0)
     expect(vendorOnboardingService.getVendorCategories).toHaveBeenCalledTimes(1)
 
@@ -2881,7 +2907,7 @@ describe('catalog saves reuse this visit’s account reads', () => {
       { vendorCategoryId: 500, platformCategoryId: 10, name: 'Juices', imageUrl: null },
       { vendorCategoryId: 501, platformCategoryId: 11, name: 'Smoothies', imageUrl: null },
     ])
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await screen.findByRole('button', { name: /Step 5,.*You are here/ })
 
     expect(save).toHaveBeenCalledTimes(1)
@@ -3056,7 +3082,9 @@ describe('approved Step 9 editing', () => {
       supportWhatsapp: '9000000001', uploadedLogoUrl: 'https://images.example.test/replacement.png',
       theme: expect.objectContaining({ primaryColor: '#123456', cardStyle: 'BORDER' }),
     }))
-    expect(vendorOnboardingService.saveStoreProfile).toHaveBeenCalledWith('91', { businessName: 'Updated Store' })
+    expect(save).toHaveBeenCalledWith('91', expect.objectContaining({ storeName: 'Updated Store' }))
+    // The cached context is dropped, so the dashboard's next read shows the new name.
+    expect(peekVendorContext('91')).toBeNull()
     expect(upload).toHaveBeenCalledWith('91', 'logo', file, expect.anything())
     expect(initialDetails).not.toHaveBeenCalled()
     expect(submit).not.toHaveBeenCalled()
@@ -3071,7 +3099,6 @@ describe('approved Step 9 editing', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await screen.findByText('Changes saved.')
     expect(save).not.toHaveBeenCalled()
-    expect(vendorOnboardingService.saveStoreProfile).not.toHaveBeenCalled()
     fireEvent.change(screen.getByLabelText('Store name'), { target: { value: 'X' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await screen.findAllByText(/characters for the store name\./)
@@ -3122,17 +3149,17 @@ describe('approved Step 9 editing', () => {
     expect(useOnboardingStore.getState().runtime.supportWhatsapp).toBe('9000000001')
   })
 
-  it('retains uploaded images when a later profile save fails and retries without reuploading', async () => {
+  it('retains uploaded images when the storefront save fails and retries without reuploading', async () => {
     vi.stubGlobal('URL', class extends URL { static createObjectURL = vi.fn(() => 'blob:replacement'); static revokeObjectURL = vi.fn() })
-    vi.spyOn(vendorOnboardingService, 'saveStorefront').mockResolvedValue(undefined)
-    vi.mocked(vendorOnboardingService.saveStoreProfile).mockRejectedValueOnce(new Error('Profile update failed'))
+    const save = vi.spyOn(vendorOnboardingService, 'saveStorefront').mockResolvedValue(undefined)
+    save.mockRejectedValueOnce(new Error('Storefront save failed'))
     const upload = vi.spyOn(vendorImagesService, 'uploadImage').mockResolvedValue('https://images.example.test/replacement.png')
     await openApprovedBranding()
     fireEvent.change(document.getElementById('store-logo-file')!, {
       target: { files: [new File(['original'], 'replacement.png', { type: 'image/png' })] },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    await screen.findAllByText('Profile update failed')
+    await screen.findAllByText('Storefront save failed')
     expect(useOnboardingStore.getState().draft.currentStep).toBe(9)
     expect(useOnboardingStore.getState().runtime.logoFile).toBeNull()
     expect(peekOnboardingResource('91', 'storefront')).toBeNull()
@@ -3140,7 +3167,7 @@ describe('approved Step 9 editing', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await screen.findByText('Changes saved.')
     expect(upload).toHaveBeenCalledTimes(1)
-    expect(vendorOnboardingService.saveStoreProfile).toHaveBeenCalledTimes(2)
+    expect(save).toHaveBeenCalledTimes(2)
   })
 
   it('supports legacy active approved contexts that omit onboarding, as the current completion rule does', async () => {
@@ -3161,7 +3188,6 @@ describe('approved Step 9 editing', () => {
     expect(vendorOnboardingService.getStorefrontSettings).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await screen.findByRole('button', { name: /Step 10,.*You are here/ })
-    expect(vendorOnboardingService.saveStoreProfile).not.toHaveBeenCalled()
   })
 })
 
@@ -3184,9 +3210,8 @@ describe('submitted wizard image reads', () => {
 
 
 describe('first-time Step 9 images', () => {
-  it.each(['none', 'logo', 'banner', 'both'] as const)('saves with %s selected without fetching saved images', async (selection) => {
+  it.each(['none', 'logo', 'banner', 'both'] as const)('saves with %s selected once the account shows no saved images', async (selection) => {
     vi.stubGlobal('URL', class extends URL { static createObjectURL = vi.fn((file: File) => `blob:${file.name}`); static revokeObjectURL = vi.fn() })
-    vi.mocked(vendorImagesService.getImage).mockRejectedValue(new Error('Vendor not found'))
     const upload = vi.spyOn(vendorImagesService, 'uploadImage').mockImplementation(async (_vendorId, kind) => `https://images.example.test/${kind}.png`)
     const save = vi.spyOn(vendorOnboardingService, 'saveStorefront').mockResolvedValue(undefined)
     vi.spyOn(vendorOnboardingService, 'saveBusinessType').mockResolvedValue(undefined)
@@ -3194,7 +3219,7 @@ describe('first-time Step 9 images', () => {
 
     expect((await screen.findByRole('button', { name: 'Choose logo image' })).matches(':disabled')).toBe(false)
     expect(screen.getByRole('button', { name: 'Choose banner image' }).matches(':disabled')).toBe(false)
-    expect(vendorImagesService.getImage).not.toHaveBeenCalled()
+    expect(vendorImagesService.getImage).toHaveBeenCalledTimes(2)
     expect(continueDisabled('Review readiness')).toBe(false)
     act(() => {
       useOnboardingStore.getState().updateDraft((draft) => ({
@@ -3217,8 +3242,18 @@ describe('first-time Step 9 images', () => {
       uploadedBannerUrl: selectedKinds.includes('banner') ? 'https://images.example.test/banner.png' : null,
     }))
     expect(upload).toHaveBeenCalledTimes(selectedKinds.length)
-    expect(vendorImagesService.getImage).not.toHaveBeenCalled()
+    expect(vendorImagesService.getImage).toHaveBeenCalledTimes(2)
     expect(screen.queryByText('Something went wrong')).toBeNull()
+  })
+
+  it('stays usable when the image reads fail', async () => {
+    vi.mocked(vendorImagesService.getImage).mockRejectedValue(new Error('Vendor not found'))
+    renderAccount('PENDING', 9, 2, 1, false, undefined, 'INACTIVE')
+    expect(await screen.findByRole('button', { name: 'Retry logo' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Retry banner' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Choose logo image' }).matches(':disabled')).toBe(false)
+    expect(screen.getByRole('button', { name: 'Choose banner image' }).matches(':disabled')).toBe(false)
+    expect(continueDisabled('Review readiness')).toBe(false)
   })
 
   it('skips image reads when arriving from payments with an earlier context pointer', async () => {
@@ -3234,6 +3269,425 @@ describe('first-time Step 9 images', () => {
     expect((await screen.findByRole('button', { name: 'Choose logo image' })).matches(':disabled')).toBe(false)
     expect(vendorImagesService.getImage).not.toHaveBeenCalled()
     expect(continueDisabled('Review readiness')).toBe(false)
+  })
+})
+
+// TEMP(onboarding-progress-reset): delete with `onboarding-progress-reset.ts`.
+describe('an account position a business type save moved back', () => {
+  const LOGO = 'https://images.example.test/logo.png'
+  const BANNER = 'https://images.example.test/banner.png'
+  const DELIVERY_ONLY = { ...READY_CHECKOUT, payments: [] }
+  const currentStepIs = (step: number) => screen.findByRole('button', { name: new RegExp(`^Step ${step},.*You are here`) })
+  const loaded = () => waitFor(() => expect(stepSpinner()).toBeNull())
+  const progress = () => {
+    const { draft, furthestVisitedStep } = useOnboardingStore.getState()
+    return { open: draft.currentStep, completed: draft.completedSteps, furthest: furthestVisitedStep }
+  }
+  const before = (step: number) => [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((done) => done < step)
+  const imageReads = () => vi.mocked(vendorImagesService.getImage).mock.calls.map(([, kind]) => kind)
+
+  beforeEach(() => {
+    // The reference cache is module-level; 48 other keys push an earlier test's lists out.
+    for (let index = 0; index < 48; index++) writeReferenceCache(`test-filler:${index}`, EMPTY_PAGE, false)
+  })
+
+  /** What the account holds whatever its position says; by default everything but the images. */
+  function accountHolds({ categories = true, products = true, skus = true, checkout = READY_CHECKOUT as typeof READY_CHECKOUT | typeof DELIVERY_ONLY | null } = {}) {
+    vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue(categories ? SAVED_CATEGORIES : [])
+    vi.mocked(vendorOnboardingService.getVendorProducts).mockResolvedValue(products ? SAVED_PRODUCTS : [])
+    vi.mocked(vendorOnboardingService.getVendorSkus).mockResolvedValue(skus ? [savedSize] : [])
+    vi.mocked(vendorOnboardingService.getCheckoutOptions).mockResolvedValue(checkout)
+  }
+  const contextAt = (nextStep: number) => mapVendorContext({
+    data: {
+      vendor_id: 91, vendor_status: 'ACTIVE', approval_status: 'PENDING', store_identifier: 'test-store', business_name: 'Test Store',
+      onboarding: { status: 'IN_PROGRESS', next_step: nextStep },
+      subscription: { limits: { max_categories: 3, max_products: 10, max_skus: 2 }, usage: { skus: 1 } },
+    },
+  })
+
+  it.each([
+    [4, { getVendorCategories: 1, getVendorProducts: 1, getVendorSkus: 1, getCheckoutOptions: 1 }],
+    // Step 5 and Step 6 read their own products and units as they open.
+    [5, { getVendorCategories: 1, getVendorProducts: 1, getVendorSkus: 1, getCheckoutOptions: 1, getMeasurements: 1 }],
+    [6, { getVendorCategories: 1, getVendorProducts: 1, getVendorSkus: 1, getCheckoutOptions: 1, getMeasurements: 1 }],
+    [7, { getCheckoutOptions: 1 }],
+    [8, { getCheckoutOptions: 1 }],
+  ])('opens Step 9 from position %i when everything is saved, with no read but those that decide it', async (position, reads) => {
+    accountHolds()
+    renderAccount('PENDING', position)
+
+    await currentStepIs(9)
+    await loaded()
+    expect(progress()).toEqual({ open: 9, completed: before(9), furthest: 9 })
+    expect(accountReadCounts()).toEqual({ getVendorContext: 1, getVendorProfile: 1, ...reads })
+  })
+
+  it.each([
+    ['categories', { products: false, skus: false, checkout: null }, 5],
+    ['products', { skus: false, checkout: null }, 6],
+    ['sizes', { checkout: null }, 7],
+    ['delivery settings', { checkout: DELIVERY_ONLY }, 8],
+    ['payments', {}, 9],
+  ])('opens the step after the last saved one from position 4: %s', async (_last, holds, step) => {
+    accountHolds(holds)
+    renderAccount('PENDING', 4)
+
+    await currentStepIs(step)
+    await loaded()
+    expect(progress()).toEqual({ open: step, completed: before(step), furthest: step })
+  })
+
+  it('is not pulled back by a product without a size', async () => {
+    accountHolds()
+    vi.mocked(vendorOnboardingService.getVendorProducts).mockResolvedValue([...SAVED_PRODUCTS,
+      { vendorProductId: 901, platformProductId: 32, platformCategoryId: 10, name: 'Unpriced Juice', measurementId: 2 }])
+    renderAccount('PENDING', 4)
+    await currentStepIs(9)
+  })
+
+  it.each([
+    [3, {}],
+    [4, { getVendorCategories: 1 }],
+    [5, { getVendorCategories: 1, getVendorProducts: 1, getMeasurements: 1 }],
+    [6, { getVendorCategories: 1, getVendorProducts: 1, getVendorSkus: 1, getMeasurements: 1 }],
+    [7, { getCheckoutOptions: 1 }],
+    [8, { getCheckoutOptions: 1 }],
+    [9, {}],
+  ])('opens a correct position %i as before, with no extra read', async (position, reads) => {
+    if (position === 8) vi.mocked(vendorOnboardingService.getCheckoutOptions).mockResolvedValue(DELIVERY_ONLY)
+    renderAccount('PENDING', position)
+
+    await currentStepIs(position)
+    await loaded()
+    await act(async () => {})
+    expect(progress()).toEqual({ open: position, completed: before(position), furthest: position })
+    expect(accountReadCounts()).toEqual({ getVendorContext: 1, getVendorProfile: 1, ...reads })
+    // Step 9 always reads its saved images.
+    expect(imageReads()).toEqual(position === 9 ? ['logo', 'banner'] : [])
+  })
+
+  it('does not check a submitted store', async () => {
+    renderAccount('PENDING')
+    await currentStepIs(10)
+    await loaded()
+    expect(accountReadCounts()).toEqual({ getVendorContext: 1, getVendorProfile: 1 })
+  })
+
+  it('judges by the account, not by unsaved local categories', async () => {
+    const draft = createEmptyOnboardingDraft()
+    useOnboardingStore.setState({
+      draft: { ...draft, mobileVerified: true, currentStep: 4, completedSteps: [1, 2, 3] as OnboardingStep[],
+        categories: [{ id: 20, name: 'Breads', businessTypeId: null, description: null, imageUrl: null, displayOrder: 1 }] },
+      furthestVisitedStep: 4, draftOwnerId: '91', editedSteps: [4], fieldEdits: { categories: { at: 1, saved: [] } },
+    })
+    renderAccount('PENDING', 4)
+    await currentStepIs(4)
+    await loaded()
+    expect(progress().open).toBe(4)
+    expect(vendorOnboardingService.getVendorProducts).not.toHaveBeenCalled()
+    expect(useOnboardingStore.getState().draft.categories.map(({ id }) => id)).toEqual([20])
+  })
+
+  it.each(['requested', 'already cached'])('never shows the landed step itself while the step is worked out (reads %s)', async (reads) => {
+    accountHolds()
+    if (reads === 'already cached') {
+      await loadVendorContext('91', async () => contextAt(4))
+      await loadOnboardingResource('91', 'profile', () => vendorOnboardingService.getVendorProfile('91'))
+      await loadOnboardingResource('91', 'categories', () => vendorOnboardingService.getVendorCategories('91'))
+      await loadOnboardingResource('91', 'products', () => vendorOnboardingService.getVendorProducts('91'))
+      await loadOnboardingResource('91', 'skus', () => vendorOnboardingService.getVendorSkus('91'))
+      await loadOnboardingResource('91', 'checkout', () => vendorOnboardingService.getCheckoutOptions('91'))
+    } else {
+      // Late enough that the landed step would otherwise open first.
+      vi.mocked(vendorOnboardingService.getCheckoutOptions)
+        .mockImplementation(() => new Promise((resolve) => window.setTimeout(() => resolve(READY_CHECKOUT), 30)))
+    }
+    vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(contextAt(4))
+    const commits: string[] = []
+    render(
+      <Profiler id="wizard" onRender={() => {
+        const open = document.querySelector('[aria-current="step"]')?.getAttribute('aria-label')?.match(/^Step (\d+)/)?.[1]
+        if (open) commits.push(document.querySelector('[role="status"][aria-label="Loading this step"]') ? `loading ${open}` : `open ${open}`)
+      }}>
+        <MemoryRouter><OnboardingWizard /></MemoryRouter>
+      </Profiler>,
+    )
+    await currentStepIs(9)
+    await loaded()
+    expect(commits).toContain('open 9')
+    expect(commits.filter((commit) => commit.startsWith('open ') && commit !== 'open 9')).toEqual([])
+    if (reads === 'already cached') expect(vendorOnboardingService.getCategories).not.toHaveBeenCalled()
+  })
+
+  it('keeps the loader up until the last deciding read lands', async () => {
+    accountHolds()
+    const checkout = deferred<typeof READY_CHECKOUT>()
+    vi.mocked(vendorOnboardingService.getCheckoutOptions).mockReturnValue(checkout.promise)
+    renderAccount('PENDING', 4)
+    await currentStepIs(4)
+    await waitFor(() => expect(vendorOnboardingService.getCheckoutOptions).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+    expect(stepSpinner()).toBeTruthy()
+    expect(continueDisabled()).toBe(true)
+
+    await act(async () => checkout.resolve(READY_CHECKOUT))
+    await currentStepIs(9)
+    await loaded()
+  })
+
+  it.each([
+    [4, 'getVendorProducts'], [4, 'getVendorSkus'], [4, 'getCheckoutOptions'],
+    [5, 'getVendorSkus'], [5, 'getCheckoutOptions'], [6, 'getCheckoutOptions'],
+  ] as const)('stays usable on position %i when %s fails', async (position, read) => {
+    accountHolds()
+    vi.mocked(vendorOnboardingService[read]).mockRejectedValue(new Error('down'))
+    renderAccount('PENDING', position)
+
+    await currentStepIs(position)
+    await waitFor(() => expect(vendorOnboardingService[read]).toHaveBeenCalledTimes(1))
+    await loaded()
+    await waitFor(() => expect(continueDisabled()).toBe(false))
+    expect(screen.queryByText('Something went wrong')).toBeNull()
+    expect(progress()).toEqual({ open: position, completed: before(position), furthest: position })
+  })
+
+  it('leaves the vendor on the step they opened meanwhile, unlocking the later ones and keeping their edit', async () => {
+    accountHolds()
+    const checkout = deferred<typeof READY_CHECKOUT>()
+    vi.mocked(vendorOnboardingService.getCheckoutOptions).mockReturnValue(checkout.promise)
+    renderAccount('PENDING', 6)
+    await currentStepIs(6)
+    await waitFor(() => expect(vendorOnboardingService.getCheckoutOptions).toHaveBeenCalledTimes(1))
+    await goToStep(5)
+    // Only the step being worked out waits.
+    await loaded()
+    const lemonade = { id: 32, name: 'Lemonade', description: null, imageUrl: null, measurementId: 2, measurementName: null, categoryId: 10 }
+    act(() => useOnboardingStore.getState().updateDraft((draft) => ({ ...draft, products: [...draft.products, lemonade] }), 5))
+
+    await act(async () => checkout.resolve(READY_CHECKOUT))
+    await waitFor(() => expect(progress().furthest).toBe(9))
+    expect(progress()).toEqual({ open: 5, completed: before(9), furthest: 9 })
+    expect(stepSpinner()).toBeNull()
+    expect(useOnboardingStore.getState().draft.products.map(({ id }) => id)).toEqual([31, 32])
+    expect(useOnboardingStore.getState().editedSteps).toContain(5)
+    await goToStep(9)
+  })
+
+  it('keeps an edit made elsewhere when the vendor is back on the landed step as the check ends', async () => {
+    accountHolds()
+    const checkout = deferred<typeof READY_CHECKOUT>()
+    vi.mocked(vendorOnboardingService.getCheckoutOptions).mockReturnValue(checkout.promise)
+    renderAccount('PENDING', 6)
+    await currentStepIs(6)
+    await waitFor(() => expect(vendorOnboardingService.getCheckoutOptions).toHaveBeenCalledTimes(1))
+    await goToStep(4)
+    await loaded()
+    const breads = { id: 20, name: 'Breads', businessTypeId: null, description: null, imageUrl: null, displayOrder: 1 }
+    act(() => useOnboardingStore.getState().updateDraft((draft) => ({ ...draft, categories: [...draft.categories, breads] }), 4))
+    await goToStep(6)
+    expect(stepSpinner()).toBeTruthy()
+
+    await act(async () => checkout.resolve(READY_CHECKOUT))
+    await currentStepIs(9)
+    expect(useOnboardingStore.getState().draft.categories.map(({ id }) => id)).toEqual([10, 20])
+    expect(useOnboardingStore.getState().editedSteps).toEqual([4])
+  })
+
+  it.each([
+    [4, 'getVendorCategories'], [5, 'getVendorProducts'], [6, 'getVendorSkus'], [7, 'getCheckoutOptions'], [8, 'getCheckoutOptions'],
+  ] as const)('works the step out from position %i once Try again reads what %s failed to', async (position, read) => {
+    accountHolds()
+    vi.mocked(vendorOnboardingService[read]).mockRejectedValueOnce(new Error('down'))
+    renderAccount('PENDING', position)
+    await screen.findByText('Something went wrong')
+    expect(progress()).toEqual({ open: position, completed: before(position), furthest: position })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await currentStepIs(9)
+    await loaded()
+    expect(screen.queryByText('Something went wrong')).toBeNull()
+    expect(progress()).toEqual({ open: 9, completed: before(9), furthest: 9 })
+    expect(vendorOnboardingService[read]).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['before the check ends', 9],
+    // The save returns to the step the vendor left, with the later ones unlocked.
+    ['after the check ends', 6],
+  ])('undoes nothing when a save completes %s', async (order, opens) => {
+    accountHolds()
+    const checkout = deferred<typeof READY_CHECKOUT>()
+    vi.mocked(vendorOnboardingService.getCheckoutOptions).mockReturnValue(checkout.promise)
+    const write = deferred<undefined>()
+    vi.spyOn(vendorOnboardingService, 'assignProducts').mockReturnValue(write.promise)
+    renderAccount('PENDING', 6)
+    await currentStepIs(6)
+    await waitFor(() => expect(vendorOnboardingService.getCheckoutOptions).toHaveBeenCalledTimes(1))
+    await goToStep(5)
+    await loaded()
+    const lemonade = { id: 32, name: 'Lemonade', description: null, imageUrl: null, measurementId: 2, measurementName: null, categoryId: 10 }
+    act(() => useOnboardingStore.getState().updateDraft((draft) => ({ ...draft, products: [...draft.products, lemonade] }), 5))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(vendorOnboardingService.assignProducts).toHaveBeenCalledTimes(1))
+
+    if (order === 'before the check ends') {
+      await act(async () => write.resolve(undefined))
+      await currentStepIs(6)
+      expect(stepSpinner()).toBeTruthy()
+      await act(async () => checkout.resolve(READY_CHECKOUT))
+    } else {
+      await act(async () => checkout.resolve(READY_CHECKOUT))
+      await waitFor(() => expect(progress()).toEqual({ open: 5, completed: before(9), furthest: 9 }))
+      await act(async () => write.resolve(undefined))
+    }
+
+    await currentStepIs(opens)
+    await loaded()
+    expect(progress()).toEqual({ open: opens, completed: before(9), furthest: 9 })
+    const state = useOnboardingStore.getState()
+    expect(state.draft.products.map(({ id }) => id)).toEqual([31, 32])
+    expect(state.savedBaselines[5]?.products.map(({ id }) => id)).toEqual([31, 32])
+    expect(state.editedSteps).not.toContain(5)
+    expect(vendorOnboardingService.assignProducts).toHaveBeenCalledTimes(1)
+  })
+
+  it('reopens a Step 10 vendor on Step 9 with their details and images, and sends them all again', async () => {
+    accountHolds()
+    vi.mocked(vendorImagesService.getImage).mockImplementation(async (_vendorId, kind) => kind === 'logo' ? LOGO : BANNER)
+    const save = vi.spyOn(vendorOnboardingService, 'saveStorefront').mockResolvedValue(undefined)
+    vi.mocked(vendorOnboardingService.getVendorProfile).mockResolvedValue({
+      businessName: 'Test Store', businessType: 'Beverages', businessTypeId: 7, contactNumber: '+919876543210',
+    })
+    const draft = createEmptyOnboardingDraft()
+    useOnboardingStore.setState({
+      draft: { ...draft, mobileVerified: true, currentStep: 10, completedSteps: [1, 2, 3, 4, 5, 6, 7, 8, 9] as OnboardingStep[],
+        storefront: { ...draft.storefront, tagline: 'Fresh daily', businessLocation: 'Test Market' } },
+      furthestVisitedStep: 10, draftOwnerId: '91',
+    })
+    renderAccount('PENDING', 4)
+
+    await currentStepIs(9)
+    expect((await screen.findByAltText('Logo upload preview')).getAttribute('src')).toBe(LOGO)
+    expect(screen.getByAltText('Banner upload preview').getAttribute('src')).toBe(BANNER)
+    expect((screen.getByLabelText('Store name') as HTMLInputElement).value).toBe('Test Store')
+    expect((screen.getByLabelText(/^Tagline/) as HTMLInputElement).value).toBe('Fresh daily')
+    expect(save).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review readiness' }))
+    await currentStepIs(10)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save).toHaveBeenCalledWith('91', expect.objectContaining({
+      storeName: 'Test Store', tagline: 'Fresh daily', businessLocation: 'Test Market', uploadedLogoUrl: LOGO, uploadedBannerUrl: BANNER,
+    }))
+  })
+
+  // A delivery or payments save after the type change leaves the account at Step 9.
+  it('shows and sends again the images of a vendor whose account came back to Step 9', async () => {
+    accountHolds()
+    vi.mocked(vendorImagesService.getImage).mockImplementation(async (_vendorId, kind) => kind === 'logo' ? LOGO : BANNER)
+    const save = vi.spyOn(vendorOnboardingService, 'saveStorefront').mockResolvedValue(undefined)
+    renderAccount('PENDING', 9)
+
+    await currentStepIs(9)
+    expect((await screen.findByAltText('Logo upload preview')).getAttribute('src')).toBe(LOGO)
+    expect((await screen.findByAltText('Banner upload preview')).getAttribute('src')).toBe(BANNER)
+    act(() => {
+      useOnboardingStore.getState().updateDraft((draft) => ({
+        ...draft, storefront: { ...draft.storefront, businessLocation: 'Test Market' },
+      }), 9)
+      useOnboardingStore.getState().updateRuntime({ orderWhatsapp: '9876543210' })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Review readiness' }))
+    await currentStepIs(10)
+    expect(save).toHaveBeenCalledWith('91', expect.objectContaining({ uploadedLogoUrl: LOGO, uploadedBannerUrl: BANNER }))
+  })
+
+  it('reads the saved images on Step 9 even after a failed check', async () => {
+    accountHolds({ checkout: null })
+    vi.mocked(vendorOnboardingService.getCheckoutOptions).mockRejectedValueOnce(new Error('down'))
+    vi.mocked(vendorImagesService.getImage).mockImplementation(async (_vendorId, kind) => kind === 'logo' ? LOGO : BANNER)
+    renderAccount('PENDING', 6)
+    await currentStepIs(6)
+    await loaded()
+    await waitFor(() => expect(continueDisabled()).toBe(false))
+    expect(imageReads()).toEqual([])
+
+    act(() => useOnboardingStore.setState({ furthestVisitedStep: 9 }))
+    await goToStep(9)
+    expect((await screen.findByAltText('Logo upload preview')).getAttribute('src')).toBe(LOGO)
+    expect(imageReads()).toEqual(['logo', 'banner'])
+  })
+
+  describe('read again during a visit', () => {
+    const changeType = async (name: string, returnsTo: number) => {
+      const saves = vi.mocked(vendorOnboardingService.saveBusinessType).mock.calls.length
+      await goToStep(3)
+      fireEvent.click(await screen.findByRole('button', { name: new RegExp(`${name}$`) }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await waitFor(() => expect(vendorOnboardingService.saveBusinessType).toHaveBeenCalledTimes(saves + 1))
+      await currentStepIs(returnsTo)
+    }
+
+    beforeEach(() => {
+      vi.mocked(vendorOnboardingService.getBusinessTypes).mockResolvedValue({
+        items: ['Beverages', 'Bakery', 'Grocery'].map((name, index) => ({ id: 7 + index, name, icon: null, displayOrder: index })),
+        pageNumber: 0, pageSize: 9, totalPages: 1, totalElements: 3, lastPage: true,
+      })
+      // As the backend does: a type save moves the position back to Step 4.
+      vi.mocked(vendorOnboardingService.saveBusinessType).mockImplementation(async () => {
+        vi.mocked(vendorOnboardingService.getVendorContext).mockResolvedValue(contextAt(4))
+      })
+      vi.mocked(vendorImagesService.getImage).mockImplementation(async (_vendorId, kind) => kind === 'logo' ? LOGO : BANNER)
+    })
+
+    it('still reads the saved images on Step 9, and loses no progress', async () => {
+      vi.mocked(vendorOnboardingService.getCheckoutOptions).mockResolvedValue(DELIVERY_ONLY)
+      vi.spyOn(vendorOnboardingService, 'saveCheckoutOptions').mockResolvedValue(undefined)
+      renderAccount('PENDING', 8)
+      await currentStepIs(8)
+      await loaded()
+      await changeType('Bakery', 8)
+      await changeType('Grocery', 8)
+      expect(vendorOnboardingService.getVendorContext).toHaveBeenCalledTimes(3)
+      expect(progress()).toEqual({ open: 8, completed: before(8), furthest: 8 })
+
+      fireEvent.click(screen.getByRole('checkbox', { name: /cash on delivery/i }))
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+      await currentStepIs(9)
+      expect((await screen.findByAltText('Logo upload preview')).getAttribute('src')).toBe(LOGO)
+      expect(imageReads()).toEqual(['logo', 'banner'])
+    })
+
+    it('reads a failed image again on Step 10’s Try again instead of taking it for missing', async () => {
+      accountHolds()
+      vi.mocked(vendorOnboardingService.getCheckoutOptions).mockRejectedValueOnce(new Error('down'))
+      vi.mocked(vendorImagesService.getImage).mockRejectedValueOnce(new Error('down')).mockRejectedValueOnce(new Error('down'))
+      renderAccount('PENDING', 10)
+      await screen.findByText('Something went wrong')
+      await changeType('Bakery', 10)
+      await changeType('Grocery', 10)
+      expect(progress().furthest).toBe(10)
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+      await waitFor(() => expect(useOnboardingStore.getState().runtime).toMatchObject({ savedLogoUrl: LOGO, savedBannerUrl: BANNER }))
+    })
+
+    it('opens Step 9 with the saved images when setup is left and opened again after a type save', async () => {
+      accountHolds()
+      renderAccount('PENDING', 10)
+      await currentStepIs(10)
+      await loaded()
+      await changeType('Bakery', 10)
+      cleanup()
+      invalidateOnboardingResources('91', ['logo', 'banner'])
+      useOnboardingStore.setState((state) => ({ runtime: { ...state.runtime, logoUrl: null, savedLogoUrl: null, bannerUrl: null, savedBannerUrl: null } }))
+
+      render(<MemoryRouter><OnboardingWizard /></MemoryRouter>)
+      await currentStepIs(9)
+      expect((await screen.findByAltText('Logo upload preview')).getAttribute('src')).toBe(LOGO)
+      expect(screen.getByAltText('Banner upload preview').getAttribute('src')).toBe(BANNER)
+    })
   })
 })
 
@@ -3395,15 +3849,16 @@ describe('silent draft sync', () => {
 
   beforeEach(() => {
     stubReferencePages()
-    // Delivery charge 30, home delivery only.
-    vi.mocked(vendorOnboardingService.getCheckoutOptions).mockResolvedValue(READY_CHECKOUT)
+    // Delivery charge 30, home delivery only, once Step 7 is saved.
+    vi.mocked(vendorOnboardingService.getCheckoutOptions).mockImplementation(async () => accountPosition > 7 ? READY_CHECKOUT : null)
     vi.mocked(vendorOnboardingService.getVendorProfile).mockResolvedValue({
       businessName: 'Test Store', businessType: 'Beverages', businessTypeId: 7, contactNumber: '+919876543210',
     })
   })
 
   it('keeps input of a step not saved yet while the account holds what it started from, and takes a value saved elsewhere', async () => {
-    // Step 7 is not among the draft's saved steps, so its input is first-time input, which a
+    // Another device has saved Steps 7 and 8 since; Step 7 is not among this draft's saved
+    // steps, so its input is first-time input, which a
     // page load keeps (a saved step's edits give way to its saved values, below).
     plantDraft(ONBOARDING_DRAFT_VERSION, {
       editedSteps: [7],
@@ -3414,9 +3869,10 @@ describe('silent draft sync', () => {
         'delivery.fulfillmentType': { at: 1, saved: 'STORE_PICKUP' },
       },
     })
-    renderAccount('PENDING', 7)
+    renderAccount('PENDING', 9)
 
-    await currentStepIs(7)
+    await currentStepIs(9)
+    await goToStep(7)
     await waitFor(() => expect(useOnboardingStore.getState().loadedSteps).toContain(7))
     const state = useOnboardingStore.getState()
     expect(state.draft.delivery.shipping).toEqual(shipping(45))
@@ -3507,7 +3963,6 @@ describe('silent draft sync', () => {
     })
 
     it('keeps Step 7 input that was never saved', async () => {
-      vi.mocked(vendorOnboardingService.getCheckoutOptions).mockResolvedValue(null)
       const defaults = createEmptyOnboardingDraft().delivery
       plantDraft(ONBOARDING_DRAFT_VERSION, {
         editedSteps: [7],
@@ -3570,9 +4025,10 @@ describe('silent draft sync', () => {
       editedSteps: [7],
       edits: { 'delivery.shipping': { at: 1, saved: shipping(20) } },
     })
-    renderAccount('PENDING', 7)
+    renderAccount('PENDING', 9)
 
-    await currentStepIs(7)
+    await currentStepIs(9)
+    await goToStep(7)
     await waitFor(() => expect(useOnboardingStore.getState().loadedSteps).toContain(7))
     const state = useOnboardingStore.getState()
     expect(state.draft.delivery.shipping).toEqual(shipping(30))
@@ -3635,7 +4091,6 @@ describe('silent draft sync', () => {
   })
 
   it('lets an old-format draft fill what the account has not saved yet', async () => {
-    vi.mocked(vendorOnboardingService.getCheckoutOptions).mockResolvedValue(null)
     plantDraft(4, { editedSteps: [7] })
     renderAccount('PENDING', 7)
 
