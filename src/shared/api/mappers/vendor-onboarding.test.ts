@@ -354,19 +354,18 @@ describe('mapVendorProfile', () => {
 })
 
 describe('mapCategoryCreateRequest', () => {
-  it('sends business_type_id, name and an optional description', () => {
-    expect(mapCategoryCreateRequest({ businessTypeId: 7, name: '  Bakery  ', description: '  Fresh  ' }))
-      .toEqual({ business_type_id: 7, name: 'Bakery', description: 'Fresh' })
+  it('sends name and an optional description and icon — no business type', () => {
+    expect(mapCategoryCreateRequest({ name: '  Bakery  ', description: '  Fresh  ', icon: '  bread  ' }))
+      .toEqual({ name: 'Bakery', description: 'Fresh', icon: 'bread' })
   })
 
-  it('omits an empty description', () => {
-    expect(mapCategoryCreateRequest({ businessTypeId: 7, name: 'Bakery' }))
-      .toEqual({ business_type_id: 7, name: 'Bakery', description: undefined })
+  it('omits empty description and icon', () => {
+    expect(mapCategoryCreateRequest({ name: 'Bakery' }))
+      .toEqual({ name: 'Bakery', description: undefined })
   })
 
-  it('rejects a blank name or a non-positive business type', () => {
-    expect(() => mapCategoryCreateRequest({ businessTypeId: 7, name: '  ' })).toThrow(InvalidReferencePayloadError)
-    expect(() => mapCategoryCreateRequest({ businessTypeId: 0, name: 'Bakery' })).toThrow(InvalidReferencePayloadError)
+  it('rejects a blank name', () => {
+    expect(() => mapCategoryCreateRequest({ name: '  ' })).toThrow(InvalidReferencePayloadError)
   })
 })
 

@@ -16,7 +16,7 @@ export type PublicCatalogRequestConfig = Pick<RequestConfig, "signal">;
 /** The fields a category update sends; `image_path` is read-only (400 if sent). */
 export type CategoryUpdateBody = Pick<
     components["schemas"]["CategoryDTO"],
-    "name" | "business_type_id" | "description" | "icon"
+    "name" | "description" | "icon"
 >;
 export type CatalogProductStatsQuery = NonNullable<
     operations["getCatalogProductStats"]["parameters"]["query"]

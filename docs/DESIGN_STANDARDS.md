@@ -124,7 +124,7 @@ design reference.
   intentionally has no placeholder ([SESSION.md](./SESSION.md#temporary-vendor-header-hint--tempvendor-header-hint)).
 - A failed read shows `LoadError`. Billing messages that explain a real state stay as they are.
   Exception: a secondary read beside content that did load (the admin Overview tiles, the admin
-  Products counts, the admin Categories business types) shows a short inline "unavailable" note
+  Products counts) shows a short inline "unavailable" note
   with a text **Retry** (`RetryButton` in `src/modules/admin/components/`) that repeats only that
   read. A figure the backend did not send is "Unavailable" without Retry, never 0.
 - A spinner inside a button carries no status role. A button that already has a pending label, such

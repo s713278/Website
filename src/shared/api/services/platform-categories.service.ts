@@ -40,27 +40,25 @@ async function readEveryPage<T>(
 }
 
 /**
- * Every platform category, or every one of a business type: GET /v1/categories/ read page by
- * page until the last one. The Products picker takes them all; Categories counts, searches and
- * pages them in the browser, because the list has no name search and no "needs" filters.
+ * Every platform category: GET /v1/categories/ read page by page until the last one.
+ * Categories are a flat global catalog (no business-type filter). The Products picker takes
+ * them all; Categories counts, searches and pages them in the browser, because the list has
+ * no name search and no "needs" filters.
  */
 async function listAll(
-  query: { businessTypeId?: number } = {},
+  _query: Record<string, never> = {},
   config: RequestOptions = {},
 ): Promise<PlatformCategory[]> {
-  const { businessTypeId } = query
   if (!isLiveApi()) {
     await demoDelay()
-    const matches = DEMO_PLATFORM_CATEGORIES.filter(
-      (category) => businessTypeId == null || category.business_type_id === businessTypeId,
-    )
-    return mapPlatformPage({ result: matches }, mapPlatformCategory, { page: 0, pageSize: PICKER_PAGE_SIZE }).items
+    return mapPlatformPage(
+      { result: DEMO_PLATFORM_CATEGORIES },
+      mapPlatformCategory,
+      { page: 0, pageSize: PICKER_PAGE_SIZE },
+    ).items
   }
   return readEveryPage(
-    (params) => platformCatalogService.listCategories(
-      businessTypeId == null ? params : { ...params, business_type_id: businessTypeId },
-      config,
-    ),
+    (params) => platformCatalogService.listCategories(params, config),
     mapPlatformCategory,
   )
 }
@@ -121,17 +119,12 @@ async function uploadImage(categoryId: number, file: File): Promise<string> {
 }
 
 /**
- * Saves the category's description. The contract requires `business_type_id`, so the loaded name,
- * business type and icon go back unchanged with it; QA keeps fields an update leaves out, so this
- * changes only the description. `image_path` is read-only and never sent.
+ * Saves the category's description. Submit name, description and icon only — categories are
+ * decoupled from business type. `image_path` is read-only and never sent.
  */
 async function saveDescription(category: PlatformCategoryDetails, description: string): Promise<void> {
-  if (category.businessTypeId === null) {
-    throw new Error('This category’s business type could not be read, so it cannot be saved.')
-  }
   const body: CategoryUpdateBody = {
     name: category.name,
-    business_type_id: category.businessTypeId,
     ...(category.icon ? { icon: category.icon } : {}),
     description,
   }

@@ -89,7 +89,7 @@ describe('persistStep step 4 — authoring categories', () => {
       store.record(entry)
     })
 
-    expect(service.createCategory).toHaveBeenCalledWith({ businessTypeId: 7, name: 'Bakery', description: 'Fresh' })
+    expect(service.createCategory).toHaveBeenCalledWith({ name: 'Bakery', description: 'Fresh' })
     // The ordering the feature turns on: recorded before it is assigned.
     expect(order).toEqual(['create', 'record', 'assign'])
     expect(service.saveCategories).toHaveBeenCalledWith('v1', [5001])
@@ -134,7 +134,7 @@ describe('persistStep step 4 — authoring categories', () => {
 
     await persistStep(4, 'v1', store.draft, runtime, () => {}, (entry) => store.record(entry))
 
-    expect(service.getCategories).toHaveBeenCalledWith({ business_type_id: 7, pageSize: 200 })
+    expect(service.getCategories).toHaveBeenCalledWith({ pageSize: 200 })
     expect(store.draft.categories[0].id).toBe(7777)
     expect(service.saveCategories).toHaveBeenCalledWith('v1', [7777])
   })

@@ -29,15 +29,14 @@ Admin only. A vendor does not get this screen. One image and one description. No
 
 ### 1. Browse categories
 
-An admin searches categories, filters by business type, and pages the list. Each row shows the name, business type, and whether the image or description is missing.
+An admin searches categories and pages the list. Each row shows the name and whether the image or description is missing.
 
 Wire:
 
-- `GET /v1/categories/?pageNumber&pageSize&business_type_id`
-- `GET /v1/business-types/` for the filter
+- `GET /v1/categories/?pageNumber&pageSize`
 - `GET /v1/categories/{category_id}` when a row is opened
 
-`CategoryDTO` is `id`, `name`, `business_type`, `business_type_id`, `image_path`, `description`, `icon`. Derive “Needs image” from an empty `image_path` and “No description” from a blank `description`. The list has no keyword parameter, so search filters the loaded page until the backend adds one. Product counts on the sample are not on `CategoryDTO`.
+`CategoryDTO` is `id`, `name`, `image_path`, `description`, `icon`. Derive “Needs image” from an empty `image_path` and “No description” from a blank `description`. The list has no keyword parameter, so search filters the loaded page until the backend adds one. Product counts on the sample are not on `CategoryDTO`.
 
 ### 2. Set the category image
 
@@ -49,7 +48,7 @@ Wire: `POST /v1/catalog/categories/{category_id}/image` with multipart `file` (A
 
 An admin writes the description and presses **Save**. A chosen image uploads first, then the description.
 
-Wire: `PATCH /v1/categories/{category_id}` with `description`. `business_type_id` is required on `CategoryDTO`, so send the loaded `name` and `business_type_id` unchanged, and never `image_path`. **Generate with AI** shows “Generate with AI is for a later release” and leaves the textarea unchanged.
+Wire: `PATCH /v1/categories/{category_id}` with `description`. Send the loaded `name` unchanged, and never `image_path`. **Generate with AI** shows “Generate with AI is for a later release” and leaves the textarea unchanged.
 
 ## Products
 

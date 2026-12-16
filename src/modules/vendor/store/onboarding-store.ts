@@ -263,7 +263,6 @@ type OnboardingStore = {
    */
   addPendingCategory: (input: {
     name: string
-    businessTypeId: number
     description?: string | null
   }) => number
   /** Author a product into the draft under a category, minted into the pending band. */
@@ -928,7 +927,7 @@ export const useOnboardingStore = create<OnboardingStore>((set) => ({
       const category: DraftCategory = {
         id: mintedId,
         name: input.name,
-        businessTypeId: input.businessTypeId,
+        businessTypeId: null,
         description: input.description ?? null,
         imageUrl: null,
         displayOrder: null,

@@ -23,8 +23,8 @@ export type CategoryReference = {
   /** Higher-priority catalog artwork when the backend provides it. */
   icon?: string | null
   /**
-   * `null` only on resume, when the business-type lookup failed and the category cannot
-   * be attributed. The catalog read still requires a real id — see `mapCategoryPage`.
+   * Categories are a flat global catalog. `business_type_id` is no longer returned; kept
+   * nullable for older payloads and draft rows that still carry a vendor reporting type.
    */
   businessTypeId: number | null
   description: string | null
@@ -178,7 +178,7 @@ export function mapCategoryPage(payload: unknown): ReferencePage<CategoryReferen
     id: requiredPositiveInteger(item.id),
     name: requiredString(item.name),
     icon: optionalString(item.icon),
-    businessTypeId: requiredPositiveInteger(item.business_type_id),
+    businessTypeId: optionalInteger(item.business_type_id),
     description: optionalString(item.description),
     imageUrl: optionalString(item.image_path),
     displayOrder: optionalInteger(item.display_order),
@@ -840,9 +840,9 @@ export function mapAssignProductsRequest(
 }
 
 export type CategoryCreateInput = {
-  businessTypeId: number
   name: string
   description?: string | null
+  icon?: string | null
 }
 
 export type ProductCreateInput = {
@@ -854,20 +854,17 @@ export type ProductCreateInput = {
 /**
  * POST /v1/categories/ — author a platform category.
  *
- * The published `CategoryDTO` names the business type as a string (`business_type`), but the
- * deployed API keys a new category by `business_type_id` — which is what the draft carries.
- * A name would force a reverse lookup the wizard does not have.
+ * Categories are a flat global catalog. Create sends name, optional description and icon only;
+ * `business_type` is vendor reporting, not a category field.
  */
 export function mapCategoryCreateRequest(input: CategoryCreateInput): Record<string, unknown> {
   const name = input.name.trim()
   if (!name) throw new InvalidReferencePayloadError()
-  if (!Number.isSafeInteger(input.businessTypeId) || input.businessTypeId <= 0) {
-    throw new InvalidReferencePayloadError()
-  }
+  const icon = optionalTrimmed(input.icon ?? '')
   return {
-    business_type_id: input.businessTypeId,
     name,
     description: optionalTrimmed(input.description ?? ''),
+    ...(icon ? { icon } : {}),
   }
 }
 

@@ -159,7 +159,7 @@ describe('updateDraft on a submitted store never collapses its completion', () =
 
   it('keeps the frontier and completion intact when a category is added (invalidateFrom 4)', () => {
     seedSubmittedAt(4)
-    useOnboardingStore.getState().addPendingCategory({ name: 'Snacks', businessTypeId: 1 })
+    useOnboardingStore.getState().addPendingCategory({ name: 'Snacks' })
 
     const state = useOnboardingStore.getState()
     expect(state.draft.completedSteps).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
@@ -182,7 +182,7 @@ describe('updateDraft on a submitted store never collapses its completion', () =
   it('keeps progress for a store in setup too, retiring only its finished private preview', () => {
     seedSubmittedAt(4)
     useOnboardingStore.getState().setStoreSubmission(null)
-    useOnboardingStore.getState().addPendingCategory({ name: 'Snacks', businessTypeId: 1 })
+    useOnboardingStore.getState().addPendingCategory({ name: 'Snacks' })
 
     const state = useOnboardingStore.getState()
     // Not submitted: the category is unsaved input, and later steps stay reachable.
@@ -964,18 +964,18 @@ describe('authored pending entries', () => {
   })
 
   it('mints a category into the reserved band and marks it pending', () => {
-    const id = useOnboardingStore.getState().addPendingCategory({ name: 'Bakery', businessTypeId: 7 })
+    const id = useOnboardingStore.getState().addPendingCategory({ name: 'Bakery' })
 
     expect(id).toBe(PENDING_ID_BASE)
     const [category] = useOnboardingStore.getState().draft.categories
-    expect(category).toMatchObject({ id: PENDING_ID_BASE, name: 'Bakery', businessTypeId: 7, pending: true })
+    expect(category).toMatchObject({ id: PENDING_ID_BASE, name: 'Bakery', businessTypeId: null, pending: true })
     // Authoring is a local edit that has not reached the account.
     expect(useOnboardingStore.getState().editedSteps).toEqual([4])
   })
 
   it('mints a product one below the lowest pending id and links its category', () => {
     const store = useOnboardingStore.getState()
-    const categoryId = store.addPendingCategory({ name: 'Bakery', businessTypeId: 7 })
+    const categoryId = store.addPendingCategory({ name: 'Bakery' })
     const productId = store.addPendingProduct({ name: 'Sourdough', categoryId, measurementId: 3 })
 
     expect(productId).toBe(PENDING_ID_BASE - 1)
@@ -985,7 +985,7 @@ describe('authored pending entries', () => {
 
   it('removes a still-pending category and everything under it, leaving nothing behind', () => {
     const store = useOnboardingStore.getState()
-    const categoryId = store.addPendingCategory({ name: 'Bakery', businessTypeId: 7 })
+    const categoryId = store.addPendingCategory({ name: 'Bakery' })
     const productId = store.addPendingProduct({ name: 'Sourdough', categoryId, measurementId: 3 })
     useOnboardingStore.getState().updateDraft((draft) => ({
       ...draft,
@@ -1002,7 +1002,7 @@ describe('authored pending entries', () => {
 
   it('removes a still-pending product and its SKUs but keeps its category', () => {
     const store = useOnboardingStore.getState()
-    const categoryId = store.addPendingCategory({ name: 'Bakery', businessTypeId: 7 })
+    const categoryId = store.addPendingCategory({ name: 'Bakery' })
     const productId = store.addPendingProduct({ name: 'Sourdough', categoryId, measurementId: 3 })
 
     useOnboardingStore.getState().removePendingEntry(productId)
@@ -1014,7 +1014,7 @@ describe('authored pending entries', () => {
 
   it('changes how a still-pending product is measured', () => {
     const store = useOnboardingStore.getState()
-    const categoryId = store.addPendingCategory({ name: 'Bakery', businessTypeId: 7 })
+    const categoryId = store.addPendingCategory({ name: 'Bakery' })
     const productId = store.addPendingProduct({ name: 'Sourdough', categoryId, measurementId: 3, measurementName: 'COUNT' })
 
     useOnboardingStore.getState().setPendingProductMeasurement(productId, { measurementId: 1, measurementName: 'WEIGHT' })
@@ -1046,7 +1046,7 @@ describe('authored pending entries', () => {
 
   it('records a created id into the draft, replacing the pending id and dropping pending', () => {
     const store = useOnboardingStore.getState()
-    const categoryId = store.addPendingCategory({ name: 'Bakery', businessTypeId: 7 })
+    const categoryId = store.addPendingCategory({ name: 'Bakery' })
     store.addPendingProduct({ name: 'Sourdough', categoryId, measurementId: 3 })
 
     useOnboardingStore.getState().recordCreatedEntry({ kind: 'category', pendingId: categoryId, platformId: 5001 })

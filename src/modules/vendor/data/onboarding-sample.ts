@@ -92,12 +92,8 @@ export function getSampleBusinessTypes(keyword = '', pageNumber = 0, pageSize = 
   return samplePage(items, pageNumber, pageSize)
 }
 
-export function getSampleCategories(businessTypeId: number, pageNumber = 0, pageSize = 12) {
-  return samplePage(
-    SAMPLE_CATEGORIES.filter((item) => item.businessTypeId === businessTypeId),
-    pageNumber,
-    pageSize,
-  )
+export function getSampleCategories(pageNumber = 0, pageSize = 12) {
+  return samplePage(SAMPLE_CATEGORIES, pageNumber, pageSize)
 }
 
 export function getSampleProducts(categoryId: number, pageNumber = 0, pageSize = 12) {

@@ -33,21 +33,11 @@ describe('platform categories (live)', () => {
     expect(get.mock.calls[0][1]).not.toHaveProperty('skipAuth', true)
   })
 
-  it('reads every category of one business type', async () => {
-    const get = vi.spyOn(getHttp(), 'get').mockResolvedValueOnce({ data: { success: true, data: { result: [{ id: 12, name: 'Dairy', business_type_id: 3 }], total_elements: 1, total_pages: 1 } } })
-
-    const categories = await platformCategoriesService.listAll({ businessTypeId: 3 })
-
-    expect(categories).toEqual([{ id: 12, name: 'Dairy', businessType: null, businessTypeId: 3, imageUrl: null, description: null }])
-    expect(get).toHaveBeenCalledWith('/v1/categories/', expect.objectContaining({
-      params: { pageNumber: 0, pageSize: 100, business_type_id: 3 },
-    }))
-  })
-
-  it('leaves the business type out when reading every category', async () => {
+  it('reads every category without a business-type filter', async () => {
     const get = vi.spyOn(getHttp(), 'get').mockResolvedValueOnce({ data: { success: true, data: { result: [], total_elements: 0, total_pages: 1 } } })
     await platformCategoriesService.listAll()
     expect(get).toHaveBeenCalledWith('/v1/categories/', expect.objectContaining({ params: { pageNumber: 0, pageSize: 100 } }))
+    expect(get.mock.calls[0][1]?.params).not.toHaveProperty('business_type_id')
   })
 
   it('counts every category from the list total, reading one row', async () => {
@@ -99,7 +89,7 @@ describe('platform categories (live)', () => {
     expect((body as FormData).get('file')).toBe(file)
   })
 
-  it('saves the description with the loaded name, business type and icon, and never the image', async () => {
+  it('saves the description with name and icon only — no business type', async () => {
     const patch = vi.spyOn(getHttp(), 'patch').mockResolvedValueOnce({ data: { success: true, data: null } })
 
     await platformCategoriesService.saveDescription(
@@ -109,7 +99,6 @@ describe('platform categories (live)', () => {
 
     expect(patch).toHaveBeenCalledWith('/v1/categories/12', {
       name: 'Dairy',
-      business_type_id: 3,
       icon: 'dairy-icon',
       description: 'Milk, curd and ghee',
     }, expect.anything())
@@ -118,19 +107,10 @@ describe('platform categories (live)', () => {
   it('leaves out an icon the category does not have', async () => {
     const patch = vi.spyOn(getHttp(), 'patch').mockResolvedValueOnce({ data: { success: true, data: null } })
     await platformCategoriesService.saveDescription(
-      { id: 12, name: 'Dairy', businessType: null, businessTypeId: 3, imageUrl: null, description: null, icon: null },
-      'Milk',
-    )
-    expect(patch.mock.calls[0][1]).toEqual({ name: 'Dairy', business_type_id: 3, description: 'Milk' })
-  })
-
-  it('refuses to save a category whose business type it could not read', async () => {
-    const patch = vi.spyOn(getHttp(), 'patch')
-    await expect(platformCategoriesService.saveDescription(
       { id: 12, name: 'Dairy', businessType: null, businessTypeId: null, imageUrl: null, description: null, icon: null },
       'Milk',
-    )).rejects.toThrow()
-    expect(patch).not.toHaveBeenCalled()
+    )
+    expect(patch.mock.calls[0][1]).toEqual({ name: 'Dairy', description: 'Milk' })
   })
 })
 
@@ -145,10 +125,10 @@ describe('platform categories (demo)', () => {
     expect(categories[0]).toMatchObject({ id: 1 })
   })
 
-  it('filters the sample categories by business type', async () => {
-    const homeFoods = await platformCategoriesService.listAll({ businessTypeId: 1 })
-    expect(homeFoods).toHaveLength(2)
-    expect(homeFoods[0].name).toBe('Pickles')
+  it('lists every sample category without a business-type filter', async () => {
+    const categories = await platformCategoriesService.listAll()
+    expect(categories.length).toBeGreaterThanOrEqual(3)
+    expect(categories.map((item) => item.name)).toEqual(expect.arrayContaining(['Pickles', 'Dairy']))
   })
 
   it('lists the sample business types', async () => {

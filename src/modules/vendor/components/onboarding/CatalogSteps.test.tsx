@@ -16,6 +16,17 @@ import { BusinessStep, CategoryStep, ProductStep } from './CatalogSteps'
 
 const render = (ui: ReactNode) => renderBare(ui, { wrapper: OnboardingFeedbackProvider })
 
+// The reference cache is module-level with no reset; 48 other keys push every earlier entry out.
+function emptyReferenceCache() {
+  for (let index = 0; index < 48; index++) {
+    writeReferenceCache(
+      `test-filler:${index}`,
+      { items: [], pageNumber: 0, pageSize: 9, totalElements: 0, totalPages: 0, lastPage: true },
+      false,
+    )
+  }
+}
+
 afterEach(() => {
   cleanup()
   useOnboardingStore.getState().abandonDraft()
@@ -25,6 +36,8 @@ afterEach(() => {
   vi.useRealTimers()
   invalidateOnboardingResources()
   resetFirstPageReadsForTests()
+  // Flat catalog uses one cache key per mode; clear it so tests do not share pages.
+  emptyReferenceCache()
 })
 
 function setCatalogDraft(
@@ -255,17 +268,6 @@ describe('category step messages', () => {
     expect(document.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0)
   })
 })
-
-// The reference cache is module-level with no reset; 48 other keys push every earlier entry out.
-function emptyReferenceCache() {
-  for (let index = 0; index < 48; index++) {
-    writeReferenceCache(
-      `test-filler:${index}`,
-      { items: [], pageNumber: 0, pageSize: 9, totalElements: 0, totalPages: 0, lastPage: true },
-      false,
-    )
-  }
-}
 
 describe('business step loading', () => {
   const page = (id: number) => ({
@@ -508,8 +510,8 @@ describe('first-page reads in flight are shared', () => {
     const read = vi.spyOn(vendorOnboardingService, 'getCategories')
       .mockImplementation(() => new Promise((settle) => { resolve = settle }))
 
-    const first = readCategoryReferenceFirstPage('account', 77)
-    const second = readCategoryReferenceFirstPage('account', 77)
+    const first = readCategoryReferenceFirstPage('account')
+    const second = readCategoryReferenceFirstPage('account')
     expect(read).toHaveBeenCalledTimes(1)
     resolve(categoryPage(7701))
     await expect(Promise.all([first, second])).resolves.toBeDefined()
@@ -534,7 +536,7 @@ describe('first-page reads in flight are shared', () => {
     const read = vi.spyOn(vendorOnboardingService, 'getCategories')
       .mockImplementation(() => new Promise((settle) => { resolve = settle }))
     setCatalogDraft(78, [])
-    const prefetch = readCategoryReferenceFirstPage('account', 78)
+    const prefetch = readCategoryReferenceFirstPage('account')
     render(<CategoryStep issues={[]} confirm={() => undefined} />)
     await act(async () => { await new Promise((settle) => setTimeout(settle, 10)) })
     expect(read).toHaveBeenCalledTimes(1)
@@ -702,7 +704,7 @@ describe('catalog lists in sets of one page', () => {
     render(<CategoryStep issues={[]} confirm={() => undefined} />)
     await screen.findByRole('button', { name: /Category 5990/ })
 
-    act(() => { useOnboardingStore.getState().addPendingCategory({ name: 'Category authored', businessTypeId: 53 }) })
+    act(() => { useOnboardingStore.getState().addPendingCategory({ name: 'Category authored' }) })
 
     expect(shownNames(/Category (\d+|authored)/)).toEqual(['Category authored', ...ids(5990, categorySet - 1).map((id) => `Category ${id}`)])
   })
@@ -787,7 +789,7 @@ describe('catalog lists in sets of one page', () => {
     // The spent press must not hand focus to a match that appears later where it pointed.
     const search = screen.getByLabelText('Search category')
     search.focus()
-    act(() => { useOnboardingStore.getState().addPendingCategory({ name: 'Pickles', businessTypeId: 58 }) })
+    act(() => { useOnboardingStore.getState().addPendingCategory({ name: 'Pickles' }) })
     expect(screen.getByRole('button', { name: /Pickles/ })).toBeTruthy()
     expect(document.activeElement).toBe(search)
   })

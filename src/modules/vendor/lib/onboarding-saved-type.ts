@@ -13,7 +13,8 @@ import type { BusinessTypeReference, CategoryReference, ReferencePage } from '@/
  *    `"Others"`;
  * 2. this browser's record of the type the first category save was made under, when it
  *    matches the record's id or the record has none;
- * 3. for `"Others"` with an id, that type's category list holding every assigned category;
+ * 3. for `"Others"` with an id, the flat category list holding every assigned category (it holds
+ *    every type's, so it no longer tells types apart);
  * 4. otherwise unresolved: the vendor retries, then contacts support.
  *
  * TEMP(onboarding-saved-type): steps 1 and 2 are permanent evidence. Step 3 and the `"Others"`

@@ -834,26 +834,26 @@ function startAccountEntry(
       view.categoryList = 'loaded'
       return
     }
-    const key = categoryReferenceCacheKey(mode, businessTypeId)
+    const key = categoryReferenceCacheKey(mode)
     // Running already, or failed this visit: the step's own read takes a failure over.
     if (key === categoryListKey && (view.categoryList === 'loading' || view.categoryList === 'failed')) return
     categoryListKey = key
-    // The saved-type fallback read this type's whole list already: its first page is Step 4's.
+    // The saved-type fallback may already hold the flat catalog's first page for Step 4.
     const fromFallback = othersList.list?.type.id === businessTypeId ? othersList.list.firstPage : undefined
-    if (fromFallback) seedCategoryFirstPage(mode, businessTypeId, fromFallback)
+    if (fromFallback) seedCategoryFirstPage(mode, fromFallback)
     if (readReferenceCache(key)) {
       view.categoryList = 'loaded'
       return
     }
     view.categoryList = 'loading'
-    readCategoryReferenceFirstPage(mode, businessTypeId).then(
+    readCategoryReferenceFirstPage(mode).then(
       (page) => {
         if (!isCurrent() || categoryListKey !== key) return
         view.categoryList = 'loaded'
         if (page.lastPage) {
           shownTypeList = {
             typeId: businessTypeId,
-            categoryIds: page.items.filter((item) => item.businessTypeId === businessTypeId).map((item) => item.id),
+            categoryIds: page.items.map((item) => item.id),
           }
         }
         checkCatalogMixed()
