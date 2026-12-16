@@ -12,8 +12,8 @@ import type { OnboardingResource } from './onboarding-resume'
  * The context is always read again: it owns progress, submission and the plan limits. These
  * are the resources each step's write is built from, beyond it:
  *
- * - Step 3: the profile, only while the type is unlocked, to tell a type saved elsewhere. A
- *   locked type can only be sent again.
+ * - Step 3: the profile, to tell a type saved elsewhere. A submitted store's type is never sent,
+ *   so every type save also reads the context again first, away or not.
  * - Step 9: the storefront settings of an approved store, which carry its name. Before
  *   approval, the vendor record for the store name; the rest is unreadable, and images are
  *   written only when the vendor picks one.
@@ -31,10 +31,10 @@ const STEP_READS: Record<Exclude<AccountStep, 3 | 9>, readonly OnboardingResourc
 
 export function revalidationReads(
   step: OnboardingStep,
-  options: { submitted: boolean; approved: boolean; typeLocked: boolean; pending: readonly AccountStep[] },
+  options: { submitted: boolean; approved: boolean; pending: readonly AccountStep[] },
 ): OnboardingResource[] {
   const reads = (owner: AccountStep): readonly OnboardingResource[] => {
-    if (owner === 3) return options.typeLocked ? [] : ['profile']
+    if (owner === 3) return options.submitted ? [] : ['profile']
     if (owner === 9) return options.submitted && options.approved ? ['storefront'] : ['profile']
     return STEP_READS[owner]
   }

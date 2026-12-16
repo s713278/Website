@@ -16,7 +16,6 @@ import {
   getErrorMessage,
   isLiveApi,
   vendorOnboardingService,
-  type BusinessTypeReference,
   type MeasurementCatalog,
   type VendorContext,
   type VendorImageKind,
@@ -31,7 +30,7 @@ import { readCategoryReferenceFirstPage, readProductReferenceFirstPage } from '.
 import { useOnboardingDraftSession } from '../../hooks/use-onboarding-draft-session'
 import { canEnterCatalogSteps, navigationFloor } from '../../lib/onboarding-access'
 import { peekMeasurementCatalog } from '../../lib/measurement-catalog-cache'
-import { categoryReferenceCacheKey, productReferenceCacheKey, readReferenceCache, seedCategoryFirstPage } from '../../lib/onboarding-catalog-cache'
+import { categoryReferenceCacheKey, productReferenceCacheKey, readReferenceCache } from '../../lib/onboarding-catalog-cache'
 import {
   invalidateOnboardingResources,
   peekOnboardingResource,
@@ -39,6 +38,7 @@ import {
   type OnboardingResourceData,
 } from '../../lib/onboarding-resource-cache'
 import {
+  accountBusinessType,
   accountResumeState,
   applyBusinessType,
   applyCategories,
@@ -55,7 +55,6 @@ import {
   isVendorApproved,
   loadAccountResource,
   measurementCatalogsForResume,
-  readBusinessTypeCategories,
   requiredStepResources,
   resumeOrderWhatsapp,
   resumePaymentDetails,
@@ -82,6 +81,7 @@ import {
 } from '../../lib/onboarding-sync'
 import {
   checkoutWriteInput,
+  completedBefore,
   isAccountStep,
   pendingEditIssues,
   pendingSteps,
@@ -102,30 +102,19 @@ import {
   withSavedCatalog,
 } from '../../lib/onboarding-saved-catalog'
 import {
-  BUSINESS_TYPE_LOCKED_MESSAGE,
-  resolveSavedType,
-  savedTypeState,
-  unresolvedTypeMessage,
-  type SavedTypeResolution,
-  type SavedTypeState,
-  type TypeCategories,
-} from '../../lib/onboarding-saved-type'
-import { assignedCatalogIsMixed, dropOtherTypeSelections, MIXED_CATALOG_MESSAGE, mixedCatalogIssues } from '../../lib/onboarding-draft-repair'
-import {
   RESOURCE_FIELDS,
   mergeAccountFields,
   pruneOrphans,
   stepFields,
   withSavedValues,
-  withoutSteps,
   withUnknownEdits,
   type DraftField,
 } from '../../lib/onboarding-draft-merge'
-import { readSavedTypeRecord, recordConfirmedType } from '../../lib/onboarding-saved-type-record'
 import { createEmptyOnboardingDraft } from '../../data/onboarding-defaults'
 import { ImageSaveError } from '../../lib/onboarding-images'
 import { approvedSizeIssues, normalizeDraftSlug, readinessIssues, validateStep } from '../../lib/onboarding-validation'
 import { invalidateVendorContext, loadVendorContext, peekVendorContext, vendorContextIsCurrent } from '../../lib/vendor-context-cache'
+import { correctedStep, correctionReads, holdsStep, isCheckedPosition, ownRead, type CheckedPosition, type SavedSetup } from '../../lib/onboarding-progress-reset'
 import { mergeRuntimeRecord, mergeRuntimeValue, revalidationReads } from '../../lib/onboarding-freshness'
 import { announceAccountWrite, pageAwayEpoch } from '../../lib/page-away'
 import {
@@ -268,6 +257,8 @@ type AccountLoadView = {
   units: ResourceStatus
   categoryList: ResourceStatus
   productPanel: ResourceStatus
+  /** TEMP(onboarding-progress-reset): the landed step, while its correction is being read. */
+  correcting: CheckedPosition | null
 }
 
 const IDLE_LOAD_VIEW: AccountLoadView = {
@@ -278,6 +269,7 @@ const IDLE_LOAD_VIEW: AccountLoadView = {
   units: 'idle',
   categoryList: 'idle',
   productPanel: 'idle',
+  correcting: null,
 }
 
 type AccountEntry = {
@@ -289,27 +281,22 @@ type AccountEntry = {
   retry: (step: OnboardingStep) => void
   retryImage: (kind: VendorImageKind) => void
   recordImage: (kind: VendorImageKind, url: string) => void
-  /** The account now holds a category saved under `type`: it is locked from now on. */
-  lockSavedType: (type: BusinessTypeReference) => void
-  /** A Step 3 save of `type` landed; the type is still open. */
-  noteTypeSave: (type: BusinessTypeReference) => void
-  /** Work the saved type out again from a fresh context and vendor record. */
-  recheckSavedType: () => void
   /** Whether a write from the step must read the account again first: the page has been away since. */
   isStale: (step: OnboardingStep) => boolean
   /**
    * Read again what a write from the step is built from, and merge it in (`onboarding-freshness`).
-   * `force` names resources read afresh whether or not the page has been away.
+   * `freshContext` reads the context even without an away, joining no earlier request.
    */
-  revalidate: (step: OnboardingStep, force?: readonly OnboardingResource[]) => Promise<RevalidationOutcome>
+  revalidate: (step: OnboardingStep, options?: { freshContext?: boolean }) => Promise<RevalidationOutcome>
   cancel: () => void
 }
 
 /**
- * `current`: the write may go ahead on what the draft now holds. `blocked`: the account moved on
- * in a way the visit is still catching up with (a type to settle, or a new entry), so not now.
+ * `current`: the write may go ahead on what the draft now holds; `typeSaved` when these reads
+ * show Step 3 saved with the type the draft holds. `blocked`: the store was submitted or
+ * approved elsewhere, so the visit is starting again.
  */
-type RevalidationOutcome = { kind: 'current' } | { kind: 'blocked' } | { kind: 'failed'; error: unknown } | { kind: 'ended' }
+type RevalidationOutcome = { kind: 'current'; typeSaved?: boolean } | { kind: 'blocked' } | { kind: 'failed'; error: unknown } | { kind: 'ended' }
 
 /**
  * Whether the account changed beyond what a merge applies: submission, or a submitted store's
@@ -331,18 +318,6 @@ function stepThreeSaved(context: VendorContext, profile: VendorProfile | null, s
   const next = context.onboarding.nextStep
   if (next != null && Number.isInteger(next)) return next > 3
   return savedBusinessType(profile) !== null
-}
-
-/** Whether the account must hold a category: submitted, or `next_step` past Step 4. */
-function stepFourSaved(context: VendorContext, submitted: boolean): boolean {
-  if (submitted || isStoreSubmitted({ context })) return true
-  const next = context.onboarding.nextStep
-  return next != null && Number.isInteger(next) && next > 4
-}
-
-/** Steps that show or check the saved type, and so read the evidence for it when needed. */
-function stepNeedsSavedType(step: OnboardingStep, submitted: boolean): boolean {
-  return step === 3 || step === 4 || (step === 10 && !submitted)
 }
 
 /**
@@ -392,27 +367,12 @@ function startAccountEntry(
   let categoryListKey: string | null = null
   let productPanelWanted = false
   let productPanelKey: string | null = null
-  // The business type and whether it is locked (`resolveSavedType`), worked out once the profile
-  // has landed. The category evidence costs the assigned categories' read (and for a locked
-  // "Others" the Others list's), so it is read only once a step that needs the type opens; until
-  // then the type stays unknown.
-  let typeOutcome: Exclude<SavedTypeResolution, { kind: 'needs' }> | null = null
-  let typeApplied = false
-  // A Step 3 save landed this visit, which the visit's context predates.
-  let typeSavedHere = false
-  // The type that save sent, which the vendor record read before it predates. A profile read
-  // that lands later is newer, so it clears this and names the type itself.
-  let typeSavedHereAs: BusinessTypeReference | null = null
-  let typeWanted = false
-  let typeRechecks = 0
-  // A recheck's fresh context and vendor record, used for the saved type alone.
-  let typeFresh: { context: VendorContext; profile: VendorProfile | null } | null = null
-  let typeRecheck: 'idle' | 'loading' | 'failed' = 'idle'
-  let recheckVersion = 0
-  let othersList: { status: 'idle' | 'loading' | 'loaded' | 'failed'; list?: TypeCategories } = { status: 'idle' }
-  let othersListVersion = 0
-  // The saved type a restored draft's catalog was last repaired against (`dropOtherTypeSelections`).
-  let repairedFor: number | null = null
+  // TEMP(onboarding-progress-reset): the position still to be checked, once its step's own read
+  // lands; the latest position any context read this visit gave; and whether the account once
+  // stood later than it now says, so a logo or banner may be saved.
+  let uncheckedPosition: CheckedPosition | null = null
+  let latestPosition = 0
+  let imagesMayBeSaved = false
 
   const store = () => useOnboardingStore.getState()
   const isCurrent = () => !cancelled && useAuthStore.getState().user?.vendorId === vendorId
@@ -490,6 +450,9 @@ function startAccountEntry(
 
     if (!applied.has('profile') && view.resources.profile === 'loaded') {
       merge(applyProfile(draft, values.profile!, accountOnly), RESOURCE_FIELDS.profile)
+      const businessType = accountBusinessType(values.profile!, stepThreeSaved(context, values.profile!, submitted))
+      merge(applyBusinessType(draft, businessType, accountOnly), RESOURCE_FIELDS.businessType)
+      baselines[3] = { businessType }
       // Not on a revalidation: the runtime number may be an unsaved edit, which field edits do
       // not track, and Step 9's saved numbers stay the prior ones unless a storefront read
       // tells new ones.
@@ -506,32 +469,9 @@ function startAccountEntry(
       if (priorBaselines) accountWhatsapp = numbers
       ran('storefront')
     }
-    const businessType = settleType()
-    let typeState: SavedTypeState | null = null
-    if (typeOutcome && !typeApplied) {
-      typeApplied = true
-      // An unresolved type is unknown: Step 3 keeps its copy and has no saved value.
-      if (typeOutcome.kind !== 'unresolved') {
-        const saved = typeOutcome.kind === 'locked' ? typeOutcome.type : typeOutcome.current
-        // A locked type replaces any unsaved choice; an open one merges like any field.
-        if (typeOutcome.kind === 'locked') {
-          draft = applyBusinessType(draft, saved, { ...accountOnly, locked: true })
-          edits = withoutSteps(edits, [3])
-        } else {
-          merge(applyBusinessType(draft, saved, accountOnly), RESOURCE_FIELDS.businessType, saved === null)
-        }
-        baselines[3] = { businessType: saved }
-      }
-      typeState = savedTypeState(typeOutcome, typeRechecks > 0)
-      // A type only the Others category list could tell is recorded, so later entries settle
-      // from the record instead of reading the Others list again. A named type is not: the
-      // vendor record tells it again at no extra read.
-      if (typeOutcome.kind === 'locked' && typeOutcome.source === 'categories') recordConfirmedType(vendorId, typeOutcome.type)
-    }
-    const typeSettled = businessType !== undefined
-    if (!applied.has('categories') && view.resources.categories === 'loaded' && businessType !== undefined) {
-      merge(applyCategories(draft, values.categories!, businessType, accountOnly), RESOURCE_FIELDS.categories)
-      baselines[4] = { categories: applyCategories(empty, values.categories!, businessType, accountOnly).categories }
+    if (!applied.has('categories') && view.resources.categories === 'loaded') {
+      merge(applyCategories(draft, values.categories!, accountOnly), RESOURCE_FIELDS.categories)
+      baselines[4] = { categories: applyCategories(empty, values.categories!, accountOnly).categories }
       ran('categories')
     }
     if (!applied.has('products') && view.resources.products === 'loaded') {
@@ -565,20 +505,9 @@ function startAccountEntry(
         ran(kind)
       }
     }
-    // A draft can hold another type's unsaved catalog: one the old type change left, or one
-    // picked before an open type changed elsewhere. Once the locked type and the assigned
-    // categories are known, or an open type is, those selections go, silently.
-    const repairType = typeOutcome?.kind === 'locked'
-      ? (applied.has('categories') ? typeOutcome.type.id : null)
-      : typeOutcome?.kind === 'open' ? draft.business.businessType?.id ?? null : null
-    if (repairType !== null && repairedFor !== repairType) {
-      repairedFor = repairType
-      draft = dropOtherTypeSelections(draft, repairType, state.accountCatalog)
-    }
     if (draft !== state.draft || edits !== state.fieldEdits || paymentDetails !== state.runtime.paymentDetails || orderWhatsapp !== undefined || supportWhatsapp !== undefined) {
       state.applyResumedDraft(draft, state.furthestVisitedStep, { paymentDetails, orderWhatsapp, supportWhatsapp }, { frameApplied: false, edits })
     }
-    if (typeState) store().setSavedType(typeState)
     // Step 9's branding is unreadable until approval, so its saved values are the store
     // details as applied, with each unsaved field's recorded saved value in its place; unknown
     // while an unsaved field records none (an old-format draft), so the step stays pending.
@@ -593,7 +522,6 @@ function startAccountEntry(
       if (saved) baselines[9] = stepSnapshot(9, saved, runtime)
     }
     if (Object.keys(baselines).length) store().recordSavedBaselines(baselines)
-    checkCatalogMixed()
 
     if (derivePending && requiredStepResources(10, { submitted, approved }).every((resource) => applied.has(resource))) {
       derivePending = false
@@ -605,7 +533,7 @@ function startAccountEntry(
     // Step 3 shares Step 9's required reads. Do not mark store details restored before
     // their own reads have started; optional images may still be loading or failed.
     const storeReadsStarted = view.resources.logo !== 'idle' && view.resources.banner !== 'idle'
-    const loadedSteps = ACCOUNT_STEPS.filter((step) => (step !== 9 || storeReadsStarted) && (step !== 3 || typeSettled)
+    const loadedSteps = ACCOUNT_STEPS.filter((step) => (step !== 9 || storeReadsStarted)
       && requiredStepResources(step, { submitted, approved }).every((resource) => applied.has(resource)))
     store().setLoadedSteps(loadedSteps)
     const imageReadsSettled = (['logo', 'banner'] as const).every((kind) => view.resources[kind] === 'loaded' || view.resources[kind] === 'failed')
@@ -634,127 +562,55 @@ function startAccountEntry(
   }
 
   /**
-   * Whether the assigned catalog is confirmed mixed (`assignedCatalogIsMixed`). Only this
-   * visit's own reads count: the assigned categories as read on entry, never what a save adds
-   * later, against the list the saved-type fallback read anyway. Step 4's own list is no
-   * evidence: categories have no type, so one missing from it is only no longer listed.
+   * TEMP(onboarding-progress-reset): resume after the last step the account holds data for. A
+   * vendor who opened another step meanwhile stays there, with the steps up to it reachable.
    */
-  const checkCatalogMixed = () => {
+  const applyCorrection = (position: CheckedPosition, saved: SavedSetup) => {
+    const step = correctedStep(position, saved)
+    resumeAt = step
     const state = store()
-    if (typeOutcome?.kind !== 'locked' || view.resources.categories !== 'loaded' || state.catalogMixed || selectStoreIsSubmitted(state)) return
-    const typeId = typeOutcome.type.id
-    const listed = othersList.list?.type.id === typeId ? othersList.list.categoryIds : undefined
-    const assigned = values.categories!.map((category) => category.platformCategoryId)
-    if (assignedCatalogIsMixed(assigned, listed)) state.setCatalogMixed(true)
+    if (state.draft.currentStep === position) return applyFrame(step)
+    const completedSteps = [...new Set([...state.draft.completedSteps, ...completedBefore(step)])].sort((a, b) => a - b)
+    state.applyResumedDraft(
+      { ...state.draft, completedSteps },
+      Math.max(state.furthestVisitedStep, step) as OnboardingStep,
+      { paymentDetails: state.runtime.paymentDetails },
+      { frameApplied: false },
+    )
   }
 
   /**
-   * The business type the account's Step 3 holds, as far as is known now: `undefined` while
-   * it waits for a read, `null` for none or unknown. Sets `typeOutcome` once the evidence is in.
-   * Without a step that needs the type, evidence still to be read leaves it unknown (`null`)
-   * rather than holding the catalog steps back.
+   * TEMP(onboarding-progress-reset): check the account's position once its step's own read has
+   * landed. Only a position that moved back reads more, through the shared cache; those reads
+   * stay out of the view, so a failed one leaves the landed step, and any later one, as it was.
    */
-  const settleType = (): BusinessTypeReference | null | undefined => {
-    if (!context || view.resources.profile !== 'loaded') return undefined
-    // An open type is worked out again once a category is found assigned: it locks.
-    if (typeOutcome?.kind === 'open' && view.resources.categories === 'loaded' && values.categories!.length) {
-      typeOutcome = null
-      typeApplied = false
-    }
-    if (!typeOutcome && typeRecheck === 'loading') return undefined
-    if (!typeOutcome && typeRecheck === 'failed') typeOutcome = { kind: 'unresolved' }
-    if (!typeOutcome) {
-      const fresh = typeFresh ?? { context, profile: values.profile! }
-      const resolution = resolveSavedType({
-        confirmed: readSavedTypeRecord(vendorId).confirmed,
-        stepSaved: typeSavedHere || stepThreeSaved(fresh.context, fresh.profile, selectStoreIsSubmitted(store())),
-        categoriesSaved: stepFourSaved(fresh.context, selectStoreIsSubmitted(store())),
-        profileTypeName: typeSavedHereAs ? typeSavedHereAs.name : fresh.profile?.businessType ?? null,
-        profileTypeId: typeSavedHereAs ? typeSavedHereAs.id : fresh.profile?.businessTypeId ?? null,
-        assignedCategoryIds: view.resources.categories === 'loaded'
-          ? values.categories!.map((category) => category.platformCategoryId)
-          : undefined,
-        othersCategories: othersList.list,
-      })
-      if (resolution.kind !== 'needs') typeOutcome = resolution
-      else if (!typeWanted) return null
-      else if (resolution.read === 'categories' ? view.resources.categories === 'failed' : othersList.status === 'failed') {
-        typeOutcome = { kind: 'unresolved' }
-      } else {
-        startTypeEvidence(resolution)
-        return undefined
-      }
-    }
-    return typeOutcome.kind === 'locked' ? typeOutcome.type : typeOutcome.kind === 'open' ? typeOutcome.current : null
-  }
-
-  /**
-   * The evidence still to read: the assigned categories (to tell whether the type is locked),
-   * then, TEMP(onboarding-saved-type), for a locked record saying "Others" the Others list, read
-   * by the record's id (`readBusinessTypeCategories`).
-   */
-  const startTypeEvidence = (need: Extract<SavedTypeResolution, { kind: 'needs' }>) => {
-    if (store().savedType.status !== 'checking') store().setSavedType({ status: 'checking' })
-    if (need.read === 'categories') {
-      if (view.resources.categories === 'idle') track('categories', loadAccountResource(vendorId, 'categories'))
+  const checkPosition = () => {
+    const position = uncheckedPosition
+    if (position === null || view.resources[ownRead(position)] !== 'loaded') return
+    uncheckedPosition = null
+    const saved: SavedSetup = { [ownRead(position)]: values[ownRead(position)] }
+    if (!holdsStep(position, saved)) return
+    imagesMayBeSaved = true
+    const needed = correctionReads(position)
+    const cached = needed.map((resource) => peekOnboardingResource(vendorId, resource))
+    const withReads = (results: readonly unknown[]): SavedSetup =>
+      ({ ...saved, ...Object.fromEntries(needed.map((resource, index) => [resource, results[index]])) })
+    if (cached.every((entry) => entry !== null)) {
+      applyCorrection(position, withReads(cached.map((entry) => entry.value)))
       return
     }
-    if (othersList.status !== 'idle') return
-    othersList = { status: 'loading' }
-    const version = ++othersListVersion
-    readBusinessTypeCategories(need.others).then(
-      (list) => {
-        if (!isCurrent() || version !== othersListVersion) return
-        othersList = { status: 'loaded', list }
-        applyReady()
-        startCategoryList()
-        publish()
-      },
-      () => {
-        if (!isCurrent() || version !== othersListVersion) return
-        othersList = { status: 'failed' }
-        applyReady()
-        publish()
-      },
+    view.correcting = position
+    const settle = (correct?: () => void) => {
+      if (!isCurrent()) return
+      view.correcting = null
+      correct?.()
+      applyReady()
+      publish()
+    }
+    Promise.all(needed.map((resource) => loadAccountResource(vendorId, resource))).then(
+      (results) => settle(() => applyCorrection(position, withReads(results))),
+      () => settle(),
     )
-  }
-
-  const recheckSavedType = () => {
-    if (!isCurrent() || !context) return
-    typeRechecks += 1
-    typeOutcome = null
-    typeApplied = false
-    typeWanted = true
-    typeFresh = null
-    typeRecheck = 'loading'
-    othersList = { status: 'idle' }
-    if (view.resources.categories === 'failed') track('categories', loadAccountResource(vendorId, 'categories'))
-    store().setSavedType({ status: 'checking' })
-    // The vendor record can be stale and the context predates the save, so both are read again.
-    invalidateVendorContext(vendorId)
-    invalidateOnboardingResources(vendorId, ['profile'])
-    const version = ++recheckVersion
-    Promise.all([
-      loadVendorContext(vendorId, (id) => vendorOnboardingService.getVendorContext(id)),
-      loadAccountResource(vendorId, 'profile'),
-    ]).then(
-      ([freshContext, profile]) => {
-        if (!isCurrent() || version !== recheckVersion) return
-        typeFresh = { context: freshContext, profile }
-        typeSavedHereAs = null
-        typeRecheck = 'idle'
-        applyReady()
-        startCategoryList()
-        publish()
-      },
-      () => {
-        if (!isCurrent() || version !== recheckVersion) return
-        typeRecheck = 'failed'
-        applyReady()
-        publish()
-      },
-    )
-    publish()
   }
 
   /**
@@ -798,32 +654,17 @@ function startAccountEntry(
     )
   }
 
-  /** The type the vendor record names, other than `"Others"`, while the type is worked out. */
-  const provisionalListType = (): number | null => {
-    if (!context || view.resources.profile !== 'loaded' || typeRecheck !== 'idle') return null
-    const profile = typeFresh ? typeFresh.profile : values.profile!
-    return savedBusinessType(profile) !== null ? profile?.businessTypeId ?? null : null
-  }
-
   /**
    * Step 4's first category page, read alongside the step's account reads into the cache the
    * step paints from, so it opens with saved and listed categories at once and makes no
-   * request of its own. The saved business type names the list, so it starts once that is
-   * known, or earlier for a type other than "Others" that the vendor record names
-   * (`provisionalListType`). A failure does not block the step: it caches nothing, and the
-   * step reads, and retries, the page itself.
+   * request of its own. Before submission the step offers the list only once a business type is
+   * chosen, so the read starts once the vendor record has told it. A failure does not block
+   * the step: it caches nothing, and the step reads, and retries, the page itself.
    */
   const startCategoryList = () => {
     const { catalogSource: mode, business } = store().draft
-    if (!categoryListWanted || mode !== 'account') return
-    // While the assigned categories are still to tell whether a type the vendor record names
-    // is locked, that type names the list either way, so its read need not wait for them.
-    const provisional = typeOutcome ? null : provisionalListType()
-    if (!typeOutcome && provisional === null) return
-    // An unknown saved type names no list: the step offers a fresh check instead.
-    const businessTypeId = !typeOutcome ? provisional
-      : typeOutcome.kind === 'unresolved' ? null : business.businessType?.id ?? null
-    if (businessTypeId === null) {
+    if (!categoryListWanted || mode !== 'account' || !applied.has('profile')) return
+    if (!business.businessType && !selectStoreIsSubmitted(store())) {
       // The step asks for a business type first and reads nothing.
       categoryListKey = null
       view.categoryList = 'loaded'
@@ -833,9 +674,6 @@ function startAccountEntry(
     // Running already, or failed this visit: the step's own read takes a failure over.
     if (key === categoryListKey && (view.categoryList === 'loading' || view.categoryList === 'failed')) return
     categoryListKey = key
-    // The saved-type fallback may already hold the flat catalog's first page for Step 4.
-    const fromFallback = othersList.list?.type.id === businessTypeId ? othersList.list.firstPage : undefined
-    if (fromFallback) seedCategoryFirstPage(mode, fromFallback)
     if (readReferenceCache(key)) {
       view.categoryList = 'loaded'
       return
@@ -866,6 +704,7 @@ function startAccountEntry(
         if (!isCurrent() || versions[resource] !== version) return
         if (resource === 'units') settleUnits(value as MeasurementCatalog)
         else landValue(resource, value as OnboardingResourceData[typeof resource], startedAt)
+        checkPosition()
         applyReady()
         startCategoryList()
         startProductPanel()
@@ -893,7 +732,6 @@ function startAccountEntry(
     const submitted = selectStoreIsSubmitted(store())
     const approved = selectStoreIsApproved(store())
     const needs = stepResources(step, { submitted, approved })
-    if (stepNeedsSavedType(step, submitted)) typeWanted = true
     // Already-read values apply now, so a step whose data is cached never shows a skeleton.
     for (const resource of needs.account) {
       if (view.resources[resource] !== 'idle') continue
@@ -904,10 +742,16 @@ function startAccountEntry(
       const known = peekMeasurementCatalog()
       if (known) settleUnits(known)
     }
+    checkPosition()
+    // TEMP(onboarding-progress-reset): moved on already; the corrected step asks for its own reads.
+    if (store().draft.currentStep !== step) {
+      publish()
+      return
+    }
     const skip: (OnboardingResource | 'units')[] = ACCOUNT_RESOURCES.filter((resource) => view.resources[resource] !== 'idle')
     // Units are not retried within a visit: their failure has a usable fallback.
     if (view.units !== 'idle') skip.push('units')
-    const reads = loadStepResources(vendorId, step, { submitted, approved, withUnits: true, skip, context })
+    const reads = loadStepResources(vendorId, step, { submitted, approved, withUnits: true, skip, context, imagesMayBeSaved })
     for (const resource of Object.keys(reads) as (OnboardingResource | 'units')[]) {
       track(resource, reads[resource]!)
     }
@@ -932,12 +776,16 @@ function startAccountEntry(
       view.resources[resource] !== 'idle'
       || (resource !== 'logo' && resource !== 'banner' && !submitted && RESOURCE_STEPS[resource].every((owner) => edited.has(owner))))
     // Not tracked: the step's own request joins these reads, or finds them cached, when it opens.
-    loadStepResources(vendorId, step, { submitted, approved, withUnits: false, skip, context })
+    loadStepResources(vendorId, step, { submitted, approved, withUnits: false, skip, context, imagesMayBeSaved })
   }
 
   /** What the context alone sets: the plan limits and usage, the catalog summary and submission. */
   const applyAccountState = (loaded: VendorContext) => {
     context = loaded
+    // TEMP(onboarding-progress-reset)
+    const position = backendResumeStep(loaded) ?? latestPosition
+    if (position < latestPosition) imagesMayBeSaved = true
+    latestPosition = Math.max(latestPosition, position)
     const state = store()
     hooks.setContextError(null)
     state.setCategoryLimit(loaded.subscription.limits.maxCategories)
@@ -965,6 +813,7 @@ function startAccountEntry(
     // The account owns progress: every entry opens its step, unsaved local work or not.
     // Without a usable pointer, Step 10 reads everything and the step is derived from it.
     derivePending = resumeAt === null
+    uncheckedPosition = isCheckedPosition(resumeAt) ? resumeAt : null
     applyFrame(resumeAt ?? 10)
     view.context = 'loaded'
     applyReady()
@@ -1001,7 +850,6 @@ function startAccountEntry(
     return revalidationReads(step, {
       submitted: selectStoreIsSubmitted(state),
       approved: selectStoreIsApproved(state),
-      typeLocked: typeOutcome?.kind === 'locked',
       pending: pendingSteps(state),
     }).filter((resource) => view.resources[resource] === 'loaded' && readAt[resource] !== now)
   }
@@ -1012,17 +860,16 @@ function startAccountEntry(
     return contextReadAt !== now || staleReads(step, now).length > 0
   }
 
-  const revalidate = async (step: OnboardingStep, force: readonly OnboardingResource[] = []): Promise<RevalidationOutcome> => {
+  const revalidate = async (step: OnboardingStep, { freshContext = false } = {}): Promise<RevalidationOutcome> => {
     if (!isCurrent() || !context) return { kind: 'ended' }
     const now = pageAwayEpoch(vendorId)
-    // A forced read is never served from the shared cache.
-    if (force.length) invalidateOnboardingResources(vendorId, force)
-    const reads = [...new Set([...staleReads(step, now), ...force])]
-    const readsContext = contextReadAt !== now
+    const reads = staleReads(step, now)
+    const contextIsStale = contextReadAt !== now
+    const readsContext = contextIsStale || freshContext
     if (!readsContext && !reads.length) return { kind: 'current' }
     // A read started since the away, here or elsewhere (a header, a failed attempt's reads that
     // succeeded), is joined. The resource cache already replaces older entries itself.
-    if (readsContext && !vendorContextIsCurrent(vendorId)) invalidateVendorContext(vendorId)
+    if (freshContext || (readsContext && !vendorContextIsCurrent(vendorId))) invalidateVendorContext(vendorId)
     let fresh: VendorContext
     let results: unknown[]
     try {
@@ -1035,6 +882,8 @@ function startAccountEntry(
     }
     if (!isCurrent() || !context) return { kind: 'ended' }
     if (accountStatusChanged(store(), fresh)) {
+      // Without an away the cached resources still count as current, but predate this change.
+      if (!contextIsStale) invalidateOnboardingResources(vendorId)
       hooks.restart()
       return { kind: 'blocked' }
     }
@@ -1042,6 +891,8 @@ function startAccountEntry(
       applyAccountState(fresh)
       contextReadAt = now
     }
+    // Without an away, nothing else this visit read or sent is in doubt.
+    if (!contextIsStale && !reads.length) return { kind: 'current' }
     reads.forEach((resource, index) => {
       // A read of the same resource still on its way lands nothing.
       versions[resource] = (versions[resource] ?? 0) + 1
@@ -1049,15 +900,6 @@ function startAccountEntry(
       view.resources[resource] = 'idle'
       landValue(resource, results[index] as OnboardingResourceData[typeof resource], now)
     })
-    if (reads.includes('profile') && typeOutcome?.kind !== 'locked' && stepNeedsSavedType(step, selectStoreIsSubmitted(store()))) {
-      // A type saved elsewhere meanwhile is worked out again, as a recheck does, for a step that
-      // shows or checks it. Step 9 reads the profile only for the store name.
-      typeFresh = { context: fresh, profile: values.profile! }
-      typeSavedHereAs = null
-      typeOutcome = null
-      typeApplied = false
-      typeWanted = true
-    }
     // Step 9's saved values are worked out again from what was re-applied.
     if (readsContext || reads.includes('profile') || reads.includes('storefront')) storeDetailsBaselined = false
     // A fingerprint of what this visit last sent no longer proves the account holds it.
@@ -1069,10 +911,11 @@ function startAccountEntry(
       priorBaselines = null
       accountWhatsapp = null
     }
-    // An adopted type names another category list.
-    startCategoryList()
     publish()
-    return store().savedType.status === 'checking' ? { kind: 'blocked' } : { kind: 'current' }
+    const savedType = reads.includes('profile') && stepThreeSaved(fresh, values.profile!, false)
+      ? accountBusinessType(values.profile!, true)
+      : null
+    return { kind: 'current', typeSaved: savedType !== null && store().draft.business.businessType?.id === savedType.id }
   }
 
   startProfile()
@@ -1108,43 +951,12 @@ function startAccountEntry(
         // The step's reads start once the context lands.
         readContext()
       } else requestStep(step)
-      if (typeOutcome?.kind === 'unresolved') recheckSavedType()
       publish()
     },
-    lockSavedType(type) {
-      if (!isCurrent()) return
-      // Whatever an earlier read or recheck says, the assignment is what the account holds now.
-      recheckVersion += 1
-      typeRecheck = 'idle'
-      typeOutcome = { kind: 'locked', type, source: 'record' }
-      typeApplied = true
-      publish()
-    },
-    noteTypeSave(type) {
-      if (!isCurrent()) return
-      typeSavedHere = true
-      typeSavedHereAs = type
-      typeOutcome = { kind: 'open', current: type }
-      typeApplied = true
-    },
-    recheckSavedType,
     cancel() {
       cancelled = true
     },
   }
-}
-
-/**
- * TEMP(onboarding-saved-type): a fresh read standing in for backend enforcement of the lock —
- * the assigned categories before an open type is saved. A type changed on another device
- * before the first category save goes undetected (accepted race).
- */
-function typeGuardReads(state: OnboardingState): OnboardingResource[] {
-  if (state.savedType.status !== 'open' || selectStoreIsSubmitted(state)) return []
-  const { currentStep: step, business } = state.draft
-  if (savedAndUnchanged(state, step)) return []
-  if (step === 3 && business.businessType) return ['categories']
-  return []
 }
 
 /**
@@ -1169,19 +981,8 @@ function catalogStepIssues(state: OnboardingState): ValidationIssue[] {
   const enforcement = { maxProducts: productLimit, maxSkus: skuLimit, account: accountCatalog }
   if (draft.currentStep === 10) {
     // Submission waits for every unsaved step to be saved or undone, as well as for readiness.
-    // An unconfirmed saved type replaces Step 3's own check: there is nothing to choose.
-    const { savedType } = state
-    const typeIssues: ValidationIssue[] = savedType.status === 'unresolved'
-      ? [{ step: 3, field: 'business-type', message: unresolvedTypeMessage(savedType.retried) }]
-      : []
-    const specific = [
-      ...typeIssues,
-      // A mixed saved catalog waits for support, as Steps 4-6 do.
-      ...mixedCatalogIssues(state.catalogMixed && !selectStoreIsSubmitted(state)),
-      // The catalog is judged as saved: its unsaved input is the pending lines below.
-      ...readinessIssues(withSavedCatalog(draft, savedCatalog(state)), runtime, categoryLimit, measurementCatalog, enforcement)
-        .filter((issue) => !typeIssues.length || issue.step !== 3),
-    ]
+    // The catalog is judged as saved: its unsaved input is the pending lines below.
+    const specific = readinessIssues(withSavedCatalog(draft, savedCatalog(state)), runtime, categoryLimit, measurementCatalog, enforcement)
     return [...pendingEditIssues(pendingSteps(state), specific), ...specific]
   }
   // Steps 5 and 6 check what they show and save, not picks hidden under an unsaved parent.
@@ -1257,10 +1058,6 @@ function OnboardingWizardContent() {
     () => attentionKey ? attentionKey.split(',').map(Number) as OnboardingStep[] : [],
     [attentionKey],
   )
-  const savedType = useOnboardingStore((state) => state.savedType)
-  const setSavedType = useOnboardingStore((state) => state.setSavedType)
-  const catalogMixed = useOnboardingStore((state) => state.catalogMixed)
-  const setCatalogMixed = useOnboardingStore((state) => state.setCatalogMixed)
   // Read from the account, not the draft: a browser can claim setup needs no more work when
   // nothing ever reached an account. Once true, setup shows what was sent and stops
   // offering controls that cannot reach a store already under review.
@@ -1391,8 +1188,6 @@ function OnboardingWizardContent() {
     // the entry sets them again as each read lands.
     setLoadedSteps([])
     resetSavedBaselines()
-    setSavedType({ status: 'unknown' })
-    setCatalogMixed(false)
     setLoadView(IDLE_LOAD_VIEW)
     setContextError(null)
     if (access.state !== 'ready') {
@@ -1409,16 +1204,12 @@ function OnboardingWizardContent() {
     // counts as loaded.
     if (!isLiveApi()) {
       setLoadedSteps([...ACCOUNT_STEPS])
-      // Its saved catalog is what its simulated saves stored: each catalog step's copy that
-      // holds no unsaved input. Picks made from here on are measured against it.
+      // Its saved type and catalog are what its simulated saves stored: each step's copy that
+      // holds no unsaved input. Changes made from here on are measured against it.
       const { draft, runtime, editedSteps } = useOnboardingStore.getState()
-      recordSavedBaselines(Object.fromEntries(([4, 5, 6] as const)
-        .filter((step) => !editedSteps.includes(step))
+      recordSavedBaselines(Object.fromEntries(([3, 4, 5, 6] as const)
+        .filter((step) => !editedSteps.includes(step) && (step !== 3 || draft.completedSteps.includes(3)))
         .map((step) => [step, stepSnapshot(step, draft, runtime)])))
-      // The first simulated category save locks the demo's type; an older simulated Step 3
-      // record is ignored until then.
-      const confirmed = readSavedTypeRecord(access.vendorId).confirmed
-      setSavedType(confirmed && draft.completedSteps.includes(4) ? { status: 'locked', type: confirmed } : { status: 'open' })
       return
     }
 
@@ -1438,7 +1229,7 @@ function OnboardingWizardContent() {
       entry.cancel()
       if (entryRef.current === entry) entryRef.current = null
     }
-  }, [access, entryRun, setCategoryLimit, setProductLimit, setSkuLimit, setStoreSubmission, setAccountCatalog, setCatalogPreview, setProductMeasurementCatalog, setLoadedSteps, resetSavedBaselines, recordSavedBaselines, setSavedType, setCatalogMixed])
+  }, [access, entryRun, setCategoryLimit, setProductLimit, setSkuLimit, setStoreSubmission, setAccountCatalog, setCatalogPreview, setProductMeasurementCatalog, setLoadedSteps, resetSavedBaselines, recordSavedBaselines])
 
   // Each step reads what it needs when it opens; a read already made this visit is reused.
   // A layout effect, so a step whose data is cached paints its form without a skeleton frame.
@@ -1671,10 +1462,14 @@ function OnboardingWizardContent() {
     return false
   }
 
+  /** A chosen business type is saved only after a fresh read shows the store is not submitted. */
+  const savesType = (state: OnboardingState) => state.draft.currentStep === 3 && !catalogStepIssues(state).length
+
   /**
    * Whether a press of the step's primary action must first read the account again: it writes,
-   * and the page has been away since this visit read what the write is built from. Demo mode,
-   * sample drafts, read-only steps and saves with nothing to write never do.
+   * and it saves a business type or the page has been away since this visit read what the write
+   * is built from. Demo mode, sample drafts, read-only steps and saves with nothing to write
+   * never do.
    */
   const needsRevalidation = () => {
     const state = useOnboardingStore.getState()
@@ -1684,29 +1479,30 @@ function OnboardingWizardContent() {
     const writes = step === 10
       ? !storeIsSubmitted
       : !submittedStepIsReadOnly(step, storeIsSubmitted, storeIsApproved) && !savedAndUnchanged(state, step)
-    return writes && entry.isStale(step)
+    return writes && (savesType(state) || entry.isStale(step))
   }
 
   /**
    * Read again what the write is built from and merge it silently, as on entry. A failed read
    * keeps the input and stops the write with the step's own error; pressing again retries.
-   * `true` when the write may go ahead on what the draft now holds.
+   * The `current` outcome when the write may go ahead on what the draft now holds, else `null`.
    */
-  const revalidateBeforeWrite = async (force: readonly OnboardingResource[] = []): Promise<boolean> => {
+  const revalidateBeforeWrite = async (): Promise<Extract<RevalidationOutcome, { kind: 'current' }> | null> => {
     const entry = entryRef.current
-    const step = useOnboardingStore.getState().draft.currentStep
-    if (!entry) return false
+    const state = useOnboardingStore.getState()
+    const step = state.draft.currentStep
+    if (!entry) return null
     const controller = beginRequest()
     if (step !== 10) setStatusMessage('Saving to your store…')
     try {
-      const outcome = await entry.revalidate(step, force)
-      if (!requestIsCurrent(controller, step)) return false
+      const outcome = await entry.revalidate(step, { freshContext: savesType(state) })
+      if (!requestIsCurrent(controller, step)) return null
       setStatusMessage(null)
       if (outcome.kind === 'failed') {
         const fallback = step === 10 ? 'Could not submit your store. Please try again.' : 'Could not save this step. Please try again.'
         showIssues([{ step, field: stepErrorField(step), message: getErrorMessage(outcome.error, fallback) }])
       }
-      return outcome.kind === 'current'
+      return outcome.kind === 'current' ? outcome : null
     } finally {
       finishRequest(controller)
     }
@@ -1787,27 +1583,12 @@ function OnboardingWizardContent() {
   }
 
   const handleCatalogContinue = async () => {
-    const before = useOnboardingStore.getState()
-    const startStep = before.draft.currentStep
-    // The first category save is made under the type Step 3 saved, never an unsaved one.
-    if (startStep === 4 && before.savedType.status === 'open' && pendingSteps(before).includes(3)) {
-      return showIssues([{ step: 4, field: stepErrorField(4), message: pendingEditIssues([3])[0]!.message }])
-    }
-    const guard = writesReachAccount(before.draft.catalogSource) && access.state === 'ready' ? typeGuardReads(before) : []
-    if (guard.length || needsRevalidation()) {
-      const ok = await revalidateBeforeWrite(guard)
-      const after = useOnboardingStore.getState()
-      if (after.draft.currentStep !== startStep) return
-      const chosen = before.draft.business.businessType
-      if (guard[0] === 'categories' && after.accountCatalog.categoryIds.length) {
-        // Another tab or device assigned a category: the type locked under this choice.
-        const locked = after.savedType.status === 'locked' ? after.savedType.type : null
-        if (locked?.id !== chosen?.id) {
-          feedback.show(BUSINESS_TYPE_LOCKED_MESSAGE, 'warning')
-          return
-        }
-      }
-      if (!ok) return
+    const startStep = useOnboardingStore.getState().draft.currentStep
+    let typeSaved = false
+    if (needsRevalidation()) {
+      const outcome = await revalidateBeforeWrite()
+      if (!outcome || useOnboardingStore.getState().draft.currentStep !== startStep) return
+      typeSaved = outcome.typeSaved === true
     }
     const state = useOnboardingStore.getState()
     const { draft, runtime } = state
@@ -1856,13 +1637,6 @@ function OnboardingWizardContent() {
     if (nextIssues.length) return showIssues(nextIssues, catalogStepIssues)
 
     const step = draft.currentStep
-    // A locked type is never sent over: Step 3 can only re-save it.
-    const typeChoice = step === 3 ? draft.business.businessType : null
-    const lockedType = state.savedType.status === 'locked' ? state.savedType.type : null
-    if (step === 3 && lockedType && typeChoice?.id !== lockedType.id) {
-      feedback.show(BUSINESS_TYPE_LOCKED_MESSAGE, 'warning')
-      return
-    }
     const inPlace = savesInPlace(step, storeIsSubmitted, storeIsApproved)
     // A save from an earlier step returns to where the vendor came from, first stopping at
     // any catalog step it left with missing work; a first-time step moves on as usual. A
@@ -1879,7 +1653,8 @@ function OnboardingWizardContent() {
       entryRef.current?.prefetchStep(nextStep)
     }
     const hasPendingImages = step === 9 && Boolean(runtime.logoFile || runtime.bannerFile)
-    const nothingToWrite = savedAndUnchanged(state, step)
+    // Sending a type another device already saved would move the account's progress back.
+    const nothingToWrite = savedAndUnchanged(state, step) || (step === 3 && typeSaved)
     const reachesAccount =
       writesReachAccount(draft.catalogSource) &&
       isLivePersistedStep(step) &&
@@ -1907,12 +1682,9 @@ function OnboardingWizardContent() {
           // Submitted stores reach this for categories/products and, once approved, sizes.
           // Known size IDs let Step 6 find switched-off sizes the account's size list omits.
           await persistStep(step, access.vendorId, input.draft, input.runtime, (assignment) => {
-            // Recorded even when the vendor has left the step: the account holds it.
-            if (step === 4 && assignment.categoryIds?.length) lockTypeAtCategorySave(access.vendorId, draft.business.businessType)
             if (persistenceIsCurrent()) recordAssignment(assignment)
           }, recordCreatedEntry, state.accountCatalog.skuIds, {
             signal: controller.signal,
-            approvedStore: storeIsSubmitted && storeIsApproved,
             isCurrent: persistenceIsCurrent,
             onUploaded: (kind, file, url) => {
               if (!persistenceIsCurrent()) return
@@ -1921,9 +1693,6 @@ function OnboardingWizardContent() {
               entryRef.current?.recordImage(kind, url)
             },
           })
-          // A retry with nothing new to assign lands no assignment, yet the account holds one.
-          if (step === 4) lockTypeAtCategorySave(access.vendorId, draft.business.businessType)
-          if (step === 3 && typeChoice) entryRef.current?.noteTypeSave(typeChoice)
           // This step is now on the account, so a cached read from before it is stale. The
           // open wizard keeps what it holds: the draft is now the account copy.
           dropWrittenAccountData(access.vendorId, savedResources(step))
@@ -1964,30 +1733,12 @@ function OnboardingWizardContent() {
         finishRequest(controller)
       }
     } else if (!reachesAccount) {
-      // Demo mode simulates the save, so the step's input counts as saved here too, and a
-      // simulated category save locks the type as a real one does.
+      // Demo mode simulates the save, so the step's input counts as saved here too.
       recordSavedStep(step, { draft, runtime })
-      const type = draft.business.businessType
-      if (step === 4 && !isLiveApi() && type && state.savedType.status !== 'locked') {
-        if (access.state === 'ready') recordConfirmedType(access.vendorId, type)
-        setSavedType({ status: 'locked', type })
-      }
     }
 
     completeStep(step, nextStep)
     if (inPlace) feedback.show('Changes saved.', 'success')
-  }
-
-  /**
-   * TEMP(onboarding-saved-type): the account now holds a category saved under `type`, so it
-   * locks, here and in this browser's record.
-   */
-  const lockTypeAtCategorySave = (vendorId: string, type: BusinessTypeReference | null) => {
-    if (!type || useAuthStore.getState().user?.vendorId !== vendorId) return
-    if (useOnboardingStore.getState().savedType.status === 'locked') return
-    recordConfirmedType(vendorId, type)
-    setSavedType({ status: 'locked', type })
-    entryRef.current?.lockSavedType(type)
   }
 
   /**
@@ -2129,25 +1880,17 @@ function OnboardingWizardContent() {
 
   // A live, signed-in step from 3 on shows its form only once what it needs has loaded.
   const accountReadsApply = liveApi && access.state === 'ready' && catalogUnlocked && currentStep >= 3
-  // Steps 3 and 4 show the saved type and Step 10 checks it, so they wait while it is checked.
-  // Steps 3 and 4 have nothing to offer while it is unconfirmed but a fresh check.
-  const typeGated = accountReadsApply && catalogSource === 'account' && stepNeedsSavedType(currentStep, storeIsSubmitted)
-  const typeUnresolved = typeGated && currentStep !== 10 && savedType.status === 'unresolved'
   const accountState = !accountReadsApply ? 'loaded'
     // Every step's reads depend on the context, so none is usable without it.
     : loadView.context === 'failed' ? 'failed'
       // A sample draft has no account copy to wait for.
       : catalogSource !== 'account' ? 'loaded'
         : stepLoadState(currentStep, { submitted: storeIsSubmitted, approved: storeIsApproved, resources: loadView.resources, units: loadView.units })
-  const typeState = accountState !== 'loaded' || !typeGated ? accountState
-    : savedType.status === 'checking' ? 'loading'
-      : typeUnresolved ? 'failed' : 'loaded'
-  // A confirmed mixed saved catalog: Steps 4-6 offer support instead of changes.
-  const catalogBlocked = accountReadsApply && catalogMixed && !storeIsSubmitted && currentStep >= 4 && currentStep <= 6
-  const stepState = catalogBlocked ? 'failed'
-    : typeUnresolved || !accountReadsApply || catalogSource !== 'account'
-      ? typeState
-      : waitsForFirstList(typeState, currentStep, loadView)
+  const stepState = !accountReadsApply || catalogSource !== 'account'
+    ? accountState
+    // TEMP(onboarding-progress-reset): the landed step's loader stays until its step is settled.
+    : loadView.correcting === currentStep ? 'loading'
+      : waitsForFirstList(accountState, currentStep, loadView)
   const contextPending = liveApi && access.state === 'ready' && (loadView.context === 'idle' || loadView.context === 'loading')
 
   if (!persistenceInitialized || contextPending) {
@@ -2271,10 +2014,7 @@ function OnboardingWizardContent() {
                         {stepState === 'loading' ? <PageLoader label="Loading this step" /> : null}
                         {stepState === 'failed' ? <>
                           {currentStep === 9 && storeIsSubmitted && storeIsApproved ? <p className="mb-3 text-sm text-destructive">Could not load your saved store settings. Retry before making changes.</p> : null}
-                          {catalogBlocked ? <StepNotice tone="error" message={MIXED_CATALOG_MESSAGE} />
-                            : typeUnresolved && savedType.status === 'unresolved'
-                            ? <LoadError message={unresolvedTypeMessage(savedType.retried)} onRetry={() => entryRef.current?.recheckSavedType()} />
-                            : <LoadError onRetry={() => entryRef.current?.retry(currentStep)} />}
+                          <LoadError onRetry={() => entryRef.current?.retry(currentStep)} />
                         </> : null}
                         {stepState === 'loaded' && writesReachAccount(catalogSource) && (currentStep === 10 || (currentStep === 9 && submittedStepIsReadOnly(9, storeIsSubmitted, storeIsApproved))) ? (
                           <div className="space-y-3 empty:hidden [&:not(:empty)]:mb-5">

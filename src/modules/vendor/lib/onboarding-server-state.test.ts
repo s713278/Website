@@ -118,7 +118,7 @@ describe('loadStepResources', () => {
   const called = (spies: ReturnType<typeof stubReads>) =>
     Object.entries(spies).filter(([, spy]) => spy.mock.calls.length).map(([name]) => name)
 
-  it.each([1, 8, 9])('starts with empty images at in-progress pointer %i without fetching or caching an assumption', async (nextStep) => {
+  it.each([1, 8])('starts with empty images at in-progress pointer %i without fetching or caching an assumption', async (nextStep) => {
     stubReads()
     const context = contextFor(VENDOR_ID)
     context.onboarding = { status: 'IN_PROGRESS', nextStep, description: null }
@@ -132,6 +132,8 @@ describe('loadStepResources', () => {
   })
 
   it.each([
+    // Step 9 may have been saved before the pointer came back to it, or one of its images uploaded.
+    { status: 'IN_PROGRESS', next_step: 9 },
     { status: 'IN_PROGRESS', next_step: 10 },
     { status: 'COMPLETED', next_step: 11 },
     { status: 'COMPLETED', next_step: 9 },
@@ -150,7 +152,20 @@ describe('loadStepResources', () => {
     await settled(reads)
   })
 
-  it('keeps already-loaded saved images even with an initial-setup pointer', async () => {
+  // TEMP(onboarding-progress-reset)
+  it('reads images at an in-progress pointer the caller knows moved back', async () => {
+    stubReads()
+    const context = contextFor(VENDOR_ID)
+    context.onboarding = { status: 'IN_PROGRESS', nextStep: 4, description: null }
+    const logo = 'https://images.example.test/saved.png'
+    vi.mocked(vendorImagesService.getImage).mockImplementation(async (_vendorId, kind) => kind === 'logo' ? logo : null)
+    const reads = loadStepResources(VENDOR_ID, 9, { submitted: false, withUnits: false, context, imagesMayBeSaved: true })
+    await expect(reads.logo).resolves.toBe(logo)
+    expect(vendorImagesService.getImage).toHaveBeenCalledTimes(2)
+    await settled(reads)
+  })
+
+  it('keeps an already-loaded saved image and reads only the other', async () => {
     stubReads()
     const context = contextFor(VENDOR_ID)
     context.onboarding = { status: 'IN_PROGRESS', nextStep: 9, description: null }
@@ -159,7 +174,7 @@ describe('loadStepResources', () => {
     const reads = loadStepResources(VENDOR_ID, 9, { submitted: false, withUnits: false, context })
     expect(reads.logo).toBeUndefined()
     expect(peekOnboardingResource(VENDOR_ID, 'logo')?.value).toBe(logo)
-    expect(vendorImagesService.getImage).not.toHaveBeenCalled()
+    expect(vi.mocked(vendorImagesService.getImage).mock.calls).toEqual([[VENDOR_ID, 'banner']])
     await settled(reads)
   })
 
@@ -256,7 +271,7 @@ describe('prefetchOnboardingLanding', () => {
   const called = (spies: ReturnType<typeof stubReads>) =>
     Object.entries(spies).filter(([, spy]) => spy.mock.calls.length).map(([name]) => name)
 
-  it('waits for context before Step 9 prefetch and skips first-time image reads', async () => {
+  it('waits for context before Step 9 prefetch, then reads its images', async () => {
     let answer!: (context: VendorContext) => void
     const spies = stubReads(contextAtStep(9))
     spies.context.mockReturnValue(new Promise((resolve) => { answer = resolve }))
@@ -266,7 +281,7 @@ describe('prefetchOnboardingLanding', () => {
     answer(contextAtStep(9))
     await drain()
     expect(called(spies)).toEqual(['context', 'profile'])
-    expect(vendorImagesService.getImage).not.toHaveBeenCalled()
+    expect(vi.mocked(vendorImagesService.getImage).mock.calls).toEqual([[VENDOR_ID, 'logo'], [VENDOR_ID, 'banner']])
   })
 
   it.each([

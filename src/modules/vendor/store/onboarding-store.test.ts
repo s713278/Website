@@ -340,16 +340,15 @@ describe('editedSteps on updateDraft', () => {
     expect(useOnboardingStore.getState().editedSteps).toEqual([4])
   })
 
-  it('applies the same rule to a business type change', () => {
+  it('marks only Step 3 on a business type change', () => {
     useOnboardingStore.setState((state) => ({
       loadedSteps: [3, 4, 5, 6],
       draft: { ...state.draft, business: { ...state.draft.business, businessType: { id: 1, name: 'Bakery', icon: null, displayOrder: null } } },
     }))
-    useOnboardingStore.getState().setAccountCatalog({ categoryIds: [11], productIds: [31], skuIds: [1] })
 
     useOnboardingStore.getState().changeBusinessType({ id: 2, name: 'Grocery', icon: null, displayOrder: null })
 
-    expect(useOnboardingStore.getState().editedSteps).toEqual([3, 4, 5, 6])
+    expect(useOnboardingStore.getState().editedSteps).toEqual([3])
   })
 
   it('still adds the origin step on a submitted store', () => {
@@ -671,7 +670,7 @@ describe('an assignment recorded mid-visit', () => {
 /**
  * Cumulative catalog limits: the projected account total, not the draft count, is what a
  * limit is checked against. These lock the store boundary the interactive controls and the
- * readiness validation both read, so a draft-clearing path (a business-type change) can
+ * readiness validation both read, so a path that empties the draft can
  * never reopen a fresh full allowance on top of a full account.
  */
 describe('cumulative catalog limits', () => {
@@ -743,14 +742,14 @@ describe('cumulative catalog limits', () => {
     expect(selectProjectedSkuTotal(useOnboardingStore.getState())).toBe(3)
   })
 
-  it('projects account usage plus new draft entries, reaching the limit early after a switch', () => {
-    // Business type A left two categories, three products and four sizes on the account.
+  it('projects account usage plus new draft entries, reaching the limit early', () => {
+    // Earlier saves left two categories, three products and four sizes on the account.
     useOnboardingStore.getState().setAccountCatalog({
       categoryIds: [11, 12],
       productIds: [31, 32, 33],
       skuIds: [4001, 4002, 4003, 4004],
     })
-    // The draft is empty, as it is right after switching to business type B.
+    // The draft is empty.
     expect(selectProjectedCategoryTotal(useOnboardingStore.getState())).toBe(2)
     expect(selectProjectedProductTotal(useOnboardingStore.getState())).toBe(3)
     expect(selectProjectedSkuTotal(useOnboardingStore.getState())).toBe(4)
@@ -781,12 +780,7 @@ describe('cumulative catalog limits', () => {
   })
 })
 
-/**
- * Changing the business type on Step 3 is a draft-clearing path. It must clear only the
- * unsaved selections: assignment is one-way, so categories, products, and account sizes
- * already saved cannot be dropped from view without blanking the live preview and — at a
- * plan limit — stranding the vendor on an empty Step 4 they cannot pass.
- */
+/** The type is a setting of its own: changing it leaves the catalog and progress alone. */
 describe('changeBusinessType', () => {
   const typeA = { id: 1, name: 'Bakery', icon: null, displayOrder: null }
   const typeB = { id: 2, name: 'Grocery', icon: null, displayOrder: null }
@@ -815,55 +809,27 @@ describe('changeBusinessType', () => {
       persistenceInitialized: true,
       persistenceStatus: 'idle',
       editedSteps: [],
-      // Before the type locks it is still a choice.
-      savedType: { status: 'unknown' },
+      storeSubmission: null,
     })
     // The account holds only category 11, product 31, and size 4001.
     useOnboardingStore.getState().setAccountCatalog({ categoryIds: [11], productIds: [31], skuIds: [4001] })
   }
 
-  it('keeps the saved catalog and clears only the unsaved selections', () => {
+  it('changes only the type, keeping the saved and unsaved catalog and the progress', () => {
     seedAssignedCatalog()
-
-    useOnboardingStore.getState().changeBusinessType(typeB)
-
-    const { draft } = useOnboardingStore.getState()
-    expect(draft.business.businessType).toEqual(typeB)
-    // The saved category, product, and size survive; the browser-only ones are gone.
-    expect(draft.categories.map((c) => c.id)).toEqual([11])
-    expect(draft.products.map((p) => p.id)).toEqual([31])
-    expect(draft.skus.map((s) => s.id)).toEqual(['sku-4001'])
-  })
-
-  it('leaves a maxed-out vendor able to pass Step 4 rather than stranded', () => {
-    seedAssignedCatalog()
-    useOnboardingStore.getState().setCategoryLimit(1)
-
-    useOnboardingStore.getState().changeBusinessType(typeB)
-
-    const state = useOnboardingStore.getState()
-    // The saved category still satisfies "choose at least one", so the vendor is not stuck
-    // on an empty step they cannot leave — even though no further category can be added.
-    expect(state.draft.categories.length).toBe(1)
-    expect(selectCategoryLimitReached(state)).toBe(true)
-  })
-
-  it('switches an open (saved, unlocked) type, keeping only the assigned catalog', () => {
-    seedAssignedCatalog()
-    useOnboardingStore.getState().setSavedType({ status: 'open' })
+    const before = useOnboardingStore.getState().draft
 
     expect(useOnboardingStore.getState().changeBusinessType(typeB)).toBe(true)
 
-    const { draft } = useOnboardingStore.getState()
-    expect(draft.business.businessType).toEqual(typeB)
-    expect(draft.categories.map((c) => c.id)).toEqual([11])
-    expect(draft.products.map((p) => p.id)).toEqual([31])
-    expect(draft.skus.map((s) => s.id)).toEqual(['sku-4001'])
+    const { draft, editedSteps, furthestVisitedStep } = useOnboardingStore.getState()
+    expect(draft).toEqual({ ...before, business: { ...before.business, businessType: typeB } })
+    expect(editedSteps).toEqual([3])
+    expect(furthestVisitedStep).toBe(5)
   })
 
-  it('refuses another type once one is locked, changing nothing', () => {
+  it.each(['PENDING', 'APPROVED'])('refuses another type once the store is submitted (%s), changing nothing', (approvalStatus) => {
     seedAssignedCatalog()
-    useOnboardingStore.getState().setSavedType({ status: 'locked', type: typeA })
+    useOnboardingStore.getState().setStoreSubmission({ storeIdentifier: 'test-store', vendorStatus: 'ACTIVE', approvalStatus })
     const before = useOnboardingStore.getState().draft
 
     expect(useOnboardingStore.getState().changeBusinessType(typeB)).toBe(false)
@@ -871,22 +837,6 @@ describe('changeBusinessType', () => {
 
     expect(useOnboardingStore.getState().draft).toBe(before)
     expect(useOnboardingStore.getState().editedSteps).toEqual([])
-  })
-
-  it.each([{ status: 'checking' }, { status: 'unresolved', retried: false }] as const)('offers no choice while the saved type is %j', (savedType) => {
-    seedAssignedCatalog()
-    useOnboardingStore.getState().setSavedType(savedType)
-    expect(useOnboardingStore.getState().changeBusinessType(typeB)).toBe(false)
-    expect(useOnboardingStore.getState().draft.business.businessType).toEqual(typeA)
-  })
-
-  it('retires Step 3 from the edited set once the draft holds the locked type', () => {
-    seedAssignedCatalog()
-    useOnboardingStore.setState({ editedSteps: [3, 5] })
-    useOnboardingStore.getState().setSavedType({ status: 'locked', type: typeB })
-    expect(useOnboardingStore.getState().editedSteps).toEqual([3, 5])
-    useOnboardingStore.getState().setSavedType({ status: 'locked', type: typeA })
-    expect(useOnboardingStore.getState().editedSteps).toEqual([5])
   })
 
   it('is a no-op for the same business type, so it cannot silently drop progress', () => {

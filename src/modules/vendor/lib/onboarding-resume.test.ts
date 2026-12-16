@@ -11,6 +11,7 @@ import {
 } from '@/shared/api'
 import { createEmptyOnboardingDraft, createEmptyRuntimeState } from '../data/onboarding-defaults'
 import {
+  accountBusinessType,
   applyBusinessType,
   applyCategories,
   applyCheckout,
@@ -35,7 +36,6 @@ import {
   type ResumeApplyOptions,
   type ServerOnboardingState,
 } from './onboarding-resume'
-import { resolveSavedType } from './onboarding-saved-type'
 import { ONBOARDING_DRAFT_VERSION, type OnboardingStep } from '../types/onboarding'
 import { readinessIssues } from './onboarding-validation'
 import { parsePersistedEnvelope, toPersistedDraft } from './onboarding-persistence'
@@ -147,15 +147,10 @@ function fullState(overrides: Partial<ServerOnboardingState> = {}): ServerOnboar
 /** Every applier in dependency order over the whole state, as the wizard composes them. */
 function composeByHand(state: ServerOnboardingState) {
   const options = { edited: new Set<OnboardingStep>(), submitted: isStoreSubmitted(state) }
-  const resolution = resolveSavedType({
-    confirmed: null, stepSaved: true, categoriesSaved: true, profileTypeName: state.profile?.businessType ?? null,
-    profileTypeId: state.profile?.businessTypeId ?? null,
-  })
-  const businessType = resolution.kind === 'locked' ? resolution.type : null
   let draft = applyResumeFrame(createEmptyOnboardingDraft(), derivedResumeStep(state), options)
   draft = applyProfile(draft, state.profile, options)
-  draft = applyBusinessType(draft, businessType, options)
-  draft = applyCategories(draft, state.categories, businessType, options)
+  draft = applyBusinessType(draft, accountBusinessType(state.profile, derivedResumeStep(state) > 3), options)
+  draft = applyCategories(draft, state.categories, options)
   draft = applyProducts(draft, state.products, options)
   draft = applySkus(draft, state.skus, state.products, SAMPLE_MEASUREMENT_CATALOG, options)
   draft = applyCheckout(draft, state.checkout, options)
@@ -453,12 +448,27 @@ describe('a record without `business_type_id` still produces a loadable draft', 
 
     expect(parsePersistedEnvelope(JSON.parse(JSON.stringify(envelope)))).not.toBeNull()
   })
+})
 
-  it('still attributes categories when the lookup succeeds', () => {
-    const { draft } = composeByHand(fullState())
-    for (const category of draft.categories) {
-      expect(category.businessTypeId).toBe(BUSINESS_TYPE.id)
+describe('accountBusinessType', () => {
+  const record = (id: number | null, name: string | null): VendorProfile => ({ ...PROFILE, businessTypeId: id, businessType: name })
+
+  it('is the vendor record’s type id and name', () => {
+    for (const stepSaved of [false, true]) {
+      expect(accountBusinessType(record(1, ' Dairy '), stepSaved)).toEqual({ id: 1, name: 'Dairy', icon: null, displayOrder: null })
     }
+  })
+
+  it('counts Others only once Step 3 is saved', () => {
+    expect(accountBusinessType(record(30, 'Others'), false)).toBeNull()
+    expect(accountBusinessType(record(30, 'Others'), true)).toEqual({ id: 30, name: 'Others', icon: null, displayOrder: null })
+  })
+
+  it('is unknown without a type id, a name or a record', () => {
+    expect(accountBusinessType(record(null, 'Dairy'), true)).toBeNull()
+    expect(accountBusinessType(record(1, ' '), true)).toBeNull()
+    expect(accountBusinessType(record(1, null), true)).toBeNull()
+    expect(accountBusinessType(null, true)).toBeNull()
   })
 })
 
@@ -509,7 +519,7 @@ describe('per-resource appliers', () => {
 
   it.each([
     [3, (draft: ReturnType<typeof localDraft>, options: ResumeApplyOptions) => applyBusinessType(draft, BUSINESS_TYPE, options), 'business.businessType'],
-    [4, (draft: ReturnType<typeof localDraft>, options: ResumeApplyOptions) => applyCategories(draft, CATEGORIES, BUSINESS_TYPE, options), 'categories'],
+    [4, (draft: ReturnType<typeof localDraft>, options: ResumeApplyOptions) => applyCategories(draft, CATEGORIES, options), 'categories'],
     [5, (draft: ReturnType<typeof localDraft>, options: ResumeApplyOptions) => applyProducts(draft, PRODUCTS, options), 'products'],
     [6, (draft: ReturnType<typeof localDraft>, options: ResumeApplyOptions) => applySkus(draft, SKUS, PRODUCTS, SAMPLE_MEASUREMENT_CATALOG, options), 'skus'],
     [7, (draft: ReturnType<typeof localDraft>, options: ResumeApplyOptions) => applyCheckout(draft, CHECKOUT, options), 'delivery'],
@@ -590,8 +600,8 @@ describe('per-resource appliers', () => {
     }
   })
 
-  it('never synthesize a zero business type id when the lookup missed', () => {
-    const draft = applyCategories(createEmptyOnboardingDraft(), CATEGORIES, null, NONE)
+  it('give saved categories no business type', () => {
+    const draft = applyCategories(createEmptyOnboardingDraft(), CATEGORIES, NONE)
 
     expect(draft.categories.map((category) => category.businessTypeId)).toEqual([null])
   })

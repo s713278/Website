@@ -27,13 +27,14 @@ import { categoriesWithoutProducts } from '../../lib/onboarding-catalog-dependen
 import { measurementLabel, productMeasurementSummary } from '../../lib/onboarding-measurement'
 import { isPendingId } from '../../lib/onboarding-pending-id'
 import { stepCatalog } from '../../lib/onboarding-saved-catalog'
-import { BUSINESS_TYPE_LOCKED_MESSAGE } from '../../lib/onboarding-saved-type'
+import { BUSINESS_TYPE_LOCKED_MESSAGE } from '../../lib/onboarding-resume'
 import { StepNotice } from './AccessNotice'
 import {
   selectCatalogPolicy,
   selectCategoryLimitReached,
   selectProductLimit,
   selectProductLimitReached,
+  selectStoreIsSubmitted,
   useOnboardingStore,
 } from '../../store/onboarding-store'
 import { ONBOARDING_CONFIG, type ValidationIssue } from '../../types/onboarding'
@@ -238,11 +239,8 @@ export function BusinessStep({ issues, onUseSample: offerSample, readOnly = fals
   readOnly?: boolean
 }) {
   const draft = useOnboardingStore((state) => state.draft)
-  // The type locks once the account holds a category. Its cards stay browsable and pressable,
-  // so a press on another type can say why nothing changes.
-  const locked = useOnboardingStore((state) => readOnly || state.savedType.status === 'locked')
-  // A locked store keeps its catalog source, so the sample switch is not offered.
-  const onUseSample = locked ? undefined : offerSample
+  // A submitted store keeps its catalog source, so the sample switch is not offered.
+  const onUseSample = readOnly ? undefined : offerSample
   const changeBusinessType = useOnboardingStore((state) => state.changeBusinessType)
   const feedback = useOnboardingFeedback()
   const references = useBusinessTypeReferences(draft.catalogSource)
@@ -271,7 +269,8 @@ export function BusinessStep({ issues, onUseSample: offerSample, readOnly = fals
 
   const chooseBusinessType = (businessType: NonNullable<typeof selected>) => {
     if (selected?.id === businessType.id) return
-    if (locked || !changeBusinessType(businessType)) feedback.show(BUSINESS_TYPE_LOCKED_MESSAGE, 'warning')
+    // The cards stay pressable once the type locks, so a press can say why nothing changes.
+    if (readOnly || !changeBusinessType(businessType)) feedback.show(BUSINESS_TYPE_LOCKED_MESSAGE, 'warning')
   }
 
   if (firstLoad) {
@@ -339,7 +338,7 @@ export function BusinessStep({ issues, onUseSample: offerSample, readOnly = fals
                       key={item.id}
                       autoFocus={index === sets.focusIndex}
                       selected={selected?.id === item.id}
-                      inactive={locked && selected?.id !== item.id}
+                      inactive={readOnly && selected?.id !== item.id}
                       title={item.name}
                       leading={<BusinessTypeIcon key={icon ?? `fallback-${item.id}`} src={icon} />}
                       onClick={() => chooseBusinessType(item)}
@@ -426,8 +425,7 @@ export function CategoryStep({ issues, confirm, onUseSample }: CatalogStepProps)
   const removePendingEntry = useOnboardingStore((state) => state.removePendingEntry)
   const [search, setSearch] = useState('')
   const feedback = useOnboardingFeedback()
-  // The limit gates the projected account total — draft plus what the account already
-  // holds — so a business-type change cannot reopen a fresh allowance on a full account.
+  // The limit gates the projected account total: draft plus what the account already holds.
   const categoryLimitReached = useOnboardingStore(selectCategoryLimitReached)
   const isCategoryAssigned = useOnboardingStore((state) => state.isCategoryAssigned)
   const savedCategories = useSavedCatalog().categories
@@ -436,6 +434,7 @@ export function CategoryStep({ issues, confirm, onUseSample }: CatalogStepProps)
     (state) => selectCatalogPolicy(state, { liveApi }).createControlVisible,
   )
   const businessTypeId = draft.business.businessType?.id ?? null
+  const submitted = useOnboardingStore(selectStoreIsSubmitted)
   const references = useCategoryReferences(draft.catalogSource)
   const firstLoad = useFirstLoad(references.loading || Boolean(references.error))
   const query = search.trim().toLowerCase()
@@ -498,7 +497,8 @@ export function CategoryStep({ issues, confirm, onUseSample }: CatalogStepProps)
   }
 
   // Step 3 still collects business type (vendor reporting); categories load as a flat catalog.
-  if (!businessTypeId) {
+  // A submitted store's type is locked, so one its record does not name must not block the step.
+  if (!businessTypeId && !submitted) {
     return <EmptyState title="Choose a business type first" description="Return to Step 3, then pick categories from the full catalog." />
   }
   if (firstLoad) {
