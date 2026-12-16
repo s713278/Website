@@ -2061,6 +2061,20 @@ describe('the business type locks once the account holds a category', () => {
       expect(useOnboardingStore.getState().draft.categories.map(({ id }) => id)).toEqual([10, 20])
     })
 
+    it('does not block a vendor whose saved category is no longer listed', async () => {
+      vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([
+        { vendorCategoryId: 500, platformCategoryId: 10, name: 'Juices', imageUrl: null },
+        { vendorCategoryId: 501, platformCategoryId: 99, name: 'Retired', imageUrl: null },
+      ])
+      listCategories({ 7: [10, 11] })
+      renderAccount('PENDING', 4)
+      await currentStepIs(4)
+
+      expect(await screen.findByRole('button', { name: /Category 11/ })).toBeTruthy()
+      expect(screen.queryByText(MIXED)).toBeNull()
+      expect(useOnboardingStore.getState().catalogMixed).toBe(false)
+    })
+
     it('does not block Step 10 submission for a formerly mixed type catalog', async () => {
       seedReadyAccount('Test City')
       vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([
@@ -2256,7 +2270,7 @@ describe('per-step account reads', () => {
 
   describe('Step 4’s first category list', () => {
     const category = (id: number, name: string) => ({ id, businessTypeId: 7, name, description: null, icon: null, imageUrl: null, displayOrder: id })
-    const listed = { ...EMPTY_PAGE, pageSize: ONBOARDING_CONFIG.categoryPageSize, totalPages: 1, totalElements: 1, items: [category(11, 'Smoothies')] }
+    const listed = { ...EMPTY_PAGE, pageSize: ONBOARDING_CONFIG.categoryReadSize, totalPages: 1, totalElements: 1, items: [category(11, 'Smoothies')] }
 
     beforeEach(() => {
       // The reference cache is module-level; 48 other keys push an earlier test's categories out.
@@ -2275,7 +2289,7 @@ describe('per-step account reads', () => {
       // The list's read starts while the saved categories are still being read.
       await waitFor(() => expect(getCategories).toHaveBeenCalledTimes(1))
       expect(getVendorCategories).toHaveBeenCalledTimes(1)
-      expect(getCategories.mock.calls[0][0]).toMatchObject({ pageNumber: 0, pageSize: ONBOARDING_CONFIG.categoryPageSize })
+      expect(getCategories.mock.calls[0][0]).toMatchObject({ pageNumber: 0, pageSize: ONBOARDING_CONFIG.categoryReadSize })
       expect(getCategories.mock.calls[0][0]).not.toHaveProperty('business_type_id')
 
       await act(async () => saved.resolve([{ vendorCategoryId: 500, platformCategoryId: 10, name: 'Juices', imageUrl: null }]))

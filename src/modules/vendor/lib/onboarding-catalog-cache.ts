@@ -119,12 +119,12 @@ function seedFirstPage<T extends IdentifiedReference>(key: string, size: number,
 }
 
 /**
- * File Step 4's first page of the flat category catalog from a wider read of the same list.
- * `page` must be page 0 sorted by id ascending, as Step 4 reads it.
+ * File Step 4's read of the flat category catalog from another read of the same list, when that
+ * one holds the whole catalog. `page` must be page 0 sorted by id ascending, as Step 4 reads it.
  */
 export function seedCategoryFirstPage<T extends IdentifiedReference>(
   mode: CatalogSource,
   page: ReferencePage<T>,
 ): void {
-  seedFirstPage(categoryReferenceCacheKey(mode), ONBOARDING_CONFIG.categoryPageSize, page)
+  seedFirstPage(categoryReferenceCacheKey(mode), ONBOARDING_CONFIG.categoryReadSize, page)
 }

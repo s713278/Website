@@ -420,12 +420,12 @@ async function loadCategoryReferencePage(
   signal?: AbortSignal,
 ): Promise<ReferencePage<CategoryReference>> {
   if (mode === 'sample') {
-    return getSampleCategories(pageNumber, ONBOARDING_CONFIG.categoryPageSize)
+    return getSampleCategories(pageNumber, ONBOARDING_CONFIG.categoryReadSize)
   }
   return vendorOnboardingService.getCategories(
     {
       pageNumber,
-      pageSize: ONBOARDING_CONFIG.categoryPageSize,
+      pageSize: ONBOARDING_CONFIG.categoryReadSize,
       sortBy: 'id',
       sortOrder: 'ASC',
     },

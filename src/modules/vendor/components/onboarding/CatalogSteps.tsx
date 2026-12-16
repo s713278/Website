@@ -567,6 +567,7 @@ export function CategoryStep({ issues, confirm, onUseSample }: CatalogStepProps)
           label="Show more categories"
           // A search filters loaded pages, so scrolling past few matches could read the whole catalog.
           pressOnly={Boolean(query)}
+          shownCount={loadedItems.length}
           disabled={references.loading || references.loadingMore || Boolean(references.error)}
           onClick={sets.showMore}
         />

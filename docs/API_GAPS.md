@@ -363,7 +363,7 @@ with an id, it reads the flat category list (`GET /v1/categories/`) and takes
 Others when it holds every assigned category. Since MFPS-195 that list holds every type's
 categories, so this accepts `"Others"` for any vendor whose categories are all still listed; it no
 longer tells a vendor who chose Others from one who never saved a type. That answer is recorded, so the read runs once per
-browser, and its first page stands in for Step 4's own read. With none of these (no id, or a
+browser, and its first page stands in for Step 4's own read when it holds the whole catalog. With none of these (no id, or a
 category missing from the list) it never guesses: Steps 3-4 offer **Try again**, then support,
 and submission waits. Only Step 3's picker reads the business-type list, nine at a time.
 
@@ -371,12 +371,11 @@ Before the lock, a vendor could save a second type and assign its categories on 
 type's, so some accounts already hold a mixed catalog. The frontend never removes or reassigns
 assigned entries. It calls the catalog mixed only when the complete category list
 holds some assigned categories but not all, judging the assigned categories as read on entry
-(never what a save adds during the visit) against a list that visit read anyway: the list
-above, or Step 4's first page (6 categories) when it is also the last. It
-reads nothing for this check alone and uses no cached list. When detected, Steps 4-6 and submission
+(never what a save adds during the visit) against the list above, when that visit read it. It
+reads nothing for this check alone. When detected, Steps 4-6 and submission
 point the vendor to support. Since MFPS-195 the flat list holds every type's categories, so the
-check no longer finds categories of two types: only an assigned category missing from the list
-(unverified whether the list hides an inactive one) could still read as mixed.
+check no longer finds categories of two types. Step 4's own list is not evidence for it: an assigned
+category missing there is only no longer listed (unverified whether the list hides an inactive one).
 
 **TEMP(onboarding-saved-type), removal condition:** once the vendor record no longer reports
 `"Others"` for a vendor that has not saved a type, delete the Others category-list check and the

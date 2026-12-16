@@ -368,7 +368,9 @@ Step 3's picker reads the business-type list itself, like any reference list; no
 covers it. Each onboarding catalog (business
 types, categories, products) shows nine items at a time: the first **Show more** press reveals the
 next nine, reading the next page only when loaded items run short, and only after that press do
-later sets load as the list end scrolls into view. Category and product search filters loaded items
+later sets load as the list end scrolls into view. Step 4 reads the whole flat category catalog in
+one request (`categoryReadSize`, 500), shows it in sets of six, and so searches every category; a
+larger catalog pages on through Show more. Category and product search filters loaded items
 in the browser, so while one is active each further set loads only on a press, never on scroll. A
 first-time vendor's checkout 404 arrives as `null`, meaning no settings yet, not a failure.
 
@@ -407,8 +409,8 @@ Once locked the evidence is the type the profile returns by `business_type_id` a
 `"Others"` with an id, the flat category list is read and settles it when it holds every assigned
 category (which no longer tells types apart; see the gap below). The category evidence is read only when Step 3, Step 4 or an unsubmitted
 Step 10 needs the type; those steps show the page loader meanwhile (Step 4's list read for a type
-the profile names starts alongside). That list's first page (sorted as Step 4 sorts it) is filed
-as Step 4's first page, so Step 4 does not read that list again. A locked type replaces any unsaved
+the profile names starts alongside). When that list's first page holds the whole catalog it is
+filed as Step 4's read, so Step 4 does not read it again. A locked type replaces any unsaved
 Step 3 choice in the draft. Step 3's cards stay pressable and another locked type only shows a
 warning; with no answer Steps 3-4 show **Try again**
 instead (a fresh context and profile read), and Step 10 lists it as a readiness item. Gap and
@@ -493,7 +495,7 @@ pending step on Step 10 ("Save or undo your changes to …", linking to it) with
 leaving out a step that already has a more specific item (so "Add a size for …" stands alone), and
 is blocked until none remain.
 
-On opening, Step 4 also reads the flat category catalog's first page, and Step 5 its default
+On opening, Step 4 also reads the flat category catalog, and Step 5 its default
 (first saved) category panel's first product page, alongside the step's account reads, into the reference
 cache the list paints from; the step's page loader waits for both, and the list then makes no request of
 its own. Each starts as soon as its input is known (a chosen business type for Step 4, the categories for
