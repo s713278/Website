@@ -436,7 +436,7 @@ export function CategoryStep({ issues, confirm, onUseSample }: CatalogStepProps)
     (state) => selectCatalogPolicy(state, { liveApi }).createControlVisible,
   )
   const businessTypeId = draft.business.businessType?.id ?? null
-  const references = useCategoryReferences(draft.catalogSource, businessTypeId)
+  const references = useCategoryReferences(draft.catalogSource)
   const firstLoad = useFirstLoad(references.loading || Boolean(references.error))
   const query = search.trim().toLowerCase()
   const searchRef = useRef<HTMLInputElement>(null)
@@ -448,7 +448,7 @@ export function CategoryStep({ issues, confirm, onUseSample }: CatalogStepProps)
     lastPage: references.lastPage,
     loadingMore: references.loadingMore,
     loadMore: references.loadMore,
-    resetKey: `${draft.catalogSource}:${businessTypeId}:${query}`,
+    resetKey: `${draft.catalogSource}:all:${query}`,
     matches: (item) => item.name.toLowerCase().includes(query),
     // A search that runs out leaves the vendor to refine it.
     endFocusRef: searchRef,
@@ -497,8 +497,9 @@ export function CategoryStep({ issues, confirm, onUseSample }: CatalogStepProps)
     } else applyCategoryChoice()
   }
 
+  // Step 3 still collects business type (vendor reporting); categories load as a flat catalog.
   if (!businessTypeId) {
-    return <EmptyState title="Choose a business type first" description="Return to Step 3 so the catalog can load matching categories." />
+    return <EmptyState title="Choose a business type first" description="Return to Step 3, then pick categories from the full catalog." />
   }
   if (firstLoad) {
     return references.error && draft.catalogSource === 'account'
@@ -528,7 +529,7 @@ export function CategoryStep({ issues, confirm, onUseSample }: CatalogStepProps)
       {references.loading ? <PageLoader label="Loading categories" /> : null}
       {references.error && draft.catalogSource === 'account' ? <CatalogLoadError onRetry={references.retry} onUseSample={onUseSample} /> : null}
       {!references.loading && !references.error && !loadedItems.length ? (
-        <EmptyState title="No categories found" description={search ? 'Try another search.' : 'This business type has no available categories.'} />
+        <EmptyState title="No categories found" description={search ? 'Try another search.' : 'No categories are available yet.'} />
       ) : null}
       {loadedItems.length ? (
         <div id="categories" className={choiceGrid}>
@@ -566,6 +567,7 @@ export function CategoryStep({ issues, confirm, onUseSample }: CatalogStepProps)
           label="Show more categories"
           // A search filters loaded pages, so scrolling past few matches could read the whole catalog.
           pressOnly={Boolean(query)}
+          shownCount={loadedItems.length}
           disabled={references.loading || references.loadingMore || Boolean(references.error)}
           onClick={sets.showMore}
         />

@@ -31,7 +31,7 @@
     },
     {
       "name": "07. Vendor Profile API",
-      "description": "Vendor profile, catalog, and store management APIs.\nAccess is controlled by @vendorPermissionEvaluator using store-level membership\n(OWNER or STAFF) and global roles (ADMIN, CUSTOMER_CARE, VENDOR).\n"
+      "description": "Vendor profile, catalog, and store management APIs.\nEach endpoint documents its access level under <b>Access:</b>. Access is enforced\nper endpoint by role checks (ADMIN, CUSTOMER_CARE, VENDOR, USER) and/or\n@vendorPermissionEvaluator, which grants ADMIN plus active members of the vendor\n(OWNER, or STAFF holding the required permission).\n"
     },
     {
       "name": "17. Social Media Integration",
@@ -129,7 +129,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Fetch vendor profile by vendorId",
-        "description": "Fetch vendor profile by vendorId. Accessible by VENDOR (own profile only) or ADMIN.\n\nBranding and classification fields:\n- `business_name` - display name of the vendor's business.\n- `business_type` / `business_type_id` - business type name and its id in the\n  business type master (`GET /v1/business-types/`). `business_type_id` is omitted when the\n  vendor's business type does not match a master entry.\n- `banner_image` - home banner URL (uploaded with `image_type=HOMEBANNER`).\n- `logo` - vendor logo URL (uploaded with `image_type=THUMBNAIL`).\n\nImage URLs are returned as delivery URLs (CDN-resized when enabled). Fields without a\nvalue are omitted from the response.\n\nRole-based masking: CUSTOMER_CARE sees legal numbers masked as `**`; USER does not see\nlegal numbers, owner name, statuses or `user_id`.\n",
+        "description": "Fetch vendor profile by vendorId.\n<b>Access:</b> ADMIN, or an active member (OWNER / STAFF with VIEW) of\n<code>vendor_id</code>.\n\nBranding and classification fields:\n- `business_name` - display name of the vendor's business.\n- `business_type` / `business_type_id` - business type name and its id in the\n  business type master (`GET /v1/business-types/`). `business_type_id` is omitted when the\n  vendor's business type does not match a master entry.\n- `banner_image` - home banner URL (uploaded with `image_type=HOMEBANNER`).\n- `logo` - vendor logo URL (uploaded with `image_type=THUMBNAIL`).\n\nImage URLs are returned as delivery URLs (CDN-resized when enabled). Fields without a\nvalue are omitted from the response.\n\nRole-based masking: CUSTOMER_CARE sees legal numbers masked as `**`; USER does not see\nlegal numbers, owner name, statuses or `user_id`.\n",
         "operationId": "getVendorProfile",
         "parameters": [
           {
@@ -202,7 +202,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Update vendor profile",
-        "description": "Update vendor profile by Vendor/Admin/Customer_Care after login",
+        "description": "Update vendor profile.<br><b>Access:</b> ADMIN or the vendor OWNER (STORE_CONFIG permission).",
         "operationId": "updateVendor",
         "parameters": [
           {
@@ -257,7 +257,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Save vendor storefront configuration",
-        "description": "Saves the storefront settings, theme, messaging and badges for a vendor in a single API",
+        "description": "Saves the storefront settings, theme, messaging and badges for a vendor in a single API.<br><b>Access:</b> ADMIN or the vendor OWNER (STORE_CONFIG permission).",
         "operationId": "saveStorefrontConfig",
         "parameters": [
           {
@@ -500,7 +500,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Save vendor checkout configuration",
-        "description": "Creates or updates the full checkout configuration for a vendor in a single call.\n<br><br><b>Manageable fields:</b>\n<br>• <code>fulfillment_type</code> — HOME_DELIVERY, STORE_PICKUP, or BOTH\n<br>• <code>customer_consent_title</code> / <code>customer_consent_text</code> — consent dialog\n<br>• <code>scheduling_strategy</code> — FIXED_WINDOW, CUSTOMER_SELECT_DATE, PREDEFINED_DAYS, INSTANT\n<br>• <code>scheduling_config</code> — strategy-specific JSON\n<br>• <code>shipping_strategy_type</code> — ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED\n<br>• <code>shipping_config</code> — strategy-specific JSON for the selected shipping strategy\n<br>• <code>order_acceptance_policy</code> — AUTO_ACCEPT or MANUAL_APPROVAL\n<br>• <code>payment_options[]</code> — list of payment methods (replaces existing active options)\n<br><br><b>Rule:</b> <code>shipping_strategy_type</code> and <code>shipping_config</code> must be provided together.\n<br>Returns <code>CheckoutOptionsResponse</code>, the same shape as GET /v1/vendors/{vendor_id}/checkout_options.\n",
+        "description": "<b>Access:</b> ADMIN or the vendor OWNER (STORE_CONFIG permission).<br><br>\nCreates or updates the full checkout configuration for a vendor in a single call.\n<br><br><b>Manageable fields:</b>\n<br>• <code>fulfillment_type</code> — HOME_DELIVERY, STORE_PICKUP, or BOTH\n<br>• <code>customer_consent_title</code> / <code>customer_consent_text</code> — consent dialog\n<br>• <code>scheduling_strategy</code> — FIXED_WINDOW, CUSTOMER_SELECT_DATE, PREDEFINED_DAYS, INSTANT\n<br>• <code>scheduling_config</code> — strategy-specific JSON\n<br>• <code>shipping_strategy_type</code> — ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED\n<br>• <code>shipping_config</code> — strategy-specific JSON for the selected shipping strategy\n<br>• <code>order_acceptance_policy</code> — AUTO_ACCEPT or MANUAL_APPROVAL\n<br>• <code>payment_options[]</code> — list of payment methods (replaces existing active options)\n<br><br><b>Rule:</b> <code>shipping_strategy_type</code> and <code>shipping_config</code> must be provided together.\n<br>Returns <code>CheckoutOptionsResponse</code>, the same shape as GET /v1/vendors/{vendor_id}/checkout_options.\n",
         "operationId": "saveDeliveryConfig",
         "parameters": [
           {
@@ -1889,7 +1889,7 @@
           "08. Vendor Subscription API"
         ],
         "summary": "Fetch Subscriptions By Vendor ID",
-        "description": "Fetch Subscriptions By Vendor ID ,Customer Mobile Number ,Subscription Status, Start Date and End Date. Default its fetches next one week subscriptions.",
+        "description": "Fetch Subscriptions By Vendor ID, Customer Mobile Number (partial digits supported), Subscription Status, Start Date and End Date. Default its fetches next one week subscriptions.",
         "operationId": "fetchSubsByVendorId",
         "parameters": [
           {
@@ -1906,11 +1906,13 @@
           {
             "name": "customer_phone",
             "in": "query",
+            "description": "Customer mobile number (full or partial digits)",
             "required": false,
             "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
+              "type": "string",
+              "pattern": "^[0-9]{1,10}$"
+            },
+            "example": 9112149048
           },
           {
             "name": "status",
@@ -2253,7 +2255,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Create Vendor SKU API",
-        "description": "Creates SKUs for a vendor product. The SKU's display name, description and image are no\nlonger supplied here - they are derived from the owning product / vendor product.\n<br/><code>eligible_sub_plans</code> is optional; pass an empty list (or omit it) for SKUs\nwithout subscriptions.\n<br/>ONE_TIME with FIXED delivery mode always requires <code>eligible_delivery_days</code>.\n",
+        "description": "<b>Access:</b> ADMIN, or an active member of <code>vendor_id</code> (OWNER, or STAFF with\nCATALOG).<br/>\nCreates SKUs for a vendor product. The SKU's display name, description and image are no\nlonger supplied here - they are derived from the owning product / vendor product.\n<br/><code>eligible_sub_plans</code> is optional; pass an empty list (or omit it) for SKUs\nwithout subscriptions.\n<br/>ONE_TIME with FIXED delivery mode always requires <code>eligible_delivery_days</code>.\n",
         "operationId": "createVendorSku",
         "parameters": [
           {
@@ -2613,7 +2615,7 @@
           "09. Vendors Order API"
         ],
         "summary": "Fetch paginated order summary list",
-        "description": "Returns order-level summary for each order (no per-item details). Delivery strategy fields (order_timing_type, slot, delivery_window_start/end, ready_in_minutes, pickup_store_id) are included inline and are null when not applicable for the order's timing type. Use GET /{order_id}/items for item detail.",
+        "description": "Returns order-level summary for each order (no per-item details). Delivery strategy fields (order_timing_type, slot, delivery_window_start/end, ready_in_minutes, pickup_store_id) are included inline and are null when not applicable for the order's timing type. Use GET /{order_id}/items for item detail. The mobile_no filter supports partial digits and matches anywhere in the customer's mobile number.",
         "operationId": "getOrdersByVendor",
         "parameters": [
           {
@@ -2628,12 +2630,13 @@
           {
             "name": "mobile_no",
             "in": "query",
-            "description": "Customer mobile number (10 digits)",
+            "description": "Customer mobile number (full or partial digits)",
             "required": false,
             "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
+              "type": "string",
+              "pattern": "^[0-9]{1,10}$"
+            },
+            "example": 9112
           },
           {
             "name": "start_date",
@@ -2969,7 +2972,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Go live and start trial",
-        "description": "Self-onboarding step 10: finalize the vendor profile, validate mandatory setup,\nand set the vendor status to ACTIVE. Admin approval may still be required.\n\nOn success, the vendor is enrolled in the configured default platform trial plan\n(e.g. Social Starter Trial, 14 days). No Razorpay subscription is created at this\nstep. Repeated calls are idempotent and will not reset or extend the trial.\n",
+        "description": "<b>Access:</b> ADMIN or the vendor OWNER (GO_LIVE permission; not grantable to STAFF).\n<br><br>\nSelf-onboarding step 10: finalize the vendor profile, validate mandatory setup,\nand set the vendor status to ACTIVE. Admin approval may still be required.\n\nOn success, the vendor is enrolled in the configured default platform trial plan\n(e.g. Social Starter Trial, 14 days). No Razorpay subscription is created at this\nstep. Repeated calls are idempotent and will not reset or extend the trial.\n",
         "operationId": "goLive",
         "parameters": [
           {
@@ -3064,7 +3067,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Fetch Vendor Customers",
-        "description": "Fetch all customers associated with a vendor with optional mobile number filtering.\n<br><b>Features:</b></br>\n<br>• Pagination support for large datasets</br>\n<br>• Optional mobile number filter (pass null to get all customers)</br>\n<br>• Only active vendor-customer relationships are returned</br>\n<br>• Results ordered by relationship creation date (newest first)</br>\n<br><b>Access:</b> Vendors can only view their own customers</br>\n<br>Admin : 9948023105 </br>\n<br>Vendor : 9948023190 </br>\n",
+        "description": "Fetch all customers associated with a vendor with optional mobile number filtering.\n<br><b>Features:</b></br>\n<br>• Pagination support for large datasets</br>\n<br>• Optional mobile number filter (pass null to get all customers)</br>\n<br>• Only active vendor-customer relationships are returned</br>\n<br>• Results ordered by relationship creation date (newest first)</br>\n<br><b>Access:</b> VENDOR, ADMIN or CUSTOMER_CARE; vendors can only view their\nown customers</br>\n<br>Admin : 9948023105 </br>\n<br>Vendor : 9948023190 </br>\n",
         "operationId": "getVendorCustomers",
         "parameters": [
           {
@@ -3137,7 +3140,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Create Customer Profiles",
-        "description": "This is for creating customer profiles and sending WhatsApp invitations by Vendor/Admin/Customer_Care after login.\n\n",
+        "description": "Creates customer profiles and sends WhatsApp invitations.\n<br><b>Access:</b> VENDOR, ADMIN or CUSTOMER_CARE.\n\n",
         "operationId": "createCustomerProfiles",
         "parameters": [
           {
@@ -3190,7 +3193,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Bulk Create Customer Profiles via Excel",
-        "description": "  Upload an .xlsx file to bulk-create customer profiles and send WhatsApp invitations.\n  <br><b>Expected columns (row 1 is header):</b></br>\n  <br>A: country_code &nbsp; B: mobile_number &nbsp; C: first_name &nbsp; D: last_name</br>\n  <br>Admin : 9948023105 </br>\n  <br>Vendor : 9948023190 </br>\n",
+        "description": "  <b>Access:</b> VENDOR, ADMIN or CUSTOMER_CARE.<br>\n  Upload an .xlsx file to bulk-create customer profiles and send WhatsApp invitations.\n  <br><b>Expected columns (row 1 is header):</b></br>\n  <br>A: country_code &nbsp; B: mobile_number &nbsp; C: first_name &nbsp; D: last_name</br>\n  <br>Admin : 9948023105 </br>\n  <br>Vendor : 9948023190 </br>\n",
         "operationId": "createCustomerProfilesFromExcel",
         "parameters": [
           {
@@ -3313,7 +3316,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Fetch all vendors",
-        "description": "Fetch all vendors OR Search vendors by business_name/phone number/id.<br>\n<b>search_key</b> Used to search vendors by business name/phone number/id.<br>\n<b>name_only</b> Used to fetch only names and vendor_ids of vendors for rendering dropdowns.\n",
+        "description": "Fetch all vendors OR Search vendors by business_name/phone number/id.<br>\n<b>Access:</b> ADMIN only; all other roles get 403.<br>\n<b>search_key</b> Used to search vendors by business name/phone number/id.<br>\n<b>name_only</b> Used to fetch only names and vendor_ids of vendors for rendering dropdowns.<br>\n<b>status</b> Optional vendor status filter: ACTIVE, INACTIVE or SUSPENDED.<br>\n<b>subscription_status</b> Optional subscription status filter: TRIAL_ACTIVE, TRIAL_EXPIRED,\nPAYMENT_PENDING, ACTIVE, PAST_DUE, HALTED, CANCELLED, EXPIRED, or NONE (vendors with no\nsubscription record).<br>\nBoth filters combine with <code>search_key</code> (AND) and apply in either\n<code>name_only</code> mode. Only APPROVED vendors are returned.\n<br><br>\nWith <code>name_only=false</code> each vendor item additionally includes:\n<ul>\n  <li><b>slug_name</b> — the store identifier used in storefront URLs.</li>\n  <li><b>created_date</b> — when the vendor profile was created.</li>\n  <li><b>live_at_date</b> — when the vendor first went live (go-live, admin approval, or\n  admin-created profile); omitted while the vendor has never been live.</li>\n  <li><b>subscription_status</b> — current subscription status (TRIAL_ACTIVE, ACTIVE,\n  PAST_DUE, ...); omitted when the vendor has no subscription.</li>\n</ul>\n",
         "operationId": "getAllVendors",
         "parameters": [
           {
@@ -3331,6 +3334,22 @@
             "schema": {
               "type": "boolean",
               "default": true
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subscription_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -3374,7 +3393,42 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Vendors fetched successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                },
+                "examples": {
+                  "Success": {
+                    "$ref": "#/components/examples/Resp_Vendor_List_Success"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid status or subscription_status value",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponseObject"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponseObject"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Caller lacks the ADMIN role",
             "content": {
               "*/*": {
                 "schema": {
@@ -3395,7 +3449,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Create Vendor Profile",
-        "description": "Creates a vendor profile. Two flows depending on the caller's role:\n<ul>\n  <li><b>ADMIN / CUSTOMER_CARE</b> — creates a fresh user account from\n  <code>contact_number</code>, auto-approves the vendor (ACTIVE + APPROVED), records an\n  OWNER membership, and seeds order-readiness defaults: FIXED_WINDOW delivery config\n  (3–5 days) and a Cash-on-Delivery payment method.</li>\n  <li><b>VENDOR</b> (self sign-up) — links the profile to the logged-in user; the vendor\n  is created INACTIVE + PENDING approval. A user may own only one vendor profile.</li>\n</ul>\n<b>business_type</b> is a fixed picklist — must match a <code>tb_business_type</code>\nvalue (see <code>GET /v1/business-types/</code>). It classifies the vendor for reporting\nand disambiguates same-name categories during catalog import; vendors may choose\ncategories across business types.\n<br><br>\n<b>Referral tracking (optional)</b>: <code>referred_source</code> records the acquisition\nchannel (e.g. <code>FIELD_SALES</code>, <code>REFERRAL</code>, <code>WALK_IN</code>);\n<code>referred_by</code> is the tb_customer id of the referring user — validated to\nexist.\n<br><br>\n<b>assign_categories</b> (optional) pre-assigns platform category ids.\n<br><br>\n<b>Test data</b>: Admin — 9948023105, Vendor — 9948023190 (default OTP verifies the APIs).\n",
+        "description": "Creates a vendor profile. Two flows depending on the caller's role:\n<ul>\n  <li><b>ADMIN / CUSTOMER_CARE</b> — creates a fresh user account from\n  <code>contact_number</code>, auto-approves the vendor (ACTIVE + APPROVED), records an\n  OWNER membership, and seeds order-readiness defaults: FIXED_WINDOW delivery config\n  (3–5 days) and a Cash-on-Delivery payment method.</li>\n  <li><b>VENDOR</b> (self sign-up) — links the profile to the logged-in user; the vendor\n  is created INACTIVE + PENDING approval. A user may own only one vendor profile.</li>\n</ul>\n<b>business_type</b> is a fixed picklist — must match a <code>tb_business_type</code>\nvalue (see <code>GET /v1/business-types/</code>). It classifies the vendor for\nreporting; categories are a flat global catalog independent of business type.\n<br><br>\n<b>Referral tracking (optional)</b>: <code>referred_source</code> records the acquisition\nchannel (e.g. <code>FIELD_SALES</code>, <code>REFERRAL</code>, <code>WALK_IN</code>);\n<code>referred_by</code> is the tb_customer id of the referring user — validated to\nexist.\n<br><br>\n<b>assign_categories</b> (optional) pre-assigns platform category ids.\n<br><br>\n<b>Test data</b>: Admin — 9948023105, Vendor — 9948023190 (default OTP verifies the APIs).\n",
         "operationId": "createVendorProfile",
         "requestBody": {
           "content": {
@@ -4857,15 +4911,6 @@
               "type": "string",
               "default": "asc"
             }
-          },
-          {
-            "name": "business_type_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
           }
         ],
         "responses": {
@@ -4886,7 +4931,7 @@
           "11. Platform APIs - Product Catalog"
         ],
         "summary": "Create a category",
-        "description": "Creates a platform catalog category for a business type. Accessible to Vendor, Admin, and Customer Care roles. `image_path` is not accepted (400); upload the image via POST /v1/catalog/categories/{category_id}/image.",
+        "description": "Creates a platform catalog category. Accessible to Vendor, Admin, and Customer Care roles. `image_path` is not accepted (400); upload the image via POST /v1/catalog/categories/{category_id}/image.",
         "operationId": "createCategory",
         "requestBody": {
           "description": "Category details",
@@ -5190,7 +5235,7 @@
           "01. User Authentication API"
         ],
         "summary": "Verify OTP",
-        "description": "This API returns <b>access_token</b> with short TTL and <b>refresh_token</b> with long TTL on successful user authentication.\n<ul>\n<li>data.address and name values are null for new users.\n<li>data.roles never be null.\n",
+        "description": "This API returns <b>access_token</b> with short TTL and <b>refresh_token</b> with long TTL on successful user authentication.\n<ul>\n<li><code>data.roles</code> — the user's authorities; never null.\n<li><code>data.vendors</code> — present only for VENDOR / ADMIN users; each entry carries\n<code>onboarding</code> status and <code>next_step</code>.\n<li>A VENDOR user with no vendor profile gets an empty draft vendor (\"My Store\")\nauto-created and returned in <code>data.vendors[0]</code> — <b>except</b> when the user\nholds a privileged role (<code>application.signup-config.privileged-roles</code>, default\n<code>ADMIN,CUSTOMER_CARE</code>): no vendor is created, the plain sign-in response is\nreturned.\n<li><code>data.addresses</code> and name values are null for new users.\n</ul>\n",
         "operationId": "verifyMobileOtp",
         "requestBody": {
           "content": {
@@ -5204,11 +5249,31 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "OTP verified — access/refresh tokens, roles, vendor summaries and addresses",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/APIResponseObject"
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request due to validation errors",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OTP is invalid, already used or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
                 }
               }
             }
@@ -5258,7 +5323,7 @@
           "01. User Authentication API"
         ],
         "summary": "Request OTP",
-        "description": "<b>Test users with USER role</b><br> Test User#1 : 9912149045 with address <br> Test User#2 : 9912149046 without address<br><b>Test users with VENDOR role </b><br> Test User#1 : 9912149047",
+        "description": "<b>Test users with USER role</b><br> Test User#1 : 9912149045 with address <br> Test User#2 : 9912149046 without address<br><b>Test users with VENDOR role </b><br> Test User#1 : 9912149047<br><br><b><code>user_role</code> rules:</b><ul><li><code>USER</code> (default) and <code>VENDOR</code> self-register: a new mobile creates the account, an existing mobile gains the role if missing.</li><li><code>ADMIN</code> / <code>CUSTOMER_CARE</code> require a pre-existing account already holding that role — otherwise 401.</li><li>The requested role is never granted to an existing user holding a privileged role (<code>application.signup-config.privileged-roles</code>, default <code>ADMIN,CUSTOMER_CARE</code>) — the OTP is still sent, the role is ignored.</li></ul>",
         "operationId": "requestOTP",
         "requestBody": {
           "description": "Mobile OTP request for a USER or a VENDOR",
@@ -5300,6 +5365,16 @@
                   "User Request OTP - Success": {
                     "$ref": "#/components/examples/Resp_User_Request_OTP_Success"
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Requested role (ADMIN / CUSTOMER_CARE) requires a pre-existing account already holding that role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
                 }
               }
             }
@@ -5456,7 +5531,7 @@
           "18. Admin API"
         ],
         "summary": "Import Catalog for Existing Vendor (Simple CSV)",
-        "description": "Simplified catalog import designed for small business owners. The vendor must already\nexist (create via <code>POST /v1/vendors/</code>). Delivery/payment defaults are seeded\nautomatically when missing.\n<br><br>\n<b>CSV columns</b> (see <code>GET /v1/admin/vendors/catalog-import/template</code>):\n<ul>\n  <li><b>category</b> (required) — must already exist in the platform catalog\n      (predefined categories; the vendor's <code>business_type</code> is only used to\n      disambiguate same-name categories across business types). Unknown or ambiguous\n      categories are reported per row with the valid names.</li>\n  <li><b>product</b> (required) — matched case-insensitively inside the category;\n      auto-created when missing. <code>measurement_unit_id</code> is derived from\n      <code>unit</code>.</li>\n  <li><b>qty</b> (required) — pack size number, e.g. <code>2</code>, <code>250</code>,\n      <code>0.5</code>.</li>\n  <li><b>unit</b> (required) — a unit from tb_measurement_unit, e.g.\n      <code>pcs</code>, <code>dozen</code>, <code>kg</code>, <code>gr</code>,\n      <code>L</code>, <code>ml</code>. <code>qty</code>+<code>unit</code> form the\n      SKU identity.</li>\n  <li><b>price</b> (required) — selling price. <code>₹</code>/<code>Rs</code>/commas are\n      tolerated.</li>\n  <li><b>mrp</b> (optional) — list price; defaults to <code>price</code>.</li>\n  <li><b>description</b> (optional) — used only when a new product is created.</li>\n  <li><b>sku_code</b> (optional) — vendor's own code, stored on the SKU.</li>\n</ul>\n<b>Header aliases</b> like <code>category_name</code>, <code>product_name</code>,\n<code>quantity</code>, <code>selling_price</code>, <code>list_price</code> are accepted;\nUTF-8 BOMs (Excel exports) are handled.\n<br><br>\n<b>Idempotent:</b> a row whose (product, qty, unit) already exists for the vendor is\nskipped and counted under <code>skus_existing</code> — re-uploading the file is safe.\n<br><b>Row-level errors:</b> bad rows are listed under <code>errors</code> with their\nline number; the rest of the file still imports and the status becomes\n<code>PARTIAL</code>.\n",
+        "description": "Simplified catalog import designed for small business owners. The vendor must already\nexist (create via <code>POST /v1/vendors/</code>). Delivery/payment defaults are seeded\nautomatically when missing.\n<br><br>\n<b>CSV columns</b> (see <code>GET /v1/admin/vendors/catalog-import/template</code>):\n<ul>\n  <li><b>category</b> (required) — must already exist in the platform catalog\n      (predefined categories; names are globally unique). Unknown categories are\n      reported per row with the valid names.</li>\n  <li><b>product</b> (required) — matched case-insensitively inside the category;\n      auto-created when missing. <code>measurement_unit_id</code> is derived from\n      <code>unit</code>.</li>\n  <li><b>qty</b> (required) — pack size number, e.g. <code>2</code>, <code>250</code>,\n      <code>0.5</code>.</li>\n  <li><b>unit</b> (required) — a unit from tb_measurement_unit, e.g.\n      <code>pcs</code>, <code>dozen</code>, <code>kg</code>, <code>gr</code>,\n      <code>L</code>, <code>ml</code>. <code>qty</code>+<code>unit</code> form the\n      SKU identity.</li>\n  <li><b>price</b> (required) — selling price. <code>₹</code>/<code>Rs</code>/commas are\n      tolerated.</li>\n  <li><b>mrp</b> (optional) — list price; defaults to <code>price</code>.</li>\n  <li><b>description</b> (optional) — used only when a new product is created.</li>\n  <li><b>sku_code</b> (optional) — vendor's own code, stored on the SKU.</li>\n</ul>\n<br><b>CSV quoting:</b> any field containing a comma must be wrapped in double quotes,\ne.g. <code>\"Pickles, podi &amp; more\"</code> — otherwise the row fails with a column-count\nerror.\n</ul>\n<b>Header aliases</b> like <code>category_name</code>, <code>product_name</code>,\n<code>quantity</code>, <code>selling_price</code>, <code>list_price</code> are accepted;\nUTF-8 BOMs (Excel exports) are handled.\n<br><br>\n<b>Idempotent:</b> a row whose (product, qty, unit) already exists for the vendor is\nskipped and counted under <code>skus_existing</code> — re-uploading the file is safe.\n<br><b>Row-level errors:</b> bad rows are listed under <code>errors</code> with their\nline number; the rest of the file still imports and the status becomes\n<code>PARTIAL</code>.\n",
         "operationId": "importCatalogFromCsv",
         "parameters": [
           {
@@ -5540,7 +5615,7 @@
           "18. Admin API"
         ],
         "summary": "Import Catalog for Existing Vendor (JSON, Advanced)",
-        "description": "Full-fidelity catalog import for an existing vendor. Unlike the simple CSV import this\nvariant supports the complete payload: platform product <code>features</code>\n(JSON object/array, max 16 KB) and vendor-level <code>vendor_description</code> /\n<code>vendor_features</code> overrides stored on tb_product_vendor (when omitted, the\nproduct inherits the platform values).\n<br><br>\n<code>category_name</code> must match a predefined platform category (the vendor's\n<code>business_type</code> only disambiguates same-name categories across business\ntypes); unknown or ambiguous names fail the import with a 400 listing valid names.\nProducts are matched by name inside the category or auto-created\n(<code>measurement_unit_id</code> is derived from the first SKU's <code>unit</code>);\nSKUs existing under the same (vendor_product, quantity_value, unit) are skipped and\nreported as <code>skus_existing</code>.\n<br><br>\nVendor must already exist — create via <code>POST /v1/vendors/</code>. Delivery/payment\ndefaults are seeded automatically when missing.\n",
+        "description": "Full-fidelity catalog import for an existing vendor. Unlike the simple CSV import this\nvariant supports the complete payload: platform product <code>features</code>\n(JSON object/array, max 16 KB) and vendor-level <code>vendor_description</code> /\n<code>vendor_features</code> overrides stored on tb_product_vendor (when omitted, the\nproduct inherits the platform values).\n<br><br>\n<code>category_name</code> must match a predefined platform category (names are\nglobally unique); unknown names fail the import with a 400 listing valid names.\nProducts are matched by name inside the category or auto-created\n(<code>measurement_unit_id</code> is derived from the first SKU's <code>unit</code>);\nSKUs existing under the same (vendor_product, quantity_value, unit) are skipped and\nreported as <code>skus_existing</code>.\n<br><br>\nVendor must already exist — create via <code>POST /v1/vendors/</code>. Delivery/payment\ndefaults are seeded automatically when missing.\n",
         "operationId": "importCatalogFromJson",
         "parameters": [
           {
@@ -5934,7 +6009,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Update vendor status",
-        "description": "Update vendor status(ACTIVE/INACTIVE by Vendor/Admin/Customer_Care after login.",
+        "description": "Update vendor status (ACTIVE/INACTIVE).<br><b>Access:</b> VENDOR, ADMIN or CUSTOMER_CARE.",
         "operationId": "updateVendorStatus",
         "parameters": [
           {
@@ -6573,7 +6648,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Add legal details",
-        "description": "Add legal details by Admin/Customer_Care after login",
+        "description": "Add legal details.<br><b>Access:</b> ADMIN or CUSTOMER_CARE.",
         "operationId": "addLegalDetails",
         "parameters": [
           {
@@ -6621,7 +6696,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Fetch vendor service area",
-        "description": "Fetch vendor service area",
+        "description": "Fetch vendor service area.<br><b>Access:</b> USER, VENDOR, ADMIN or CUSTOMER_CARE (any authenticated role).",
         "operationId": "fetchServicesArea",
         "parameters": [
           {
@@ -6659,7 +6734,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Update vendor service area",
-        "description": "Update vendor service area by Admin/Customer_Care after login.\n",
+        "description": "Update vendor service area.<br><b>Access:</b> ADMIN or CUSTOMER_CARE.\n",
         "operationId": "updateServicesArea",
         "parameters": [
           {
@@ -6716,7 +6791,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Delete products from a vendor",
-        "description": "Un-Assign one or more products from a vendor by Admin/Customer_Care role",
+        "description": "Un-Assign one or more products from a vendor.<br><b>Access:</b> ADMIN or CUSTOMER_CARE.",
         "operationId": "unAssignProducts",
         "parameters": [
           {
@@ -6807,7 +6882,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Assign categories to vendor",
-        "description": "Assign one or more categories to a vendor by Admin/Customer_Care role",
+        "description": "Assign one or more categories to a vendor.<br><b>Access:</b> ADMIN, or an active member of <code>vendor_id</code> (OWNER, or STAFF with CATALOG).",
         "operationId": "assignCategories",
         "parameters": [
           {
@@ -6855,7 +6930,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Update vendor business type",
-        "description": "Self-onboarding step 3: choose business type and initial details for an empty vendor\ncreated during OTP verification.\n\nOnly the vendor owner can call this endpoint. The `business_type` must match an existing\nvalue in the master table. Partial updates are supported: only non-blank fields are\npersisted. The fields collected here are mandatory preconditions for the go-live endpoint.\n\nOn success, the vendor's `onboarding_step` is set to `STEP_3_COMPLETED`.\n",
+        "description": "Self-onboarding step 3: choose business type and initial details for an empty vendor\ncreated during OTP verification.\n\n<b>Access:</b> ADMIN or the vendor OWNER (STORE_CONFIG permission; not grantable to\nSTAFF).\n\nThe `business_type` must match an existing\nvalue in the master table. Partial updates are supported: only non-blank fields are\npersisted. The fields collected here are mandatory preconditions for the go-live endpoint.\n\nOn success, the vendor's `onboarding_step` is set to `STEP_3_COMPLETED`.\n",
         "operationId": "updateVendorBusinessType",
         "parameters": [
           {
@@ -6965,7 +7040,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Assign products to a vendor",
-        "description": "Assigns one or more products to a vendor with their features by Admin/Customer_Care role. <br>\nIn the request, the key should be vendor assigned category. Refer the /{vendor_id}/categories API to get it. <br>\nIf a product's features are omitted or empty, the vendor product inherits the platform product features\n(set via PATCH /v1/categories/{category_id}/products/{product_id}).\n",
+        "description": "<b>Access:</b> ADMIN, or an active member of <code>vendor_id</code> (OWNER, or STAFF with\nCATALOG).<br>\nAssigns one or more products to a vendor with their features. <br>\nIn the request, the key should be vendor assigned category. Refer the /{vendor_id}/categories API to get it. <br>\nIf a product's features are omitted or empty, the vendor product inherits the platform product features\n(set via PATCH /v1/categories/{category_id}/products/{product_id}).\n",
         "operationId": "assignProducts",
         "parameters": [
           {
@@ -7015,7 +7090,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Approve Vendor",
-        "description": "This API is used to  APPROVED/REJECTED vendor's registration by Admin.",
+        "description": "Approve or reject a vendor's registration.<br><b>Access:</b> ADMIN only.",
         "operationId": "updateApprovalStatus",
         "parameters": [
           {
@@ -8685,7 +8760,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Get vendor dashboard context",
-        "description": "Returns the vendor's onboarding state and current entitlements.\n\nUse `onboarding.status` to decide between the dashboard (`COMPLETED`) and the\nonboarding flow (`IN_PROGRESS`, resume at `onboarding.next_step`).\n\n`features` and `limits` reflect what the vendor can use right now:\n- Onboarding (before go-live): `features` is empty and `limits` holds the configured\n  onboarding limits (`max_categories`, `max_products`, `max_skus`).\n- Trial / paid: the current plan's features and limits.\n- Trial expired, halted, cancelled or expired: both empty.\n\nSubscription details (plan, trial dates,\nbilling) are served by `GET /vendors/{vendor_id}/subscription`, and purchasable\nplans by `GET /subscription-plans`.\n\nTrial expiry is evaluated at request time; no background job is required.\n",
+        "description": "<b>Access:</b> ADMIN, or an active member (OWNER / STAFF) of <code>vendor_id</code>.\n<br><br>\nReturns the vendor's onboarding state and current entitlements.\n\nUse `onboarding.status` to decide between the dashboard (`COMPLETED`) and the\nonboarding flow (`IN_PROGRESS`, resume at `onboarding.next_step`).\n\n`features` and `limits` reflect what the vendor can use right now:\n- Onboarding (before go-live): `features` is empty and `limits` holds the configured\n  onboarding limits (`max_categories`, `max_products`, `max_skus`).\n- Trial / paid: the current plan's features and limits.\n- Trial expired, halted, cancelled or expired: both empty.\n\nSubscription details (plan, trial dates,\nbilling) are served by `GET /vendors/{vendor_id}/subscription`, and purchasable\nplans by `GET /subscription-plans`.\n\nTrial expiry is evaluated at request time; no background job is required.\n",
         "operationId": "getVendorContext",
         "parameters": [
           {
@@ -9400,7 +9475,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Search vendor profile by vendor id# or mobile#",
-        "description": "Fetch vendor profile by Admin/Customer_Care after login.",
+        "description": "Fetch vendor profile by vendor id# or mobile#.<br><b>Access:</b> USER, VENDOR, ADMIN or CUSTOMER_CARE (any authenticated role); response fields are masked by role.",
         "operationId": "getVendorProfileByMobile",
         "parameters": [
           {
@@ -11665,8 +11740,8 @@
         "tags": [
           "11. Platform APIs - Product Catalog"
         ],
-        "summary": "Fetch categories by type",
-        "description": "API accessed by  Admin/Customer_Care roles with bearer token.This API return all the categories grouped by <b>type</b>",
+        "summary": "Fetch business types and categories",
+        "description": "API accessed by  Admin/Customer_Care roles with bearer token. Returns the business type picklist (vendor classification only) and the flat global catalog of categories — categories are no longer grouped by business type.",
         "operationId": "getCategoriesByType",
         "responses": {
           "200": {
@@ -14563,15 +14638,6 @@
             "example": "Dairy Products",
             "minLength": 1
           },
-          "business_type": {
-            "type": "string",
-            "example": "Retail"
-          },
-          "business_type_id": {
-            "type": "integer",
-            "format": "int64",
-            "example": 12
-          },
           "image_path": {
             "type": "string",
             "description": "Image URL (read-only). Not accepted in create/update requests (400); upload via POST /v1/catalog/categories/{category_id}/image (ADMIN / CUSTOMER_CARE).",
@@ -14587,10 +14653,7 @@
             "description": "Category icon",
             "example": "dairy-icon"
           }
-        },
-        "required": [
-          "business_type_id"
-        ]
+        }
       },
       "OTPVerificationRequest": {
         "type": "object",
@@ -14862,7 +14925,7 @@
         "properties": {
           "category_name": {
             "type": "string",
-            "description": "Platform category name (must already exist). If the same name exists under multiple business types, the vendor's business_type is used to disambiguate."
+            "description": "Platform category name (must already exist; names are globally unique)."
           },
           "products": {
             "type": "array",
@@ -17509,11 +17572,47 @@
           "api_details": []
         }
       },
+      "Resp_Vendor_List_Success": {
+        "value": {
+          "success": true,
+          "status": 200,
+          "timestamp": "2026-12-11T10:30:00.123456789",
+          "data": {
+            "result": [
+              {
+                "id": 91,
+                "vendor_id": 91,
+                "business_name": "SK Organic Store",
+                "banner_image": "https://example.com/vendors/91/home_banner.webp",
+                "thumbnail_image": "https://example.com/vendors/91/thumbnail.webp",
+                "status": "ACTIVE",
+                "approval_status": "APPROVED",
+                "slug_name": "sk-organic-store",
+                "created_date": "2026-08-01T09:15:00",
+                "live_at_date": "2026-08-14T17:10:00",
+                "subscription_status": "TRIAL_ACTIVE",
+                "zip_codes": [
+                  "500001",
+                  "500003"
+                ],
+                "owner_name": "S Kumar",
+                "contact_number": "919948023190",
+                "user_id": 512,
+                "business_type": "Grocery",
+                "onboarding_step": "ONBOARDED"
+              }
+            ],
+            "page_number": 0,
+            "page_size": 100,
+            "total_elements": 1,
+            "total_pages": 1,
+            "last_page": true
+          }
+        }
+      },
       "Req_Create_Category_Minimal": {
         "value": {
-          "name": "Dairy Products",
-          "business_type": "Retail",
-          "business_type_id": 12
+          "name": "Dairy Products"
         }
       },
       "Resp_Get_Product_Success": {

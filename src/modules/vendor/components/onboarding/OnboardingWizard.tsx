@@ -413,9 +413,6 @@ function startAccountEntry(
   let othersListVersion = 0
   // The saved type a restored draft's catalog was last repaired against (`dropOtherTypeSelections`).
   let repairedFor: number | null = null
-  // A business type's whole category list, when this visit's own Step 4 first-page read
-  // returned it complete. Evidence for `checkCatalogMixed`; a cached page is not.
-  let shownTypeList: { typeId: number; categoryIds: number[] } | null = null
 
   const store = () => useOnboardingStore.getState()
   const isCurrent = () => !cancelled && useAuthStore.getState().user?.vendorId === vendorId
@@ -639,16 +636,14 @@ function startAccountEntry(
   /**
    * Whether the assigned catalog is confirmed mixed (`assignedCatalogIsMixed`). Only this
    * visit's own reads count: the assigned categories as read on entry, never what a save adds
-   * later, against a complete category list of the saved type this visit read anyway (the
-   * saved-type fallback's Others list, or Step 4's first page when it is the last). Nothing is read
-   * for this check alone.
+   * later, against the list the saved-type fallback read anyway. Step 4's own list is no
+   * evidence: categories have no type, so one missing from it is only no longer listed.
    */
   const checkCatalogMixed = () => {
     const state = store()
     if (typeOutcome?.kind !== 'locked' || view.resources.categories !== 'loaded' || state.catalogMixed || selectStoreIsSubmitted(state)) return
     const typeId = typeOutcome.type.id
-    const listed = (othersList.list?.type.id === typeId ? othersList.list.categoryIds : undefined)
-      ?? (shownTypeList?.typeId === typeId ? shownTypeList.categoryIds : undefined)
+    const listed = othersList.list?.type.id === typeId ? othersList.list.categoryIds : undefined
     const assigned = values.categories!.map((category) => category.platformCategoryId)
     if (assignedCatalogIsMixed(assigned, listed)) state.setCatalogMixed(true)
   }
@@ -834,29 +829,22 @@ function startAccountEntry(
       view.categoryList = 'loaded'
       return
     }
-    const key = categoryReferenceCacheKey(mode, businessTypeId)
+    const key = categoryReferenceCacheKey(mode)
     // Running already, or failed this visit: the step's own read takes a failure over.
     if (key === categoryListKey && (view.categoryList === 'loading' || view.categoryList === 'failed')) return
     categoryListKey = key
-    // The saved-type fallback read this type's whole list already: its first page is Step 4's.
+    // The saved-type fallback may already hold the flat catalog's first page for Step 4.
     const fromFallback = othersList.list?.type.id === businessTypeId ? othersList.list.firstPage : undefined
-    if (fromFallback) seedCategoryFirstPage(mode, businessTypeId, fromFallback)
+    if (fromFallback) seedCategoryFirstPage(mode, fromFallback)
     if (readReferenceCache(key)) {
       view.categoryList = 'loaded'
       return
     }
     view.categoryList = 'loading'
-    readCategoryReferenceFirstPage(mode, businessTypeId).then(
-      (page) => {
+    readCategoryReferenceFirstPage(mode).then(
+      () => {
         if (!isCurrent() || categoryListKey !== key) return
         view.categoryList = 'loaded'
-        if (page.lastPage) {
-          shownTypeList = {
-            typeId: businessTypeId,
-            categoryIds: page.items.filter((item) => item.businessTypeId === businessTypeId).map((item) => item.id),
-          }
-        }
-        checkCatalogMixed()
         publish()
       },
       () => {

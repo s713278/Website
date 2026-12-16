@@ -13,7 +13,9 @@ export interface paths {
         };
         /**
          * Fetch vendor profile by vendorId
-         * @description Fetch vendor profile by vendorId. Accessible by VENDOR (own profile only) or ADMIN.
+         * @description Fetch vendor profile by vendorId.
+         *     <b>Access:</b> ADMIN, or an active member (OWNER / STAFF with VIEW) of
+         *     <code>vendor_id</code>.
          *
          *     Branding and classification fields:
          *     - `business_name` - display name of the vendor's business.
@@ -32,7 +34,7 @@ export interface paths {
         get: operations["getVendorProfile"];
         /**
          * Update vendor profile
-         * @description Update vendor profile by Vendor/Admin/Customer_Care after login
+         * @description Update vendor profile.<br><b>Access:</b> ADMIN or the vendor OWNER (STORE_CONFIG permission).
          */
         put: operations["updateVendor"];
         post?: never;
@@ -52,7 +54,7 @@ export interface paths {
         get?: never;
         /**
          * Save vendor storefront configuration
-         * @description Saves the storefront settings, theme, messaging and badges for a vendor in a single API
+         * @description Saves the storefront settings, theme, messaging and badges for a vendor in a single API.<br><b>Access:</b> ADMIN or the vendor OWNER (STORE_CONFIG permission).
          */
         put: operations["saveStorefrontConfig"];
         post?: never;
@@ -105,7 +107,8 @@ export interface paths {
         get: operations["getCheckoutOptions"];
         /**
          * Save vendor checkout configuration
-         * @description Creates or updates the full checkout configuration for a vendor in a single call.
+         * @description <b>Access:</b> ADMIN or the vendor OWNER (STORE_CONFIG permission).<br><br>
+         *     Creates or updates the full checkout configuration for a vendor in a single call.
          *     <br><br><b>Manageable fields:</b>
          *     <br>• <code>fulfillment_type</code> — HOME_DELIVERY, STORE_PICKUP, or BOTH
          *     <br>• <code>customer_consent_title</code> / <code>customer_consent_text</code> — consent dialog
@@ -473,7 +476,7 @@ export interface paths {
         };
         /**
          * Fetch Subscriptions By Vendor ID
-         * @description Fetch Subscriptions By Vendor ID ,Customer Mobile Number ,Subscription Status, Start Date and End Date. Default its fetches next one week subscriptions.
+         * @description Fetch Subscriptions By Vendor ID, Customer Mobile Number (partial digits supported), Subscription Status, Start Date and End Date. Default its fetches next one week subscriptions.
          */
         get: operations["fetchSubsByVendorId"];
         put?: never;
@@ -534,7 +537,9 @@ export interface paths {
         put?: never;
         /**
          * Create Vendor SKU API
-         * @description Creates SKUs for a vendor product. The SKU's display name, description and image are no
+         * @description <b>Access:</b> ADMIN, or an active member of <code>vendor_id</code> (OWNER, or STAFF with
+         *     CATALOG).<br/>
+         *     Creates SKUs for a vendor product. The SKU's display name, description and image are no
          *     longer supplied here - they are derived from the owning product / vendor product.
          *     <br/><code>eligible_sub_plans</code> is optional; pass an empty list (or omit it) for SKUs
          *     without subscriptions.
@@ -620,7 +625,7 @@ export interface paths {
         };
         /**
          * Fetch paginated order summary list
-         * @description Returns order-level summary for each order (no per-item details). Delivery strategy fields (order_timing_type, slot, delivery_window_start/end, ready_in_minutes, pickup_store_id) are included inline and are null when not applicable for the order's timing type. Use GET /{order_id}/items for item detail.
+         * @description Returns order-level summary for each order (no per-item details). Delivery strategy fields (order_timing_type, slot, delivery_window_start/end, ready_in_minutes, pickup_store_id) are included inline and are null when not applicable for the order's timing type. Use GET /{order_id}/items for item detail. The mobile_no filter supports partial digits and matches anywhere in the customer's mobile number.
          */
         get: operations["getOrdersByVendor"];
         put?: never;
@@ -713,7 +718,9 @@ export interface paths {
         put?: never;
         /**
          * Go live and start trial
-         * @description Self-onboarding step 10: finalize the vendor profile, validate mandatory setup,
+         * @description <b>Access:</b> ADMIN or the vendor OWNER (GO_LIVE permission; not grantable to STAFF).
+         *     <br><br>
+         *     Self-onboarding step 10: finalize the vendor profile, validate mandatory setup,
          *     and set the vendor status to ACTIVE. Admin approval may still be required.
          *
          *     On success, the vendor is enrolled in the configured default platform trial plan
@@ -771,7 +778,8 @@ export interface paths {
          *     <br>• Optional mobile number filter (pass null to get all customers)</br>
          *     <br>• Only active vendor-customer relationships are returned</br>
          *     <br>• Results ordered by relationship creation date (newest first)</br>
-         *     <br><b>Access:</b> Vendors can only view their own customers</br>
+         *     <br><b>Access:</b> VENDOR, ADMIN or CUSTOMER_CARE; vendors can only view their
+         *     own customers</br>
          *     <br>Admin : 9948023105 </br>
          *     <br>Vendor : 9948023190 </br>
          */
@@ -779,7 +787,8 @@ export interface paths {
         put?: never;
         /**
          * Create Customer Profiles
-         * @description This is for creating customer profiles and sending WhatsApp invitations by Vendor/Admin/Customer_Care after login.
+         * @description Creates customer profiles and sends WhatsApp invitations.
+         *     <br><b>Access:</b> VENDOR, ADMIN or CUSTOMER_CARE.
          */
         post: operations["createCustomerProfiles"];
         delete?: never;
@@ -799,7 +808,8 @@ export interface paths {
         put?: never;
         /**
          * Bulk Create Customer Profiles via Excel
-         * @description Upload an .xlsx file to bulk-create customer profiles and send WhatsApp invitations.
+         * @description <b>Access:</b> VENDOR, ADMIN or CUSTOMER_CARE.<br>
+         *       Upload an .xlsx file to bulk-create customer profiles and send WhatsApp invitations.
          *       <br><b>Expected columns (row 1 is header):</b></br>
          *       <br>A: country_code &nbsp; B: mobile_number &nbsp; C: first_name &nbsp; D: last_name</br>
          *       <br>Admin : 9948023105 </br>
@@ -852,8 +862,25 @@ export interface paths {
         /**
          * Fetch all vendors
          * @description Fetch all vendors OR Search vendors by business_name/phone number/id.<br>
+         *     <b>Access:</b> ADMIN only; all other roles get 403.<br>
          *     <b>search_key</b> Used to search vendors by business name/phone number/id.<br>
-         *     <b>name_only</b> Used to fetch only names and vendor_ids of vendors for rendering dropdowns.
+         *     <b>name_only</b> Used to fetch only names and vendor_ids of vendors for rendering dropdowns.<br>
+         *     <b>status</b> Optional vendor status filter: ACTIVE, INACTIVE or SUSPENDED.<br>
+         *     <b>subscription_status</b> Optional subscription status filter: TRIAL_ACTIVE, TRIAL_EXPIRED,
+         *     PAYMENT_PENDING, ACTIVE, PAST_DUE, HALTED, CANCELLED, EXPIRED, or NONE (vendors with no
+         *     subscription record).<br>
+         *     Both filters combine with <code>search_key</code> (AND) and apply in either
+         *     <code>name_only</code> mode. Only APPROVED vendors are returned.
+         *     <br><br>
+         *     With <code>name_only=false</code> each vendor item additionally includes:
+         *     <ul>
+         *       <li><b>slug_name</b> — the store identifier used in storefront URLs.</li>
+         *       <li><b>created_date</b> — when the vendor profile was created.</li>
+         *       <li><b>live_at_date</b> — when the vendor first went live (go-live, admin approval, or
+         *       admin-created profile); omitted while the vendor has never been live.</li>
+         *       <li><b>subscription_status</b> — current subscription status (TRIAL_ACTIVE, ACTIVE,
+         *       PAST_DUE, ...); omitted when the vendor has no subscription.</li>
+         *     </ul>
          */
         get: operations["getAllVendors"];
         put?: never;
@@ -869,9 +896,8 @@ export interface paths {
          *       is created INACTIVE + PENDING approval. A user may own only one vendor profile.</li>
          *     </ul>
          *     <b>business_type</b> is a fixed picklist — must match a <code>tb_business_type</code>
-         *     value (see <code>GET /v1/business-types/</code>). It classifies the vendor for reporting
-         *     and disambiguates same-name categories during catalog import; vendors may choose
-         *     categories across business types.
+         *     value (see <code>GET /v1/business-types/</code>). It classifies the vendor for
+         *     reporting; categories are a flat global catalog independent of business type.
          *     <br><br>
          *     <b>Referral tracking (optional)</b>: <code>referred_source</code> records the acquisition
          *     channel (e.g. <code>FIELD_SALES</code>, <code>REFERRAL</code>, <code>WALK_IN</code>);
@@ -1128,7 +1154,7 @@ export interface paths {
         put?: never;
         /**
          * Create a category
-         * @description Creates a platform catalog category for a business type. Accessible to Vendor, Admin, and Customer Care roles. `image_path` is not accepted (400); upload the image via POST /v1/catalog/categories/{category_id}/image.
+         * @description Creates a platform catalog category. Accessible to Vendor, Admin, and Customer Care roles. `image_path` is not accepted (400); upload the image via POST /v1/catalog/categories/{category_id}/image.
          */
         post: operations["createCategory"];
         delete?: never;
@@ -1207,8 +1233,16 @@ export interface paths {
          * Verify OTP
          * @description This API returns <b>access_token</b> with short TTL and <b>refresh_token</b> with long TTL on successful user authentication.
          *     <ul>
-         *     <li>data.address and name values are null for new users.
-         *     <li>data.roles never be null.
+         *     <li><code>data.roles</code> — the user's authorities; never null.
+         *     <li><code>data.vendors</code> — present only for VENDOR / ADMIN users; each entry carries
+         *     <code>onboarding</code> status and <code>next_step</code>.
+         *     <li>A VENDOR user with no vendor profile gets an empty draft vendor ("My Store")
+         *     auto-created and returned in <code>data.vendors[0]</code> — <b>except</b> when the user
+         *     holds a privileged role (<code>application.signup-config.privileged-roles</code>, default
+         *     <code>ADMIN,CUSTOMER_CARE</code>): no vendor is created, the plain sign-in response is
+         *     returned.
+         *     <li><code>data.addresses</code> and name values are null for new users.
+         *     </ul>
          */
         post: operations["verifyMobileOtp"];
         delete?: never;
@@ -1245,7 +1279,7 @@ export interface paths {
         put?: never;
         /**
          * Request OTP
-         * @description <b>Test users with USER role</b><br> Test User#1 : 9912149045 with address <br> Test User#2 : 9912149046 without address<br><b>Test users with VENDOR role </b><br> Test User#1 : 9912149047
+         * @description <b>Test users with USER role</b><br> Test User#1 : 9912149045 with address <br> Test User#2 : 9912149046 without address<br><b>Test users with VENDOR role </b><br> Test User#1 : 9912149047<br><br><b><code>user_role</code> rules:</b><ul><li><code>USER</code> (default) and <code>VENDOR</code> self-register: a new mobile creates the account, an existing mobile gains the role if missing.</li><li><code>ADMIN</code> / <code>CUSTOMER_CARE</code> require a pre-existing account already holding that role — otherwise 401.</li><li>The requested role is never granted to an existing user holding a privileged role (<code>application.signup-config.privileged-roles</code>, default <code>ADMIN,CUSTOMER_CARE</code>) — the OTP is still sent, the role is ignored.</li></ul>
          */
         post: operations["requestOTP"];
         delete?: never;
@@ -1313,9 +1347,8 @@ export interface paths {
          *     <b>CSV columns</b> (see <code>GET /v1/admin/vendors/catalog-import/template</code>):
          *     <ul>
          *       <li><b>category</b> (required) — must already exist in the platform catalog
-         *           (predefined categories; the vendor's <code>business_type</code> is only used to
-         *           disambiguate same-name categories across business types). Unknown or ambiguous
-         *           categories are reported per row with the valid names.</li>
+         *           (predefined categories; names are globally unique). Unknown categories are
+         *           reported per row with the valid names.</li>
          *       <li><b>product</b> (required) — matched case-insensitively inside the category;
          *           auto-created when missing. <code>measurement_unit_id</code> is derived from
          *           <code>unit</code>.</li>
@@ -1330,6 +1363,10 @@ export interface paths {
          *       <li><b>mrp</b> (optional) — list price; defaults to <code>price</code>.</li>
          *       <li><b>description</b> (optional) — used only when a new product is created.</li>
          *       <li><b>sku_code</b> (optional) — vendor's own code, stored on the SKU.</li>
+         *     </ul>
+         *     <br><b>CSV quoting:</b> any field containing a comma must be wrapped in double quotes,
+         *     e.g. <code>"Pickles, podi &amp; more"</code> — otherwise the row fails with a column-count
+         *     error.
          *     </ul>
          *     <b>Header aliases</b> like <code>category_name</code>, <code>product_name</code>,
          *     <code>quantity</code>, <code>selling_price</code>, <code>list_price</code> are accepted;
@@ -1365,9 +1402,8 @@ export interface paths {
          *     <code>vendor_features</code> overrides stored on tb_product_vendor (when omitted, the
          *     product inherits the platform values).
          *     <br><br>
-         *     <code>category_name</code> must match a predefined platform category (the vendor's
-         *     <code>business_type</code> only disambiguates same-name categories across business
-         *     types); unknown or ambiguous names fail the import with a 400 listing valid names.
+         *     <code>category_name</code> must match a predefined platform category (names are
+         *     globally unique); unknown names fail the import with a 400 listing valid names.
          *     Products are matched by name inside the category or auto-created
          *     (<code>measurement_unit_id</code> is derived from the first SKU's <code>unit</code>);
          *     SKUs existing under the same (vendor_product, quantity_value, unit) are skipped and
@@ -1482,7 +1518,7 @@ export interface paths {
         head?: never;
         /**
          * Update vendor status
-         * @description Update vendor status(ACTIVE/INACTIVE by Vendor/Admin/Customer_Care after login.
+         * @description Update vendor status (ACTIVE/INACTIVE).<br><b>Access:</b> VENDOR, ADMIN or CUSTOMER_CARE.
          */
         patch: operations["updateVendorStatus"];
         trace?: never;
@@ -1634,7 +1670,7 @@ export interface paths {
         head?: never;
         /**
          * Add legal details
-         * @description Add legal details by Admin/Customer_Care after login
+         * @description Add legal details.<br><b>Access:</b> ADMIN or CUSTOMER_CARE.
          */
         patch: operations["addLegalDetails"];
         trace?: never;
@@ -1648,7 +1684,7 @@ export interface paths {
         };
         /**
          * Fetch vendor service area
-         * @description Fetch vendor service area
+         * @description Fetch vendor service area.<br><b>Access:</b> USER, VENDOR, ADMIN or CUSTOMER_CARE (any authenticated role).
          */
         get: operations["fetchServicesArea"];
         put?: never;
@@ -1658,7 +1694,7 @@ export interface paths {
         head?: never;
         /**
          * Update vendor service area
-         * @description Update vendor service area by Admin/Customer_Care after login.
+         * @description Update vendor service area.<br><b>Access:</b> ADMIN or CUSTOMER_CARE.
          */
         patch: operations["updateServicesArea"];
         trace?: never;
@@ -1678,7 +1714,7 @@ export interface paths {
         head?: never;
         /**
          * Delete products from a vendor
-         * @description Un-Assign one or more products from a vendor by Admin/Customer_Care role
+         * @description Un-Assign one or more products from a vendor.<br><b>Access:</b> ADMIN or CUSTOMER_CARE.
          */
         patch: operations["unAssignProducts"];
         trace?: never;
@@ -1703,7 +1739,7 @@ export interface paths {
         head?: never;
         /**
          * Assign categories to vendor
-         * @description Assign one or more categories to a vendor by Admin/Customer_Care role
+         * @description Assign one or more categories to a vendor.<br><b>Access:</b> ADMIN, or an active member of <code>vendor_id</code> (OWNER, or STAFF with CATALOG).
          */
         patch: operations["assignCategories"];
         trace?: never;
@@ -1726,7 +1762,10 @@ export interface paths {
          * @description Self-onboarding step 3: choose business type and initial details for an empty vendor
          *     created during OTP verification.
          *
-         *     Only the vendor owner can call this endpoint. The `business_type` must match an existing
+         *     <b>Access:</b> ADMIN or the vendor OWNER (STORE_CONFIG permission; not grantable to
+         *     STAFF).
+         *
+         *     The `business_type` must match an existing
          *     value in the master table. Partial updates are supported: only non-blank fields are
          *     persisted. The fields collected here are mandatory preconditions for the go-live endpoint.
          *
@@ -1750,7 +1789,9 @@ export interface paths {
         head?: never;
         /**
          * Assign products to a vendor
-         * @description Assigns one or more products to a vendor with their features by Admin/Customer_Care role. <br>
+         * @description <b>Access:</b> ADMIN, or an active member of <code>vendor_id</code> (OWNER, or STAFF with
+         *     CATALOG).<br>
+         *     Assigns one or more products to a vendor with their features. <br>
          *     In the request, the key should be vendor assigned category. Refer the /{vendor_id}/categories API to get it. <br>
          *     If a product's features are omitted or empty, the vendor product inherits the platform product features
          *     (set via PATCH /v1/categories/{category_id}/products/{product_id}).
@@ -1773,7 +1814,7 @@ export interface paths {
         head?: never;
         /**
          * Approve Vendor
-         * @description This API is used to  APPROVED/REJECTED vendor's registration by Admin.
+         * @description Approve or reject a vendor's registration.<br><b>Access:</b> ADMIN only.
          */
         patch: operations["updateApprovalStatus"];
         trace?: never;
@@ -2236,7 +2277,9 @@ export interface paths {
         };
         /**
          * Get vendor dashboard context
-         * @description Returns the vendor's onboarding state and current entitlements.
+         * @description <b>Access:</b> ADMIN, or an active member (OWNER / STAFF) of <code>vendor_id</code>.
+         *     <br><br>
+         *     Returns the vendor's onboarding state and current entitlements.
          *
          *     Use `onboarding.status` to decide between the dashboard (`COMPLETED`) and the
          *     onboarding flow (`IN_PROGRESS`, resume at `onboarding.next_step`).
@@ -2463,7 +2506,7 @@ export interface paths {
         };
         /**
          * Search vendor profile by vendor id# or mobile#
-         * @description Fetch vendor profile by Admin/Customer_Care after login.
+         * @description Fetch vendor profile by vendor id# or mobile#.<br><b>Access:</b> USER, VENDOR, ADMIN or CUSTOMER_CARE (any authenticated role); response fields are masked by role.
          */
         get: operations["getVendorProfileByMobile"];
         put?: never;
@@ -3169,8 +3212,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Fetch categories by type
-         * @description API accessed by  Admin/Customer_Care roles with bearer token.This API return all the categories grouped by <b>type</b>
+         * Fetch business types and categories
+         * @description API accessed by  Admin/Customer_Care roles with bearer token. Returns the business type picklist (vendor classification only) and the flat global catalog of categories — categories are no longer grouped by business type.
          */
         get: operations["getCategoriesByType"];
         put?: never;
@@ -4797,13 +4840,6 @@ export interface components {
             id?: number;
             /** @example Dairy Products */
             name?: string;
-            /** @example Retail */
-            business_type?: string;
-            /**
-             * Format: int64
-             * @example 12
-             */
-            business_type_id: number;
             /**
              * @description Image URL (read-only). Not accepted in create/update requests (400); upload via POST /v1/catalog/categories/{category_id}/image (ADMIN / CUSTOMER_CARE).
              * @example https://mithradirect.com/cdn-cgi/image/width=200/platform/categories/12/a.webp
@@ -4953,7 +4989,7 @@ export interface components {
             data?: components["schemas"]["VendorBulkImportResponse"];
         };
         CategoryImportData: {
-            /** @description Platform category name (must already exist). If the same name exists under multiple business types, the vendor's business_type is used to disambiguate. */
+            /** @description Platform category name (must already exist; names are globally unique). */
             category_name?: string;
             products?: components["schemas"]["ProductImportData"][];
         };
@@ -6945,7 +6981,11 @@ export interface operations {
     fetchSubsByVendorId: {
         parameters: {
             query?: {
-                customer_phone?: number;
+                /**
+                 * @description Customer mobile number (full or partial digits)
+                 * @example 9112149048
+                 */
+                customer_phone?: string;
                 status?: "PENDING" | "ACTIVE" | "PAUSED" | "CANCELLED" | "EXPIRED" | "DELETED";
                 /** @example 2025-03-10 */
                 start_date?: string;
@@ -7305,8 +7345,11 @@ export interface operations {
     getOrdersByVendor: {
         parameters: {
             query?: {
-                /** @description Customer mobile number (10 digits) */
-                mobile_no?: number;
+                /**
+                 * @description Customer mobile number (full or partial digits)
+                 * @example 9112
+                 */
+                mobile_no?: string;
                 /** @description Start date (YYYY-MM-DD) */
                 start_date?: string;
                 /** @description End date (YYYY-MM-DD) */
@@ -7655,6 +7698,8 @@ export interface operations {
             query?: {
                 search_key?: string;
                 name_only?: boolean;
+                status?: string;
+                subscription_status?: string;
                 pageNumber?: number;
                 pageSize?: number;
                 sortBy?: string;
@@ -7666,8 +7711,35 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description Vendors fetched successfully */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Invalid status or subscription_status value */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["APIResponseObject"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["APIResponseObject"];
+                };
+            };
+            /** @description Caller lacks the ADMIN role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8140,7 +8212,6 @@ export interface operations {
                 pageSize?: number;
                 sortBy?: string;
                 sortOrder?: string;
-                business_type_id?: number;
             };
             header?: never;
             path?: never;
@@ -8333,13 +8404,31 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description OTP verified — access/refresh tokens, roles, vendor summaries and addresses */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["APIResponseObject"];
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description Bad request due to validation errors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
+                };
+            };
+            /** @description OTP is invalid, already used or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
                 };
             };
         };
@@ -8398,6 +8487,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Requested role (ADMIN / CUSTOMER_CARE) requires a pre-existing account already holding that role */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
                 };
             };
         };

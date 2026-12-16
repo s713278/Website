@@ -413,31 +413,19 @@ export function useBusinessTypeReferences(
   }
 }
 
-/** One page of a business type's category list, as every Step 4 reader requests it. */
+/** One page of the flat global category catalog, as every Step 4 reader requests it. */
 async function loadCategoryReferencePage(
   mode: CatalogSource,
-  businessTypeId: number | null,
   pageNumber: number,
   signal?: AbortSignal,
 ): Promise<ReferencePage<CategoryReference>> {
-  if (businessTypeId === null) {
-    return {
-      items: [],
-      pageNumber: 0,
-      pageSize: ONBOARDING_CONFIG.categoryPageSize,
-      totalElements: 0,
-      totalPages: 0,
-      lastPage: true,
-    }
-  }
   if (mode === 'sample') {
-    return getSampleCategories(businessTypeId, pageNumber, ONBOARDING_CONFIG.categoryPageSize)
+    return getSampleCategories(pageNumber, ONBOARDING_CONFIG.categoryReadSize)
   }
   return vendorOnboardingService.getCategories(
     {
-      business_type_id: businessTypeId,
       pageNumber,
-      pageSize: ONBOARDING_CONFIG.categoryPageSize,
+      pageSize: ONBOARDING_CONFIG.categoryReadSize,
       sortBy: 'id',
       sortOrder: 'ASC',
     },
@@ -446,27 +434,25 @@ async function loadCategoryReferencePage(
 }
 
 /**
- * Read a business type's first category page into the cache Step 4 paints from as it
- * mounts, so the step shows it without a request of its own, and resolve with the page
- * read. A failure caches nothing and rejects; the step then reads, and retries, the page itself.
+ * Read the first category page into the cache Step 4 paints from as it mounts, so the step
+ * shows it without a request of its own, and resolve with the page read. A failure caches
+ * nothing and rejects; the step then reads, and retries, the page itself.
  */
 export function readCategoryReferenceFirstPage(
   mode: CatalogSource,
-  businessTypeId: number,
 ): Promise<ReferencePage<CategoryReference>> {
   return readFirstPageOnce(
-    categoryReferenceCacheKey(mode, businessTypeId),
-    () => loadCategoryReferencePage(mode, businessTypeId, 0),
+    categoryReferenceCacheKey(mode),
+    () => loadCategoryReferencePage(mode, 0),
   )
 }
 
 export function useCategoryReferences(
   mode: CatalogSource,
-  businessTypeId: number | null,
 ): PagedReferenceResult<CategoryReference> {
   return usePagedReference(
-    categoryReferenceCacheKey(mode, businessTypeId),
-    (pageNumber, signal) => loadCategoryReferencePage(mode, businessTypeId, pageNumber, signal),
+    categoryReferenceCacheKey(mode),
+    (pageNumber, signal) => loadCategoryReferencePage(mode, pageNumber, signal),
   )
 }
 

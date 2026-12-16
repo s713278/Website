@@ -24,7 +24,7 @@ const accountCategory: DraftCategory = {
 const pendingCategory: DraftCategory = {
   id: PENDING_ID_BASE,
   name: 'Smoothies',
-  businessTypeId: 7,
+  businessTypeId: null,
   description: null,
   imageUrl: null,
   displayOrder: null,
@@ -101,8 +101,8 @@ function envelope(draft: VendorOnboardingDraftV1, version: number = ONBOARDING_D
 
 describe('persisted draft — version 4, catalog source and pending entries', () => {
   it('accepts an account draft mixing positive and pending-band entries', () => {
-    // The relaxed band, the pending marker, the businessTypeId rule and both orphan rules all
-    // pass together on a well-formed draft.
+    // The relaxed band, the pending marker and both orphan rules all pass together on a
+    // well-formed draft, whose vendor-authored category has no business type.
     expect(parsePersistedEnvelope(envelope(accountDraft()))).not.toBeNull()
   })
 
@@ -139,11 +139,11 @@ describe('persisted draft — version 4, catalog source and pending entries', ()
     expect(parsePersistedEnvelope(envelope(unmarked))).toBeNull()
   })
 
-  it('rejects a pending category whose businessTypeId is not the selected business type', () => {
-    const wrongType = accountDraft({
+  it('loads a pending category an earlier build saved under another business type', () => {
+    const otherType = accountDraft({
       categories: [accountCategory, { ...pendingCategory, businessTypeId: 8 }],
     })
-    expect(parsePersistedEnvelope(envelope(wrongType))).toBeNull()
+    expect(parsePersistedEnvelope(envelope(otherType))).not.toBeNull()
   })
 
   it('accepts a saved category that keeps another business type after a type change', () => {
@@ -188,7 +188,7 @@ describe('persisted draft — version 4, catalog source and pending entries', ()
   })
 })
 
-describe('the sample rule is unchanged', () => {
+describe('persisted draft — sample catalog', () => {
   const sampleBusinessType = { id: -101, name: 'Grocery', icon: null, displayOrder: 1 }
   const sampleCategory: DraftCategory = {
     id: -201,
@@ -229,9 +229,9 @@ describe('the sample rule is unchanged', () => {
     expect(parsePersistedEnvelope(envelope(withPositive))).toBeNull()
   })
 
-  it('rejects a sample category whose businessTypeId is not the selected business type', () => {
-    const wrongType = sampleDraft({ categories: [{ ...sampleCategory, businessTypeId: -102 }] })
-    expect(parsePersistedEnvelope(envelope(wrongType))).toBeNull()
+  it('accepts a sample category of another business type, since Step 4 lists them all', () => {
+    const otherType = sampleDraft({ categories: [{ ...sampleCategory, businessTypeId: -102 }] })
+    expect(parsePersistedEnvelope(envelope(otherType))).not.toBeNull()
   })
 })
 

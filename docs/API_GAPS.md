@@ -49,7 +49,7 @@ flat `getVendorStorefront`, `loadVendorStorefront`, `getVendorProductSkus` in `s
 | Approval status vocabulary | Identifying approved vendors consistently | The documented contract and existing fixtures use `approval_status: APPROVED`, while a current supplied vendor context reports `approval_status: ACTIVE`. The frontend treats both as approved at its status boundary; the backend should publish one canonical enum and clarify whether `ACTIVE` belongs to `vendor_status` only. |
 | ~~QR sharing~~ **closed 21 Sep 2026** | The ticket's offline-friendly QR requirement | The dashboard and approved setup Step 10 generate the QR in-browser from the canonical storefront URL. Vendors can save the PNG, and the native file-share action appears only when the device supports sharing that file. |
 | Readable storefront before approval | Restoring Step 9 branding when a vendor resumes | `GET /{identifier}/storefront` is the only read carrying theme, tagline, badges and welcome message, and it `404`s until `approval_status: APPROVED` — exactly the vendor who needs it cannot use it. Resume repopulates the store name from the vendor record and keeps this owner's local copy of the other Step 9 fields. On another device or after the local draft is cleared they return to defaults. Logo/banner URLs restore separately through the authenticated images read. |
-| Saved business type is not readable or enforced | Locking the business type once a category is saved | `"Others"` doubles as "not chosen", vendor categories carry no type, and a type PATCH is accepted even after categories (they stay, mismatched). The wizard locks once categories exist, re-reads before type and first-category writes, and for `"Others"` checks the Others list (temporary, `TEMP(onboarding-saved-type)`). See [below](#saved-business-type-is-not-readable-or-enforced). |
+| Saved business type is not readable or enforced | Locking the business type once a category is saved | `"Others"` doubles as "not chosen", vendor categories carry no type, and a type PATCH is accepted even after categories (they stay, mismatched). The wizard locks once categories exist, re-reads before type and first-category writes, and for `"Others"` checks the category list, which no longer tells types apart (temporary, `TEMP(onboarding-saved-type)`). See [below](#saved-business-type-is-not-readable-or-enforced). |
 | Per-SKU fulfillment flags | Restoring Step 6 exactly | Neither the SKU list nor `GET /skus/{sku_id}` exposes `home_delivery` / `store_pickup`, though both are writable. A resumed SKU defaults both to true. |
 | Vendor-triggered approval | Testing the approval transition end to end | `PATCH /approval` returns `500` for a vendor token, so vendor credentials cannot exercise the administrator's approval transition. Login and a single active-size create/read-back have been verified with a manually approved live test account; this does not verify the approval transition itself. |
 | Date-scoped vendor revenue | The dashboard's "Today's sales" tile, and any earnings figure a vendor is shown | **No aggregate revenue endpoint exists** — all 117 paths enumerated, zero matches for revenue, sales, earning, payout, settlement, income, transaction, invoice, billing or payment. `GET /v1/users/{user_id}/dashboard` carries `payment_dues.paid_amount`, but it is **cumulative, never date-scoped**, so it cannot answer "today". The only derivation available is paginating `GET /v1/vendors/{id}/orders/?start_date=&end_date=` and summing client-side: both bounds are honoured live and a malformed date returns `417`, so the filter is real, but this spends N requests to produce one number and the per-order amount field is **unconfirmed** — no test vendor has orders yet. Backend should expose a date-scoped vendor revenue aggregate. Until then a vendor-facing revenue figure is either omitted or explicitly labelled cumulative. |
@@ -82,8 +82,8 @@ flat `getVendorStorefront`, `loadVendorStorefront`, `getVendorProductSkus` in `s
 | Platform product details read is ADMIN only | A Customer Care user editing platform products | `GET /v1/categories/{category_id}/products/{product_id}` is ADMIN only, while the product list, stats and photo upload also allow CUSTOMER_CARE. Customer Care is out of scope for the admin dashboard, so nothing is built around it; if that audience is added, the backend should open the details read to the same roles as the list and upload. |
 | No platform product list across categories | One searchable list of every platform product, and a catalog-wide "needs photo / needs features" list | Products are listed only per category (`GET /v1/categories/{category_id}/products`); only the stats read (`GET /v1/categories/products/stats`) works without a category. The admin Products screen therefore shows one category at a time, with catalog-wide counts but no catalog-wide rows. Backend should add an all-categories product list with the same `keyword`, `needs_photo` and `needs_features` filters and paging. |
 | Removing a platform category image | An administrator clearing a category's image | `POST /v1/catalog/categories/{category_id}/image` replaces the image; no endpoint clears it, and `image_path` is read-only on `CategoryDTO` (400 if sent). `/admin/categories` offers add and replace only. Backend should define an authorized clear for `tb_category.image_path`. |
-| Search, needs filters and counts on the category list | Searching platform categories, the "need an image" and "need a description" counts and filters on `/admin/categories` | `GET /v1/categories/` takes `pageNumber`, `pageSize`, `sortBy`, `sortOrder` and `business_type_id`, but no `keyword`, no needs filters, and no endpoint counts categories missing an image or description. `/admin/categories` reads every category of the chosen business type (100 a page, one read today) and searches, counts, filters and pages in the browser. Backend should add a case-insensitive `keyword`, `needs_image` and `needs_description` filters (as the category products list has `needs_photo` and `needs_features`), and a category stats read, so the screen can page on the server once the catalog grows. |
-| Category update fields marked required | Saving a platform category's description without changing anything else | `PATCH /v1/categories/{category_id}` takes `CategoryDTO`, which requires `business_type_id`. Checked on QA (1 December 2026): the update is partial — a body without `name` or `icon`, and one without `business_type_id`, kept every field it left out. The description save still sends the loaded `name`, `business_type_id` and (when present) `icon` unchanged with the new `description`, as the contract requires, and never `image_path`. Backend should mark the fields optional, as a partial update. |
+| Search, needs filters and counts on the category list | Searching platform categories, the "need an image" and "need a description" counts and filters on `/admin/categories` | `GET /v1/categories/` takes `pageNumber`, `pageSize`, `sortBy` and `sortOrder`, but no `keyword`, no needs filters, and no endpoint counts categories missing an image or description. `/admin/categories` reads every category (100 a page, one read today) and searches, counts, filters and pages in the browser. Backend should add a case-insensitive `keyword`, `needs_image` and `needs_description` filters (as the category products list has `needs_photo` and `needs_features`), and a category stats read, so the screen can page on the server once the catalog grows. |
+| ~~Category update fields marked required~~ **closed 16 Dec 2026** | Saving a platform category's description without changing anything else | MFPS-195 removed `business_type` and `business_type_id` from `CategoryDTO`, and the contract marks no field required. The description save sends the loaded `name` and (when present) `icon` unchanged with the new `description`, and never `image_path`. |
 | Removing an assigned product | Deselecting a product at Step 5 | `PATCH /v1/vendors/{vendor_id}/delete/products` returns **403 for a vendor** (Admin/Customer_Care only), so assignment is additive. The wizard refuses the deselection and says removal needs support, rather than silently doing nothing. |
 | Removing an assigned category | Deselecting a category at Step 4 | **No endpoint exists at all** — verified by exhaustive enumeration, not by guessing routes. `PATCH /categories` appends and `417`s on an already-assigned id. Same treatment as products: the wizard refuses the deselection. |
 | Keyword search for onboarding catalogs | Searching the whole category and product catalogs at Steps 4 and 5 | No usable vendor keyword filter; see the [backend request](#backend-request-keyword-search-for-onboarding-catalogs). Search filters only the pages already loaded, and while a search is active more pages load only on Show more. |
@@ -255,7 +255,7 @@ token:
 |-----------|-----------------|-------------|
 | `POST /v1/categories/` | **201** | Creates a platform category, not a vendor-private category. |
 | `POST /v1/categories/{id}/products/` | **201** | Creates a platform product under that platform category. |
-| `GET /v1/categories/` after the category create | The new category is visible immediately | Every other vendor browsing that business type sees it too. |
+| `GET /v1/categories/` after the category create | The new category is visible immediately | Every other vendor sees it too. |
 | `PATCH /v1/vendors/{id}/delete/products` | **403** for a vendor | The author cannot remove the assigned product from their own store. |
 | `DELETE /v1/categories/{id}` | **403** for a vendor | The author cannot delete the platform category they introduced. |
 
@@ -335,9 +335,14 @@ return it on two vendors. Still open:
   **Required:** omit both until a type is saved.
 - **Categories carry no type.** `GET /v1/vendors/{vendor_id}/categories` returns `id`, `ref_id`,
   `name`, `image_path`, `icon`. `ref_id` is the platform category id (QA, 12 November 2026: an
-  assigned category 117 from `GET /v1/categories/?business_type_id=1` came back as `ref_id: 117`),
-  but nothing says which type it belongs to, so an already mixed catalog cannot be detected from
-  this read alone. **Required:** return the category's `business_type_id` on this read.
+  assigned platform category 117 came back as `ref_id: 117`). Since MFPS-195 (contract of
+  16 December 2026) no category has a type: `CategoryDTO` dropped `business_type` and
+  `business_type_id`, `GET /v1/categories/` dropped its `business_type_id` filter, and the vendor's
+  `business_type` is for reporting only.
+
+**Open decision:** the product rule above predates MFPS-195. With categories in one flat catalog, a
+vendor's catalog no longer belongs to a business type, so whether the type should still lock once a
+category is saved needs a product answer. Until then the lock stays as described below.
 
 **Current frontend behavior:** the type locks once the store is submitted, the context's
 `next_step` is past 4, or the assigned categories read holds a category (at `next_step` 4 only that
@@ -354,23 +359,23 @@ type per vendor (cleared on sign-out; see
 once locked, so an older record is ignored until then. Once locked, the wizard takes the type the
 vendor record returns by `business_type_id` and `business_type`, unless it says `"Others"`; then
 this browser's record when it matches the record's id (or the record has none). For `"Others"`
-with an id, it reads that type's category list (`GET /v1/categories/?business_type_id=`) and takes
-Others when it holds every assigned category. That answer is recorded, so the read runs once per
-browser, and its first page stands in for Step 4's own read. With none of these (no id, or a
-category outside the Others list) it never guesses: Steps 3-4 offer **Try again**, then support,
+with an id, it reads the flat category list (`GET /v1/categories/`) and takes
+Others when it holds every assigned category. Since MFPS-195 that list holds every type's
+categories, so this accepts `"Others"` for any vendor whose categories are all still listed; it no
+longer tells a vendor who chose Others from one who never saved a type. That answer is recorded, so the read runs once per
+browser, and its first page stands in for Step 4's own read when it holds the whole catalog. With none of these (no id, or a
+category missing from the list) it never guesses: Steps 3-4 offer **Try again**, then support,
 and submission waits. Only Step 3's picker reads the business-type list, nine at a time.
 
 Before the lock, a vendor could save a second type and assign its categories on top of the first
 type's, so some accounts already hold a mixed catalog. The frontend never removes or reassigns
-assigned entries. It calls the catalog mixed only when the saved type's complete category list
+assigned entries. It calls the catalog mixed only when the complete category list
 holds some assigned categories but not all, judging the assigned categories as read on entry
-(never what a save adds during the visit) against a list that visit read anyway: the Others list
-above, or Step 4's first page of the saved type (6 categories) when it is also the last. It
-reads nothing for this check alone and uses no cached list, so a mixed catalog goes undetected when
-the type came from this browser's record or the vendor record and its list runs past one Step 4
-page. When detected, Steps 4-6 and submission point the vendor to support. A category missing from
-its type's list for another reason (unverified whether the list hides an inactive category) would
-read as mixed too. With `business_type_id` on the assigned-categories read, detection needs no list.
+(never what a save adds during the visit) against the list above, when that visit read it. It
+reads nothing for this check alone. When detected, Steps 4-6 and submission
+point the vendor to support. Since MFPS-195 the flat list holds every type's categories, so the
+check no longer finds categories of two types. Step 4's own list is not evidence for it: an assigned
+category missing there is only no longer listed (unverified whether the list hides an inactive one).
 
 **TEMP(onboarding-saved-type), removal condition:** once the vendor record no longer reports
 `"Others"` for a vendor that has not saved a type, delete the Others category-list check and the
@@ -485,13 +490,13 @@ and needs nothing. Steps 4 (categories) and 5 (products) have no vendor-usable s
 
 | Operation | Verified result |
 |-----------|-----------------|
-| `GET /v1/categories/` | No keyword parameter (`pageNumber`, `pageSize`, `sortBy`, `sortOrder`, `business_type_id` only). `keyword`, `search`, `name` and `q` are silently ignored; the full list returns. |
+| `GET /v1/categories/` | No keyword parameter (`pageNumber`, `pageSize`, `sortBy`, `sortOrder` only). `keyword`, `search`, `name` and `q` are silently ignored; the full list returns. |
 | `GET /v1/categories/{category_id}/products` | Ignores `keyword`. |
 | `GET /v1/categories/{category_id}/products/search` | Unauthenticated **403**; without `keyword` **500**. With a vendor token it matches only the exact, case-sensitive full name, and a no-match is **400** `Products not found with keyword: …` instead of an empty page. Items lack the list's `icon`, `measurement_id` and `measurement_name`. 0.3–12 s. |
 | `GET /v1/categories/products/keyword/{keyword}` | Documented Admin/Customer_Care only; a vendor token gets **417** from a server-side SpEL error in its authorization check. |
 
-**Needed:** a vendor-usable (or public, like the lists) keyword filter for categories within a
-business type and products within a category: case-insensitive partial match, the list endpoints'
+**Needed:** a vendor-usable (or public, like the lists) keyword filter for categories and for
+products within a category: case-insensitive partial match, the list endpoints'
 envelope, pagination and item shape, and an empty `200` page for no match. Simplest: accept
 `keyword` on the existing list endpoints.
 

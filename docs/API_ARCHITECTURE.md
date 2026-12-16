@@ -368,7 +368,9 @@ Step 3's picker reads the business-type list itself, like any reference list; no
 covers it. Each onboarding catalog (business
 types, categories, products) shows nine items at a time: the first **Show more** press reveals the
 next nine, reading the next page only when loaded items run short, and only after that press do
-later sets load as the list end scrolls into view. Category and product search filters loaded items
+later sets load as the list end scrolls into view. Step 4 reads the whole flat category catalog in
+one request (`categoryReadSize`, 500), shows it in sets of six, and so searches every category; a
+larger catalog pages on through Show more. Category and product search filters loaded items
 in the browser, so while one is active each further set loads only on a press, never on scroll. A
 first-time vendor's checkout 404 arrives as `null`, meaning no settings yet, not a failure.
 
@@ -404,11 +406,11 @@ goes undetected (an accepted race). A changed, unsaved Step 3 blocks that first
 Step 4 save. The type locks, and this browser records it, as the first category assignment lands.
 Once locked the evidence is the type the profile returns by `business_type_id` and name (not
 `"Others"`), then this browser's record when it matches the profile's id. When the profile says
-`"Others"` with an id, that type's category list is read by the id and settles it when it holds
-every assigned category. The category evidence is read only when Step 3, Step 4 or an unsubmitted
+`"Others"` with an id, the flat category list is read and settles it when it holds every assigned
+category (which no longer tells types apart; see the gap below). The category evidence is read only when Step 3, Step 4 or an unsubmitted
 Step 10 needs the type; those steps show the page loader meanwhile (Step 4's list read for a type
-the profile names starts alongside). That list's first page (sorted as Step 4 sorts it) is filed
-as Step 4's first page, so Step 4 does not read that list again. A locked type replaces any unsaved
+the profile names starts alongside). When that list's first page holds the whole catalog it is
+filed as Step 4's read, so Step 4 does not read it again. A locked type replaces any unsaved
 Step 3 choice in the draft. Step 3's cards stay pressable and another locked type only shows a
 warning; with no answer Steps 3-4 show **Try again**
 instead (a fresh context and profile read), and Step 10 lists it as a readiness item. Gap and
@@ -493,10 +495,10 @@ pending step on Step 10 ("Save or undo your changes to …", linking to it) with
 leaving out a step that already has a more specific item (so "Add a size for …" stands alone), and
 is blocked until none remain.
 
-On opening, Step 4 also reads its business type's first category page, and Step 5 its default
+On opening, Step 4 also reads the flat category catalog, and Step 5 its default
 (first saved) category panel's first product page, alongside the step's account reads, into the reference
 cache the list paints from; the step's page loader waits for both, and the list then makes no request of
-its own. Each starts as soon as its input is known (the saved business type for Step 4, the categories for
+its own. Each starts as soon as its input is known (a chosen business type for Step 4, the categories for
 Step 5), and Continue's prefetch never starts it. A failed page does not block the step and is not
 cached: the list reads it again itself, and shows "Something went wrong" with **Try again** if that
 fails too. A first-page read in flight is shared by key, so a second prefetch or a list that mounts
@@ -896,10 +898,10 @@ reads use `skipAuth`). `src/shared/api/mappers/platform-catalog.ts` owns the map
   `image_path`, which the backend refuses.
 - **`platformProductsService.uploadPhoto`** — `POST /v1/catalog/products/{product_id}/image`, multipart
   `file`; returns the response's `image_url`, which changes on every upload. No removal exists.
-- **`platformCategoriesService.listAll`** — every platform category, or every one of a
-  `businessTypeId` (sent as `business_type_id`): `GET /v1/categories/` page by page (100 per page)
-  until the last page. The Products picker reads them all. `/admin/categories` reads them once per
-  business type and searches (name or business type), counts the categories that need an image or
+- **`platformCategoriesService.listAll`** — every platform category: `GET /v1/categories/` page by
+  page (100 per page) until the last page. Categories are one flat catalog with no business type.
+  The Products picker reads them all. `/admin/categories` reads them once and searches by name,
+  counts the categories that need an image or
   a description, filters to them and pages in the browser, since the endpoint has no name search,
   "needs" filters or counts ([gap](./API_GAPS.md#still-open)). One page holds today's catalog; a
   larger one costs one more read per 100 categories.
@@ -910,8 +912,8 @@ reads use `skipAuth`). `src/shared/api/mappers/platform-catalog.ts` owns the map
 - **`platformCategoriesService.getTotal`** — `GET /v1/categories/` at page size 1 for the Overview
   category tile; answers `total_elements`, or `null` when the response does not state it (never
   the page's row count).
-- **`platformCategoriesService.listBusinessTypes`** — every business type for the Categories
-  filter: the public `GET /v1/business-types/` page by page, each `{ id, type }` mapped to
+- **`platformCategoriesService.listBusinessTypes`** — every business type; no screen uses it since
+  the Categories filter was removed: the public `GET /v1/business-types/` page by page, each `{ id, type }` mapped to
   `{ id, name }`.
 - **`platformCategoriesService.get`** — `GET /v1/categories/{category_id}`, authenticated; the
   read keeps `icon` for the description save.
@@ -920,10 +922,9 @@ reads use `skipAuth`). `src/shared/api/mappers/platform-catalog.ts` owns the map
   refuses anything but JPEG, PNG, WebP or GIF up to 1 MB before uploading. A chosen image is
   previewed, can be undone or chosen again, and uploads with Save, before the description.
 - **`platformCategoriesService.saveDescription`** — `PATCH /v1/categories/{category_id}` with the
-  loaded `name`, `business_type_id` and `icon` (when present) unchanged plus the new `description`;
-  never `image_path`, which is read-only. Checked on QA (1 December 2026), the update is partial:
-  fields left out keep their values. The loaded fields are still sent because the contract marks
-  them required; see [API_GAPS.md](./API_GAPS.md#still-open).
+  loaded `name` and `icon` (when present) unchanged plus the new `description`; never `image_path`,
+  which is read-only. Checked on QA (1 December 2026), the update is partial: fields left out keep
+  their values.
 - **Demo.** The same filters, paging and counts are computed over the in-memory sample catalog and
   passed through the same mappers. Product saves and photo uploads (object URLs), and category image
   and description saves, change the sample for the page's lifetime; `resetDemoPlatformCatalog()`

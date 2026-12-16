@@ -1424,22 +1424,26 @@ describe('the business type locks once the account holds a category', () => {
       subscription: { limits: { max_categories: 3, max_products: 10, max_skus: 2 }, usage: { skus: 0 } },
     },
   }))
-  /** Each business type's category list, as `GET /v1/categories/?business_type_id=` pages it. */
+  /**
+   * Flat global category catalog for tests. Keys are historical business-type ids used only to
+   * assemble fixtures; requests no longer send `business_type_id`.
+   */
   function listCategories(lists: Record<number, number[]>) {
+    const allIds = [...new Set(Object.values(lists).flat())]
     vi.mocked(vendorOnboardingService.getCategories).mockImplementation(async (params = {}) => {
-      const typeId = params.business_type_id ?? 0
-      const ids = lists[typeId] ?? []
+      const ids = allIds
       return {
-        items: ids.map((id) => ({ id, name: `Category ${id}`, icon: null, businessTypeId: typeId, description: null, imageUrl: null, displayOrder: id })),
+        items: ids.map((id) => ({ id, name: `Category ${id}`, icon: null, businessTypeId: null, description: null, imageUrl: null, displayOrder: id })),
         pageNumber: params.pageNumber ?? 0, pageSize: params.pageSize ?? 12, totalPages: 1, totalElements: ids.length, lastPage: true,
       }
     })
   }
+  /** The query of each whole-catalog read the saved-type check makes. */
   const typeListReads = () => vi.mocked(vendorOnboardingService.getCategories).mock.calls
-    .filter(([params]) => params?.pageSize === 100).map(([params]) => params?.business_type_id)
-  /** Every read of one type's category list, whatever its page size. */
-  const typeCategoryReads = (typeId: number) => vi.mocked(vendorOnboardingService.getCategories).mock.calls
-    .filter(([params]) => params?.business_type_id === typeId).length
+    .map(([params]) => params).filter((params) => params?.pageSize === 100)
+  const FLAT_CATALOG_READ = { pageNumber: 0, pageSize: 100, sortBy: 'id', sortOrder: 'ASC' }
+  /** Every category-list read (flat catalog; type id is ignored). */
+  const typeCategoryReads = (_typeId: number) => vi.mocked(vendorOnboardingService.getCategories).mock.calls.length
   /** A new account: no catalog saved yet. */
   function emptyAccount() {
     vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([])
@@ -1866,13 +1870,12 @@ describe('the business type locks once the account holds a category', () => {
     renderAccount('PENDING', 4)
 
     await currentStepIs(4)
-    // Step 4 lists Others' categories, with the saved one chosen.
-    expect((await screen.findByRole('button', { name: /Misc/ })).getAttribute('aria-pressed')).toBe('true')
+    // Step 4 lists the flat catalog, with the saved category chosen.
+    expect((await screen.findByRole('button', { name: /Misc|Category 301/ })).getAttribute('aria-pressed')).toBe('true')
     expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: others })
     expect(useOnboardingStore.getState().draft.business.businessType).toEqual(others)
-    // The vendor record says "Others", so its list is checked alone first, and it holds them all.
-    expect(typeListReads()).toEqual([30])
-    // Step 4 shows Others' first page from that read rather than reading the list again.
+    // Categories are flat — the check reads GET /v1/categories/ with no business_type_id.
+    expect(typeListReads()).toEqual([FLAT_CATALOG_READ])
     expect(typeCategoryReads(30)).toBe(1)
     expect(useOnboardingStore.getState().catalogMixed).toBe(false)
 
@@ -1897,7 +1900,7 @@ describe('the business type locks once the account holds a category', () => {
     expect(vendorOnboardingService.getBusinessTypes).not.toHaveBeenCalled()
   })
 
-  it('leaves the type unresolved when a record saying Others holds categories outside its list, reading only the Others list', async () => {
+  it('locks Others when assigned categories are on the flat catalog (types no longer own category lists)', async () => {
     profileNames(others)
     vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([
       { vendorCategoryId: 500, platformCategoryId: 20, name: 'Breads', imageUrl: null },
@@ -1908,9 +1911,9 @@ describe('the business type locks once the account holds a category', () => {
     renderAccount('PENDING', 4)
 
     await currentStepIs(4)
-    expect(await screen.findByText(UNRESOLVED)).toBeTruthy()
-    expect(typeListReads()).toEqual([30])
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: null })
+    expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: others })
+    expect(typeListReads()).toEqual([FLAT_CATALOG_READ])
+    expect(readSavedTypeRecord('91')).toEqual({ confirmed: others })
     expect(useOnboardingStore.getState().catalogMixed).toBe(false)
   })
 
@@ -1940,11 +1943,11 @@ describe('the business type locks once the account holds a category', () => {
     cleanup()
     invalidateAll()
     profileNames(others)
-    // Category 10 is not on Others' list, so nothing is told and nothing recorded.
+    // Flat catalog includes every category id — Others locks from membership on that list.
     listCategories({ 7: [10], 8: [10], 30: [301] })
     renderAccount('PENDING', 4)
-    expect(await screen.findByText(UNRESOLVED)).toBeTruthy()
-    expect(readSavedTypeRecord('91')).toEqual({ confirmed: null })
+    await waitFor(() => expect(useOnboardingStore.getState().savedType).toEqual({ status: 'locked', type: others }))
+    expect(readSavedTypeRecord('91')).toEqual({ confirmed: others })
   })
 
   describe('drafts left by the old type change', () => {
@@ -2026,8 +2029,8 @@ describe('the business type locks once the account holds a category', () => {
     it('keeps the draft’s catalog while the saved type is unresolved, guessing nothing', async () => {
       seedReadyAccount('Test City')
       profileNames(others)
-      // Category 10 is not on Others' list, so the categories cannot tell the type.
-      listCategories({ 7: [10], 8: [10, 20], 30: [] })
+      // Empty flat catalog — assigned draft categories cannot confirm Others.
+      listCategories({})
       plantOldDraft({ editedSteps: [3, 4, 5, 6] })
       renderAccount('PENDING', 10)
 
@@ -2039,8 +2042,8 @@ describe('the business type locks once the account holds a category', () => {
       expect(readSavedTypeRecord('91')).toEqual({ confirmed: null })
     })
 
-    it('sends a vendor whose saved catalog is mixed to support, blocking catalog changes and submission', async () => {
-      // Category 20 is saved on the account but is not on Beverages' complete list.
+    it('does not treat assigned categories from former type lists as mixed (flat catalog)', async () => {
+      // Both 10 and 20 are on the flat catalog; cross-type "mixed" no longer applies.
       vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([
         { vendorCategoryId: 500, platformCategoryId: 10, name: 'Juices', imageUrl: null },
         { vendorCategoryId: 501, platformCategoryId: 20, name: 'Bread', imageUrl: null },
@@ -2048,34 +2051,31 @@ describe('the business type locks once the account holds a category', () => {
       listCategories({ 7: [10, 11], 8: [20] })
       renderAccount('PENDING', 6)
       await currentStepIs(6)
-      // Nothing in hand says so yet: no list is read for this check alone.
       expect(screen.queryByText(MIXED)).toBeNull()
-      expect(typeListReads()).toEqual([])
 
-      // Step 4 reads Beverages' list anyway; it is complete, and category 20 is not on it.
       fireEvent.click(screen.getByRole('button', { name: /^Step 4,/ }))
       await currentStepIs(4)
-      expect(await screen.findByText(MIXED)).toBeTruthy()
-      expect(screen.queryByRole('button', { name: /Category 11/ })).toBeNull()
-      expect(continueDisabled('Save changes')).toBe(true)
-      // Nothing saved on the account is dropped or reassigned.
-      expect(useOnboardingStore.getState().draft.categories.map(({ id }) => id)).toEqual([10, 20])
-
-      fireEvent.click(screen.getByRole('button', { name: /^Step 5,/ }))
-      await currentStepIs(5)
-      expect(await screen.findByText(MIXED)).toBeTruthy()
-      expect(continueDisabled('Save changes')).toBe(true)
-
-      fireEvent.click(screen.getByRole('button', { name: /^Step 6,/ }))
-      await currentStepIs(6)
-      expect(await screen.findByText(MIXED)).toBeTruthy()
-
-      fireEvent.click(screen.getByRole('button', { name: /^Step 3,/ }))
-      await currentStepIs(3)
+      expect(await screen.findByRole('button', { name: /Category 11/ })).toBeTruthy()
       expect(screen.queryByText(MIXED)).toBeNull()
+      expect(useOnboardingStore.getState().catalogMixed).toBe(false)
+      expect(useOnboardingStore.getState().draft.categories.map(({ id }) => id)).toEqual([10, 20])
     })
 
-    it('blocks submission on Step 10 once the mixed catalog is known', async () => {
+    it('does not block a vendor whose saved category is no longer listed', async () => {
+      vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([
+        { vendorCategoryId: 500, platformCategoryId: 10, name: 'Juices', imageUrl: null },
+        { vendorCategoryId: 501, platformCategoryId: 99, name: 'Retired', imageUrl: null },
+      ])
+      listCategories({ 7: [10, 11] })
+      renderAccount('PENDING', 4)
+      await currentStepIs(4)
+
+      expect(await screen.findByRole('button', { name: /Category 11/ })).toBeTruthy()
+      expect(screen.queryByText(MIXED)).toBeNull()
+      expect(useOnboardingStore.getState().catalogMixed).toBe(false)
+    })
+
+    it('does not block Step 10 submission for a formerly mixed type catalog', async () => {
       seedReadyAccount('Test City')
       vi.mocked(vendorOnboardingService.getVendorCategories).mockResolvedValue([
         { vendorCategoryId: 500, platformCategoryId: 10, name: 'Juices', imageUrl: null },
@@ -2086,21 +2086,8 @@ describe('the business type locks once the account holds a category', () => {
       await currentStepIs(10)
       fireEvent.click(screen.getByRole('button', { name: /^Step 4,/ }))
       await currentStepIs(4)
-      expect(await screen.findByText(MIXED)).toBeTruthy()
-
-      fireEvent.click(screen.getByRole('button', { name: /^Step 10,/ }))
-      await currentStepIs(10)
-      await waitFor(() => expect(cachedResources()).toEqual(ALL_RESOURCES))
-      const goLive = vi.spyOn(vendorOnboardingService, 'goLive').mockResolvedValue(undefined)
-      fireEvent.click(await screen.findByRole('button', { name: 'Submit for review' }))
-      const list = await waitFor(() => {
-        const found = document.getElementById('readiness-issues')
-        expect(found).not.toBeNull()
-        return found!
-      })
-      expect(within(list).getByText(MIXED)).toBeTruthy()
-      expect(screen.queryByRole('alertdialog')).toBeNull()
-      expect(goLive).not.toHaveBeenCalled()
+      expect(screen.queryByText(MIXED)).toBeNull()
+      expect(useOnboardingStore.getState().catalogMixed).toBe(false)
     })
 
     it('never calls a category the vendor authors and saves this visit mixed', async () => {
@@ -2112,7 +2099,7 @@ describe('the business type locks once the account holds a category', () => {
       await currentStepIs(4)
       expect(await screen.findByRole('button', { name: /Category 11/ })).toBeTruthy()
 
-      act(() => { useOnboardingStore.getState().addPendingCategory({ name: 'Zed Two Cat', businessTypeId: 7 }) })
+      act(() => { useOnboardingStore.getState().addPendingCategory({ name: 'Zed Two Cat' }) })
       fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
       await currentStepIs(5)
       expect(save).toHaveBeenCalled()
@@ -2283,7 +2270,7 @@ describe('per-step account reads', () => {
 
   describe('Step 4’s first category list', () => {
     const category = (id: number, name: string) => ({ id, businessTypeId: 7, name, description: null, icon: null, imageUrl: null, displayOrder: id })
-    const listed = { ...EMPTY_PAGE, pageSize: ONBOARDING_CONFIG.categoryPageSize, totalPages: 1, totalElements: 1, items: [category(11, 'Smoothies')] }
+    const listed = { ...EMPTY_PAGE, pageSize: ONBOARDING_CONFIG.categoryReadSize, totalPages: 1, totalElements: 1, items: [category(11, 'Smoothies')] }
 
     beforeEach(() => {
       // The reference cache is module-level; 48 other keys push an earlier test's categories out.
@@ -2302,7 +2289,8 @@ describe('per-step account reads', () => {
       // The list's read starts while the saved categories are still being read.
       await waitFor(() => expect(getCategories).toHaveBeenCalledTimes(1))
       expect(getVendorCategories).toHaveBeenCalledTimes(1)
-      expect(getCategories.mock.calls[0][0]).toMatchObject({ business_type_id: 7, pageNumber: 0, pageSize: ONBOARDING_CONFIG.categoryPageSize })
+      expect(getCategories.mock.calls[0][0]).toMatchObject({ pageNumber: 0, pageSize: ONBOARDING_CONFIG.categoryReadSize })
+      expect(getCategories.mock.calls[0][0]).not.toHaveProperty('business_type_id')
 
       await act(async () => saved.resolve([{ vendorCategoryId: 500, platformCategoryId: 10, name: 'Juices', imageUrl: null }]))
       expect(stepSpinner()).toBeTruthy()

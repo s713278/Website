@@ -80,7 +80,7 @@ _Avoid_: unsaved entry, local entry, draft category
 **Vendor-authored category**:
 A platform category introduced by a vendor during setup because the shared catalog did
 not have what they sell. It is a pending entry until it is created for every vendor
-with that business type and assigned to the author's store.
+and assigned to the author's store.
 _Avoid_: custom category, private category, vendor category
 
 **Vendor-authored product**:

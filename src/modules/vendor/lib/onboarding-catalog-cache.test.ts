@@ -36,37 +36,31 @@ function emptyCache() {
 beforeEach(emptyCache)
 
 describe('seedCategoryFirstPage', () => {
-  const key = categoryReferenceCacheKey('account', 30)
+  const key = categoryReferenceCacheKey('account')
 
-  it('files the first six of a wider read as Step 4’s first page, leaving page 1 to Show more', () => {
-    seedCategoryFirstPage('account', 30, page(14))
+  it('files a read that holds the whole catalog, every category of it', () => {
+    seedCategoryFirstPage('account', page(14))
 
-    expect(readReferenceCache<Item>(key)).toEqual({ items: [1, 2, 3, 4, 5, 6].map(item), pageNumber: 0, lastPage: false })
-    expect(readReferenceCache<Item>(categoryReferenceCacheKey('account', 7))).toBeNull()
-  })
-
-  it('keeps a list that fits in one Step 4 page the last', () => {
-    seedCategoryFirstPage('account', 30, page(6))
-
-    expect(readReferenceCache<Item>(key)).toMatchObject({ pageNumber: 0, lastPage: true })
+    expect(readReferenceCache<Item>(key)).toEqual({ items: page(14).items, pageNumber: 0, lastPage: true })
+    expect(readReferenceCache<Item>(categoryReferenceCacheKey('sample'))).toBeNull()
   })
 
   it('never replaces a page Step 4 already holds', () => {
     writeReferenceCache(key, page(2, { lastPage: false }), false)
 
-    seedCategoryFirstPage('account', 30, page(14))
+    seedCategoryFirstPage('account', page(14))
 
     expect(readReferenceCache<Item>(key)?.items).toEqual([item(1), item(2)])
   })
 
   it('ignores a page that is not page 0', () => {
-    seedCategoryFirstPage('account', 30, page(14, { pageNumber: 1 }))
+    seedCategoryFirstPage('account', page(14, { pageNumber: 1 }))
 
     expect(readReferenceCache<Item>(key)).toBeNull()
   })
 
-  it('ignores a short page that is not the last, which cannot stand in for a first page', () => {
-    seedCategoryFirstPage('account', 30, page(5, { lastPage: false }))
+  it('ignores a partial read, whose missing categories Step 4 would otherwise skip', () => {
+    seedCategoryFirstPage('account', page(100, { totalElements: 118, totalPages: 2, lastPage: false }))
 
     expect(readReferenceCache<Item>(key)).toBeNull()
   })

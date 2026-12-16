@@ -16,6 +16,17 @@ import { BusinessStep, CategoryStep, ProductStep } from './CatalogSteps'
 
 const render = (ui: ReactNode) => renderBare(ui, { wrapper: OnboardingFeedbackProvider })
 
+// The reference cache is module-level with no reset; 48 other keys push every earlier entry out.
+function emptyReferenceCache() {
+  for (let index = 0; index < 48; index++) {
+    writeReferenceCache(
+      `test-filler:${index}`,
+      { items: [], pageNumber: 0, pageSize: 9, totalElements: 0, totalPages: 0, lastPage: true },
+      false,
+    )
+  }
+}
+
 afterEach(() => {
   cleanup()
   useOnboardingStore.getState().abandonDraft()
@@ -25,6 +36,8 @@ afterEach(() => {
   vi.useRealTimers()
   invalidateOnboardingResources()
   resetFirstPageReadsForTests()
+  // Flat catalog uses one cache key per mode; clear it so tests do not share pages.
+  emptyReferenceCache()
 })
 
 function setCatalogDraft(
@@ -255,17 +268,6 @@ describe('category step messages', () => {
     expect(document.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0)
   })
 })
-
-// The reference cache is module-level with no reset; 48 other keys push every earlier entry out.
-function emptyReferenceCache() {
-  for (let index = 0; index < 48; index++) {
-    writeReferenceCache(
-      `test-filler:${index}`,
-      { items: [], pageNumber: 0, pageSize: 9, totalElements: 0, totalPages: 0, lastPage: true },
-      false,
-    )
-  }
-}
 
 describe('business step loading', () => {
   const page = (id: number) => ({
@@ -508,8 +510,8 @@ describe('first-page reads in flight are shared', () => {
     const read = vi.spyOn(vendorOnboardingService, 'getCategories')
       .mockImplementation(() => new Promise((settle) => { resolve = settle }))
 
-    const first = readCategoryReferenceFirstPage('account', 77)
-    const second = readCategoryReferenceFirstPage('account', 77)
+    const first = readCategoryReferenceFirstPage('account')
+    const second = readCategoryReferenceFirstPage('account')
     expect(read).toHaveBeenCalledTimes(1)
     resolve(categoryPage(7701))
     await expect(Promise.all([first, second])).resolves.toBeDefined()
@@ -534,7 +536,7 @@ describe('first-page reads in flight are shared', () => {
     const read = vi.spyOn(vendorOnboardingService, 'getCategories')
       .mockImplementation(() => new Promise((settle) => { resolve = settle }))
     setCatalogDraft(78, [])
-    const prefetch = readCategoryReferenceFirstPage('account', 78)
+    const prefetch = readCategoryReferenceFirstPage('account')
     render(<CategoryStep issues={[]} confirm={() => undefined} />)
     await act(async () => { await new Promise((settle) => setTimeout(settle, 10)) })
     expect(read).toHaveBeenCalledTimes(1)
@@ -702,9 +704,73 @@ describe('catalog lists in sets of one page', () => {
     render(<CategoryStep issues={[]} confirm={() => undefined} />)
     await screen.findByRole('button', { name: /Category 5990/ })
 
-    act(() => { useOnboardingStore.getState().addPendingCategory({ name: 'Category authored', businessTypeId: 53 }) })
+    act(() => { useOnboardingStore.getState().addPendingCategory({ name: 'Category authored' }) })
 
     expect(shownNames(/Category (\d+|authored)/)).toEqual(['Category authored', ...ids(5990, categorySet - 1).map((id) => `Category ${id}`)])
+  })
+
+  /** The live catalog's shape: more categories than one set, paged as the request asks. */
+  function listWholeCatalog(count: number) {
+    const all = ids(6001, count).map((id, index) => index === count - 1 ? { ...category(id), name: 'Cakes' } : category(id))
+    return vi.spyOn(vendorOnboardingService, 'getCategories').mockImplementation(async (params = {}) => {
+      const pageNumber = params.pageNumber ?? 0
+      const pageSize = params.pageSize ?? 12
+      const items = all.slice(pageNumber * pageSize, (pageNumber + 1) * pageSize)
+      const totalPages = Math.ceil(count / pageSize)
+      return { items, pageNumber, pageSize, totalElements: count, totalPages, lastPage: pageNumber + 1 >= totalPages }
+    })
+  }
+
+  it('finds a category far down the catalog by search at once, from one read', async () => {
+    emptyReferenceCache()
+    const read = listWholeCatalog(118)
+    setCatalogDraft(58, [])
+    render(<CategoryStep issues={[]} confirm={() => undefined} />)
+    await screen.findByRole('button', { name: /Category 6001/ })
+
+    fireEvent.change(screen.getByLabelText('Search category'), { target: { value: 'cakes' } })
+
+    expect(screen.getByRole('button', { name: /Cakes/ })).toBeTruthy()
+    expect(screen.queryByText('No categories found')).toBeNull()
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('still shows one set of the loaded catalog at a time, and Show more reveals the next without a read', async () => {
+    emptyReferenceCache()
+    const read = listWholeCatalog(118)
+    setCatalogDraft(58, [])
+    render(<CategoryStep issues={[]} confirm={() => undefined} />)
+    await screen.findByRole('button', { name: /Category 6001/ })
+    expect(shownNames(/Category \d+/)).toHaveLength(categorySet)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show more categories' }))
+
+    expect(shownNames(/Category \d+/)).toHaveLength(2 * categorySet)
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps revealing loaded categories while the end of the list stays in view', async () => {
+    emptyReferenceCache()
+    // As a browser does: an observer reports once when it starts, then only when visibility changes.
+    vi.stubGlobal('IntersectionObserver', class {
+      callback: IntersectionObserverCallback
+      live = true
+      constructor(callback: IntersectionObserverCallback) { this.callback = callback }
+      observe() {
+        setTimeout(() => {
+          if (this.live) act(() => this.callback([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver))
+        }, 0)
+      }
+      disconnect() { this.live = false }
+    })
+    listWholeCatalog(5 * categorySet)
+    setCatalogDraft(58, [])
+    render(<CategoryStep issues={[]} confirm={() => undefined} />)
+    await screen.findByRole('button', { name: /Category 6001/ })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show more categories' }))
+
+    expect(await screen.findByRole('button', { name: /Cakes/ })).toBeTruthy()
   })
 
   it('still offers Show more when a search matches nothing loaded, and loads the next page', async () => {
@@ -787,7 +853,7 @@ describe('catalog lists in sets of one page', () => {
     // The spent press must not hand focus to a match that appears later where it pointed.
     const search = screen.getByLabelText('Search category')
     search.focus()
-    act(() => { useOnboardingStore.getState().addPendingCategory({ name: 'Pickles', businessTypeId: 58 }) })
+    act(() => { useOnboardingStore.getState().addPendingCategory({ name: 'Pickles' }) })
     expect(screen.getByRole('button', { name: /Pickles/ })).toBeTruthy()
     expect(document.activeElement).toBe(search)
   })

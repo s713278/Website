@@ -65,8 +65,8 @@ type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; 
 
 /**
  * One category's image and description, saved together by Save, like the product editor: a
- * chosen image is previewed until then and can be undone or chosen again. Name and business
- * type are shown, not edited.
+ * chosen image is previewed until then and can be undone or chosen again. Name is shown, not
+ * edited. Categories are a flat global catalog (no business-type field).
  */
 function EditorBody({
   row,
@@ -181,7 +181,7 @@ function EditorBody({
         <div className="min-w-0 flex-1">
           <DrawerTitle className="truncate text-xl">{row.name}</DrawerTitle>
           <DrawerDescription className="mt-0.5 text-sm text-[var(--md-muted)]">
-            {row.businessType ? `${row.businessType} · ` : ''}Image and description every store shows.
+            Image and description every store shows.
           </DrawerDescription>
         </div>
         <DrawerClose asChild>

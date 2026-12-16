@@ -475,36 +475,25 @@ export type OnCreated = (entry: CreatedCatalogEntry) => void
  * Create a pending category in the platform catalog, recovering from a duplicate.
  *
  * A 409 means the platform already holds this category. Rather than trapping the vendor on
- * the step, the existing category is looked up by business type and name and its id adopted —
+ * the step, the existing category is looked up by name and its id adopted —
  * the pending entry maps onto what is already there. Any other failure propagates.
  */
 async function createPendingCategory(category: DraftCategory): Promise<number> {
-  const businessTypeId = category.businessTypeId
-  if (businessTypeId == null) {
-    throw new Error(
-      `“${category.name}” could not be created because it has no business type. Go back to Step 3 and continue again.`,
-    )
-  }
   try {
     return await vendorOnboardingService.createCategory({
-      businessTypeId,
       name: category.name,
       description: category.description,
     })
   } catch (error) {
     if (!isApiError(error) || error.status !== 409) throw error
-    const existingId = await findPlatformCategoryId(businessTypeId, category.name)
+    const existingId = await findPlatformCategoryId(category.name)
     if (existingId == null) throw error
     return existingId
   }
 }
 
-async function findPlatformCategoryId(
-  businessTypeId: number,
-  name: string,
-): Promise<number | null> {
+async function findPlatformCategoryId(name: string): Promise<number | null> {
   const page = await vendorOnboardingService.getCategories({
-    business_type_id: businessTypeId,
     pageSize: 200,
   })
   const wanted = name.trim().toLowerCase()
