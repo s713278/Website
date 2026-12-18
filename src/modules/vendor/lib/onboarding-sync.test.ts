@@ -478,10 +478,16 @@ describe('persistSkus reports the account SKU identity', () => {
 })
 
 describe('persistSkus saves', () => {
-  beforeEach(() => applyVendorSession('v1'))
+  // Some tests drive the real createSkus against a stubbed transport, so they need the Live
+  // branch whatever the local .env says.
+  beforeEach(() => {
+    vi.stubEnv('VITE_USE_API', 'true')
+    applyVendorSession('v1')
+  })
   afterEach(() => {
     useAuthStore.getState().clearSession()
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
   })
   function service() {
     return {
