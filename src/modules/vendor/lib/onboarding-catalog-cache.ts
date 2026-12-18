@@ -79,6 +79,11 @@ export function writeReferenceCache<T extends IdentifiedReference>(
   return snapshot
 }
 
+/** Drop every cached list, so the next read shows what the platform catalog now holds. */
+export function invalidateReferenceCache(): void {
+  referenceCache.clear()
+}
+
 /** Step 3's key for one search of the business type list, paged by the step's page size. */
 export function businessTypeCacheKey(mode: CatalogSource, query: string): string {
   return [

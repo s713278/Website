@@ -478,10 +478,16 @@ describe('persistSkus reports the account SKU identity', () => {
 })
 
 describe('persistSkus saves', () => {
-  beforeEach(() => applyVendorSession('v1'))
+  // Some tests drive the real createSkus against a stubbed transport, so they need the Live
+  // branch whatever the local .env says.
+  beforeEach(() => {
+    vi.stubEnv('VITE_USE_API', 'true')
+    applyVendorSession('v1')
+  })
   afterEach(() => {
     useAuthStore.getState().clearSession()
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
   })
   function service() {
     return {
@@ -1178,5 +1184,86 @@ describe('savedResources', () => {
 
   it('has go-live drop every account resource except the platform business types', () => {
     expect([...GO_LIVE_RESOURCES].sort()).toEqual(['banner', 'categories', 'checkout', 'logo', 'products', 'profile', 'skus', 'storefront'])
+  })
+})
+
+describe('catalog saves in an administrator session', () => {
+  const vendorProduct = {
+    vendorProductId: 900, platformProductId: 31, platformCategoryId: 10, name: 'Orange Juice', measurementId: null,
+  }
+  const products = [{ ...product(31), categoryId: 10 }, { ...product(32), categoryId: 11 }]
+  const runtime = createEmptyRuntimeState()
+
+  beforeEach(() => {
+    useAuthStore.getState().applySession({
+      user: { id: 'admin-1', name: 'Admin', email: '', role: 'admin', roles: ['admin'], vendors: [] },
+      token: 'test-access-token',
+      refreshToken: 'test-refresh-token',
+    })
+  })
+  afterEach(() => {
+    useAuthStore.getState().clearSession()
+    vi.restoreAllMocks()
+  })
+
+  function stubProducts() {
+    vi.spyOn(vendorOnboardingService, 'getVendorProducts').mockResolvedValue([])
+    return vi.spyOn(vendorOnboardingService, 'assignProducts').mockResolvedValue(undefined)
+  }
+  function stubSizes() {
+    vi.spyOn(vendorOnboardingService, 'getVendorProducts').mockResolvedValue([vendorProduct])
+    vi.spyOn(vendorOnboardingService, 'getVendorSkus').mockResolvedValue([account({ skuId: 4021 })])
+    return {
+      updateSku: vi.spyOn(vendorOnboardingService, 'updateSku').mockResolvedValue(undefined),
+      updateSkuPrice: vi.spyOn(vendorOnboardingService, 'updateSkuPrice').mockResolvedValue(undefined),
+    }
+  }
+  const sizeEdit = draftWith(shown([draft({ id: 'sku-4021', productId: 31, quantity: 2, salePrice: 140 })]))
+
+  it('saves and reports products while the caller says the store is current', async () => {
+    const assign = stubProducts()
+    const assigned = vi.fn()
+    await persistStep(5, '77', draftWith({ products }), runtime, assigned, vi.fn(), [], {}, () => true)
+
+    expect(assign.mock.calls).toEqual([['77', 10, [31]], ['77', 11, [32]]])
+    expect(assigned.mock.calls).toEqual([[{ productIds: [31] }], [{ productIds: [32] }]])
+  })
+
+  it('stops assigning and reporting products once the store is no longer current', async () => {
+    let current = true
+    const assign = stubProducts().mockImplementation(async () => { current = false })
+    const assigned = vi.fn()
+    await persistStep(5, '77', draftWith({ products }), runtime, assigned, vi.fn(), [], {}, () => current)
+
+    expect(assign).toHaveBeenCalledTimes(1)
+    expect(assigned).not.toHaveBeenCalled()
+  })
+
+  it('saves and reports sizes while the caller says the store is current', async () => {
+    const { updateSku, updateSkuPrice } = stubSizes()
+    const assigned = vi.fn()
+    await persistStep(6, '77', sizeEdit, runtime, assigned, vi.fn(), [], {}, () => true)
+
+    expect(updateSku).toHaveBeenCalledTimes(1)
+    expect(updateSkuPrice).toHaveBeenCalledWith(4021, 8021, { listPrice: 180, salePrice: 140 })
+    expect(assigned).toHaveBeenCalledWith({ skuIds: [4021], skuIdByDraftId: { 'sku-4021': 4021 } })
+  })
+
+  it('fails a size save between writes once the store is no longer current', async () => {
+    let current = true
+    const { updateSku, updateSkuPrice } = stubSizes()
+    updateSku.mockImplementation(async () => { current = false })
+    const assigned = vi.fn()
+
+    await expect(persistStep(6, '77', sizeEdit, runtime, assigned, vi.fn(), [], {}, () => current))
+      .rejects.toThrow(/active store changed/)
+    expect(updateSkuPrice).not.toHaveBeenCalled()
+    expect(assigned).not.toHaveBeenCalled()
+  })
+
+  it('still refuses sizes when no owner check is supplied', async () => {
+    const { updateSku } = stubSizes()
+    await expect(persistStep(6, '77', sizeEdit, runtime, vi.fn(), vi.fn())).rejects.toThrow(/active store changed/)
+    expect(updateSku).not.toHaveBeenCalled()
   })
 })

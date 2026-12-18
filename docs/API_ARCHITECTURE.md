@@ -98,6 +98,8 @@ src/shared/api/
     live-billing-wire.ts    # Live API billing test responses in wire shape
     platform-catalog.ts     # demo administrator's sample platform catalog, wire shape
     platform-vendors.ts     # demo administrator's sample vendors, wire shape
+    demo-state.ts           # mutable in-memory demo state, including each store's catalog
+    vendor-catalog.ts       # demo catalog reads/writes over demo-state, answering as the backend does
     vendor-customers.ts     # demo customers (more than 5, so search and 5/20 paging work)
   mappers/
     vendor.ts               # vendor wire payload → app view-model
@@ -111,7 +113,7 @@ src/shared/api/
     auth.service.ts  catalog.service.ts  cart.service.ts  orders.service.ts
     vendor.service.ts  vendor-orders.service.ts  vendor-products.service.ts
     vendor-customers.service.ts # vendor/managed-store customers (search + paging)
-    vendor-onboarding.service.ts # public references + live setup account reads/writes
+    vendor-onboarding.service.ts # public references + setup account reads/writes (Demo catalog branches)
     live-billing.service.ts # Live API billing reads and writes
     platform-products.service.ts   # admin: platform products: list, stats, details, save, photo
     platform-categories.service.ts # admin: platform categories, business types, category edits
@@ -236,16 +238,17 @@ which is the default — so the bug shows up as an empty screen, not an error.
 | `vendor-orders.service.ts` | `listVendorOrders`, `getVendorOrder`, `updateVendorOrderStatus` | same fixtures | `GET /v1/vendors/{vendorId}/orders/` (paginated `result` container; forwards `mobile_no`, `start_date`, `end_date`, `order_status`, `page`, `size` and an `AbortSignal`), `GET /v1/vendors/{vendorId}/orders/{orderId}/items` for full Order Detail (Demo names the opened sample vendor on its orders), `PATCH` on one order. The write sends `{delivery_status, payment_status}` — the contract has no single `status` field — and stays hidden while `VENDOR_ORDER_WRITES_ENABLED` is false (`TEMP(vendor-orders-read-only)`) |
 | `vendor-customers.service.ts` | `vendorCustomersService.list` | `fixtures/vendor-customers.ts` (more than 5 customers; mobile search and 5/20 paging) | `GET /v1/vendors/{vendorId}/customers` through the package's `vendorsService.getCustomers`, mapped by `mappers/vendor-customers.ts` |
 | `vendor-subscriptions.service.ts` | `listVendorSubscriptions` | same fixtures, with wire-shaped rows covering each supported filter | `GET /v1/vendors/{vendorId}/subs` (read-only, server-filtered, paginated `result` container) |
-| `vendor-products.service.ts` | `listVendorSizes`, `updateSizePrice`, `getProductDetails`, `updateProductDetails` | same fixtures | `GET /v1/vendors/{vendorId}/products/skus` (**not** `/products`, which carries no price), `PUT /v1/sku/price/{price_id}`, `GET`/`PATCH /v1/vendors/{vendorId}/products/{product_id}` |
+| `vendor-products.service.ts` | `listVendorSizes`, `updateSizePrice`, `getProductDetails`, `updateProductDetails` | The store's [Demo catalog](#demo-catalog), shared with setup | `GET /v1/vendors/{vendorId}/products/skus` (**not** `/products`, which carries no price), `PUT /v1/sku/price/{price_id}`, `GET`/`PATCH /v1/vendors/{vendorId}/products/{product_id}` |
 | `vendor-images.service.ts` | `getImage`, `uploadImage` (logo, banner); `getProductImage`, `uploadProductImage` | Logo/banner and product photos: in-memory object URLs in `demo-state.ts`, kept for the tab | `GET`/`POST /v1/vendors/{vendorId}/images`; see [vendor setup images](#vendor-setup-images) and [vendor product photos](#vendor-product-photos) |
 | `cart.service.ts` | `get`, `clear`, `addItem`, `setItemQty`, `removeItem` | Service returns empty snapshots/no-ops; cart orchestration mutates Zustand locally | `/v1/vendors/{vendorId}/cart/*`, mapped by `mapCartPayload`; called by storefront `cart-actions.ts` |
 | `live-billing.service.ts` | `liveBillingService` | In development, the [local Razorpay Test backend](#local-razorpay-test-backend-development-demo); a production demo build routes Plan to the billing panel instead | The package's `vendorBillingService`; see [Live API billing](#vendor-platform-billing-live-api) |
-| `vendor-onboarding.service.ts` | Public catalog reads plus vendor setup account reads and writes | Wire-shaped vendor-context fixture mounts the console; setup references still come only from the explicitly selected sample catalog | Package `catalogService`, `vendorsService`, and `platformService`; strict mappers normalize references, account resources, checkout options, and measurements |
+| `vendor-onboarding.service.ts` | Public catalog reads plus vendor setup account reads and writes | Wire-shaped vendor-context fixture mounts the console; catalog reads and writes use the store's [Demo catalog](#demo-catalog). The vendor's own wizard still uses the explicitly selected sample catalog | Package `catalogService`, `vendorsService`, and `platformService`; strict mappers normalize references, account resources, checkout options, and measurements |
 
 In Live API mode, the onboarding service reads the platform catalog and uses vendor-scoped account
 reads and writes. In Demo mode, `getVendorContext` returns a wire-shaped completed-account fixture
-through `mapVendorContext`, which lets the vendor console mount without a backend request. The setup
-wizard still never mounts the other account-catalog readers: it waits for the vendor to explicitly
+through `mapVendorContext`, which lets the vendor console mount without a backend request, and the
+catalog functions answer from the [Demo catalog](#demo-catalog). The vendor's own setup wizard
+still never mounts the account-catalog readers in Demo mode: it waits for the vendor to explicitly
 select the reserved-negative-ID sample catalog, then answers from module-local sample data. It never
 silently converts a live failure into sample data. A persisted sample draft carried into Live API
 mode is blocked at Continue because its synthetic IDs cannot reach an account.
@@ -937,8 +940,9 @@ reads use `skipAuth`). `src/shared/api/mappers/platform-catalog.ts` owns the map
   their values.
 - **Demo.** The same filters, paging and counts are computed over the in-memory sample catalog and
   passed through the same mappers. Product saves and photo uploads (object URLs), and category image
-  and description saves, change the sample for the page's lifetime; `resetDemoPlatformCatalog()`
-  restores the sample. Nothing persists.
+  and description saves, change the sample for the page's lifetime, as do categories and products
+  authored in [Managed Setup](#managed-setup), which therefore appear here. `resetDemoPlatformCatalog()`
+  (also called by `resetDemoState()`) restores the sample. Nothing persists.
 - **Checked on QA (1 December 2026)** with a test administrator: the product list, stats (per
   category and whole-catalog), product details, category list and read, and both image uploads
   answered the shapes mapped above; see [API_GAPS.md](./API_GAPS.md#still-open) for what remains
@@ -983,6 +987,67 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
   shows it is platform-wide for an admin token.
 - **Demo.** The sample vendors are searched (name or phone contains, exact id) and paged in memory,
   then passed through the same mapper. Every sample phone number starts with 555.
+
+#### Demo catalog
+
+Demo mode keeps one catalog per store in memory, in wire shape, in `fixtures/demo-state.ts`
+(`demoCatalog(vendorId)`, seeded on first use; `resetDemoState()` drops them all). The functions in
+`fixtures/vendor-catalog.ts` read and write it, refusing as the backend does (an already assigned
+category, a duplicate size, a size added while a submitted store awaits approval), and the services pass
+their answers through the same mappers as Live.
+
+- **Which store.** A numeric id is a managed store from the sample vendors
+  (`fixtures/platform-vendors.ts`); an unknown numeric id answers `404`, as its context read does.
+  A store still in setup starts empty; any other starts with one sample category, its first three
+  products and their sizes, with ids from a block of its own. Every other id is the one regular demo
+  vendor, which keeps its existing seeded products and sizes. Stores never share rows.
+- **Demo branches in `vendor-onboarding.service.ts`.** `getCategories`, `getProductsByCategory`,
+  `getMeasurements`, `getVendorContext`, `getVendorCategories`, `getVendorProducts`,
+  `getVendorSkus`, `getVendorSku`, `createCategory`, `createProduct`, `saveCategories`,
+  `assignProducts`, `createSkus`, `updateSku`, `updateSkuStatus`, `updateSkuPrice` and `deleteSku`.
+  Still Live only: `getBusinessTypes`, `saveBusinessType`, `saveStorefront`,
+  `getStorefrontSettings`, `getCheckoutOptions`, `saveCheckoutOptions`, `getVendorProfile` and
+  `goLive`.
+- **Authoring.** `createCategory` and `createProduct` add to the shared sample platform catalog
+  (`fixtures/platform-catalog.ts`), so the admin Categories and Products screens show them.
+- **Switched-off sizes.** Setup's size list (`getVendorSkus`) leaves them out, as Live does, and
+  `getVendorSku` still reads one by id. The Products list (`listVendorSizes`) leaves them out for a
+  managed store, but the regular demo vendor's keeps its seeded Off size so that state can be shown.
+- **Shared with the console.** `vendor-products.service.ts` reads and writes the same catalogs, and
+  a managed store's context reports usage from it, so a setup save shows at once on that store's
+  Products and Overview.
+
+#### Managed Setup
+
+`/admin/stores/:vendorId/setup` (routing and session rules in
+[SESSION.md](./SESSION.md#managed-setup-adminstoresvendoridsetup)) edits a managed store's
+categories, products and sizes with setup's own Step 4-6 components, in Live and Demo alike.
+
+- **Store.** `createManagedSetupSession` (`src/modules/admin/lib/managed-setup-session.ts`) creates a
+  `createOnboardingStore('memory')` store: same state and actions as the vendor's, but never
+  persisted, so the browser draft is not touched. `ManagedSetupPage` provides it through
+  `OnboardingStoreContext` (`src/modules/vendor/store/onboarding-store-context.ts`); the Step 4-6
+  components read it with `useContextOnboardingStore` / `useOnboardingStoreApi`, which fall back to
+  the vendor's shared store when no provider is present. `SetupCopyContext` words their messages for
+  an administrator, and `CategoryStep` takes `requiresBusinessType: false`.
+- **Sections.** `managed-setup-sections.ts` is the registry: each section names its step, account
+  reads, validation, dirty check and lock. Sizes is read-only while a submitted store awaits
+  approval, whether under review or suspended (`awaitingApproval`); the session then also gives the
+  store a submission, so `SkuStep` shows its read-only state, and a save re-checks the lock.
+  `ManagedSetupPage` maps each section id to its component.
+- **Reads.** A section's account reads (`loadAccountResource`) are merged field by field with its
+  unsaved edits, as in the wizard. Sizes adds any switched-off size this visit knows by id, since the
+  list omits them. A read is redone when the page has been away or another tab announced a write
+  (`pageAwayEpoch`), and a read that started before a save landed is retried.
+- **Saves.** A section's save goes through `persistStep` for its step only, with the session's
+  `isCurrent` predicate (visit open, same administrator, `role: 'admin'`) as the owner check;
+  `persistProducts`, `persistSkus` and `persistStep` take that predicate as an optional last argument
+  and otherwise default to the vendor signed in when the save starts, with this store active. After
+  any save attempt the session invalidates the store's onboarding resources and vendor context, the
+  reference cache when it authored an entry (`invalidateReferenceCache`), refreshes the shell's
+  context and announces the write to other tabs (`announceAccountWrite`). Opening the page also
+  clears this store's resources and the reference cache, so lists are read again. A failed size save
+  reads the sizes back, so a retry updates what was stored instead of adding it twice.
 
 #### Vendor dashboard reads
 

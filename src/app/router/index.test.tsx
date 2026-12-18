@@ -39,6 +39,7 @@ beforeAll(async () => {
     import('@/modules/admin/pages/AdminCategoriesPage'),
     import('@/modules/admin/pages/AdminProductsPage'),
     import('@/modules/admin/components/ManagedStoreShell'),
+    import('@/modules/admin/pages/ManagedSetupPage'),
     import('@/modules/vendor/components/VendorShell'),
     import('@/modules/vendor/pages/VendorOverviewPage'),
     import('@/modules/vendor/pages/VendorOrdersPage'),
@@ -275,17 +276,17 @@ describe('admin routes', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/vendor/login'))
   })
 
-  it('still asks an administrator for a customer sign-in on customer routes', async () => {
+  it('sends an administrator on a customer-only route to the admin dashboard', async () => {
     signIn({ role: 'admin', roles: ['customer', 'admin'] })
     window.history.pushState({}, '', '/orders')
 
     render(<AppRouter />)
 
-    await waitFor(() => expect(window.location.pathname).toBe('/login'))
+    await waitFor(() => expect(window.location.pathname).toBe('/admin/overview'))
   })
 })
 
-describe('Vendor | Admin switch', () => {
+describe('an administrator has no vendor side', () => {
   function signIn(user: Pick<User, 'role' | 'roles'> & Partial<User>) {
     useAuthStore.getState().applySession({
       token: 'test-token',
@@ -301,8 +302,6 @@ describe('Vendor | Admin switch', () => {
     })
   }
 
-  const sideSwitch = () => screen.findByRole('group', { name: 'Dashboard side' })
-
   beforeEach(() => {
     vi.spyOn(platformCategoriesService, 'listAll').mockResolvedValue([])
     vi.spyOn(platformProductsService, 'list').mockResolvedValue({ items: [], page: 0, pageSize: 10, totalElements: 0, totalPages: 1 })
@@ -311,82 +310,49 @@ describe('Vendor | Admin switch', () => {
     vi.spyOn(platformCategoriesService, 'getTotal').mockResolvedValue(0)
   })
 
-  it('moves a vendor and administrator from the admin side to the vendor landing without signing in', async () => {
-    signIn({ role: 'admin', roles: ['vendor', 'admin'] })
-    window.history.pushState({}, '', '/admin/products')
+  it.each([
+    ['/vendor', ['vendor', 'admin']],
+    ['/vendor/orders', ['vendor', 'admin']],
+    ['/vendor/orders', ['admin']],
+  ] satisfies [string, User['roles']][])('sends %s straight to the admin dashboard for roles %j', async (path, roles) => {
+    signIn({ role: 'admin', roles })
+    window.history.pushState({}, '', path)
+    const replace = vi.spyOn(window.history, 'replaceState')
 
     render(<AppRouter />)
-
-    const group = await sideSwitch()
-    expect(within(group).getByRole('button', { name: 'Admin' }).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(within(group).getByRole('button', { name: 'Vendor' }))
-
-    // Demo mode lands every vendor in setup, exactly as a vendor sign-in does.
-    expect(await screen.findByRole('heading', { name: 'Setup stub' })).toBeTruthy()
-    expect(window.location.pathname).toBe('/onboarding')
-    expect(useAuthStore.getState().user?.role).toBe('vendor')
-  })
-
-  it('opens the vendor dashboard to an administrator who is also a vendor, and switches back to admin', async () => {
-    signIn({ role: 'admin', roles: ['vendor', 'admin'] })
-    window.history.pushState({}, '', '/vendor')
-
-    render(<AppRouter />)
-
-    expect(await screen.findByRole('complementary', { name: 'Vendor navigation' })).toBeTruthy()
-    const group = await sideSwitch()
-    expect(within(group).getByRole('button', { name: 'Vendor' }).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(within(group).getByRole('button', { name: 'Admin' }))
 
     expect(await screen.findByRole('complementary', { name: 'Admin navigation' })).toBeTruthy()
-    expect(window.location.pathname).toBe('/admin/overview')
+    await waitFor(() => expect(window.location.pathname).toBe('/admin/overview'))
+    expect(replace.mock.calls.map(([, , url]) => String(url))).not.toContain('/vendor/login')
+    expect(screen.queryByRole('complementary', { name: 'Vendor navigation' })).toBeNull()
     expect(useAuthStore.getState().user?.role).toBe('admin')
-
-    // Back returns to the vendor side, which makes vendor active again.
-    act(() => window.history.back())
-    expect(await screen.findByRole('complementary', { name: 'Vendor navigation' })).toBeTruthy()
-    await waitFor(() => expect(useAuthStore.getState().user?.role).toBe('vendor'))
   })
 
-  it('makes vendor the active side when an administrator who is also a vendor opens a vendor route', async () => {
-    signIn({ role: 'admin', roles: ['vendor', 'admin'] })
-    window.history.pushState({}, '', '/vendor/orders')
-
-    render(<AppRouter />)
-
-    expect(await screen.findByRole('complementary', { name: 'Vendor navigation' })).toBeTruthy()
-    expect(useAuthStore.getState().user?.role).toBe('vendor')
-    expect(window.location.pathname).toBe('/vendor/orders')
-
-    // Reload: the vendor side stays, landing as any vendor's sign-in does.
-    cleanup()
+  it('restores an administrator saved on the vendor side to the admin dashboard on reload', async () => {
+    signIn({ role: 'vendor', roles: ['vendor', 'admin'] })
     await useAuthStore.persist.rehydrate()
-    window.history.pushState({}, '', '/vendor/login')
+    window.history.pushState({}, '', '/vendor/products')
+
     render(<AppRouter />)
 
-    await waitFor(() => expect(window.location.pathname).toBe('/onboarding'))
+    await waitFor(() => expect(window.location.pathname).toBe('/admin/overview'))
+    expect(useAuthStore.getState().user?.role).toBe('admin')
   })
 
-  it('keeps the side last chosen through a reload', async () => {
+  it.each(['/login', '/vendor/login', '/register'])('sends an administrator who opens %s to the admin dashboard', async (path) => {
     signIn({ role: 'admin', roles: ['vendor', 'admin'] })
-    window.history.pushState({}, '', '/admin/products')
-    render(<AppRouter />)
-    fireEvent.click(within(await sideSwitch()).getByRole('button', { name: 'Vendor' }))
-    await waitFor(() => expect(window.location.pathname).toBe('/onboarding'))
+    window.history.pushState({}, '', path)
 
-    // Reload: a fresh render from the persisted session, arriving at the sign-in screen.
-    cleanup()
-    await useAuthStore.persist.rehydrate()
-    window.history.pushState({}, '', '/vendor/login')
     render(<AppRouter />)
 
-    await waitFor(() => expect(window.location.pathname).toBe('/onboarding'))
+    await waitFor(() => expect(window.location.pathname).toBe('/admin/overview'))
   })
 
   it.each([
     ['a vendor', { role: 'vendor', roles: ['vendor'] }, '/vendor', 'Vendor navigation'],
-    ['an administrator who is not a vendor', { role: 'admin', roles: ['admin'] }, '/admin/products', 'Admin navigation'],
-  ] as const)('shows %s no switch', async (_who, user, path, rail) => {
+    ['an administrator', { role: 'admin', roles: ['admin'] }, '/admin/products', 'Admin navigation'],
+    ['an administrator who also holds a store', { role: 'admin', roles: ['vendor', 'admin'] }, '/admin/products', 'Admin navigation'],
+  ] as const)('shows %s no Vendor | Admin switch', async (_who, user, path, rail) => {
     signIn({ role: user.role, roles: [...user.roles] })
     window.history.pushState({}, '', path)
 
@@ -396,17 +362,7 @@ describe('Vendor | Admin switch', () => {
     expect(screen.queryByRole('group', { name: 'Dashboard side' })).toBeNull()
   })
 
-  it('keeps an administrator who is not a vendor off the vendor side', async () => {
-    signIn({ role: 'admin', roles: ['admin'], vendors: [], vendorId: undefined })
-    window.history.pushState({}, '', '/vendor/orders')
-
-    render(<AppRouter />)
-
-    await waitFor(() => expect(window.location.pathname).toBe('/admin/overview'))
-    expect(screen.queryByRole('complementary', { name: 'Vendor navigation' })).toBeNull()
-  })
-
-  it('leaves both sides on sign-out', async () => {
+  it('closes the whole session on sign-out', async () => {
     const signOut = vi.spyOn(authService, 'signOut').mockResolvedValue()
     signIn({ role: 'admin', roles: ['vendor', 'admin'] })
     window.history.pushState({}, '', '/admin/products')
@@ -422,18 +378,14 @@ describe('Vendor | Admin switch', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/vendor/login'))
   })
 
-  it('leaves both sides when the session is lost', async () => {
+  it('asks for sign-in again when the session is lost', async () => {
     signIn({ role: 'admin', roles: ['vendor', 'admin'] })
-    window.history.pushState({}, '', '/vendor')
+    window.history.pushState({}, '', '/admin/products')
     render(<AppRouter />)
-    expect(await screen.findByRole('complementary', { name: 'Vendor navigation' })).toBeTruthy()
+    expect(await screen.findByRole('complementary', { name: 'Admin navigation' })).toBeTruthy()
 
     act(() => useAuthStore.getState().clearSession())
 
-    await waitFor(() => expect(window.location.pathname).toBe('/vendor/login'))
-    cleanup()
-    window.history.pushState({}, '', '/admin/products')
-    render(<AppRouter />)
     await waitFor(() => expect(window.location.pathname).toBe('/vendor/login'))
   })
 })
@@ -601,6 +553,7 @@ describe('managed store routes (/admin/stores/:vendorId/*)', () => {
     ['/admin/stores/9001/storefront', '/admin/stores/9001/storefront', 'Store & Share'],
     ['/admin/stores/9001/customers', '/admin/stores/9001/customers', 'Customers'],
     ['/admin/stores/9001/settings', '/admin/stores/9001/settings', 'Settings'],
+    ['/admin/stores/9001/setup', '/admin/stores/9001/setup', 'Catalog setup'],
   ])('deep-links %s directly to %s (%s) without visiting Vendors first', async (entry, expectedPath, heading) => {
     signIn({ role: 'admin', roles: ['admin'], vendors: [], vendorId: undefined })
     window.history.pushState({}, '', entry)
@@ -648,12 +601,15 @@ describe('managed store routes (/admin/stores/:vendorId/*)', () => {
     ['a customer', { role: 'customer', roles: ['customer'] }, '/cart'],
   ] as const)('refuses %s without ADMIN access to /admin/stores/:vendorId/*', async (_who, user, home) => {
     signIn({ role: user.role, roles: [...user.roles] })
-    window.history.pushState({}, '', '/admin/stores/9001/overview')
+    for (const view of ['overview', 'setup']) {
+      window.history.pushState({}, '', `/admin/stores/9001/${view}`)
 
-    render(<AppRouter />)
+      render(<AppRouter />)
 
-    await waitFor(() => expect(window.location.pathname).toBe(home))
-    expect(screen.queryByRole('status', { name: 'Managed store' })).toBeNull()
+      await waitFor(() => expect(window.location.pathname).toBe(home))
+      expect(screen.queryByRole('status', { name: 'Managed store' })).toBeNull()
+      cleanup()
+    }
   })
 
   it('sends a signed-out visitor on /admin/stores/:vendorId/* to sign in', async () => {

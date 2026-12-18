@@ -78,6 +78,7 @@ async function listBusinessTypes(config: RequestOptions = {}): Promise<PlatformB
     await demoDelay()
     const seen = new Map<number, PlatformBusinessType>()
     for (const category of DEMO_PLATFORM_CATEGORIES) {
+      if (category.business_type_id === null || category.business_type === null) continue
       seen.set(category.business_type_id, { id: category.business_type_id, name: category.business_type })
     }
     return [...seen.values()]

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { User, VendorMembership } from '@/shared/types'
-import { navigationFloor, resolveOnboardingAccess } from './onboarding-access'
+import { canEnterCatalogSteps, navigationFloor, resolveOnboardingAccess } from './onboarding-access'
 
 /**
  * Every session state the module can report, not just the happy one: a vendor whose
@@ -21,6 +21,20 @@ function user(saved: Partial<User> = {}): User {
     ...saved,
   }
 }
+
+describe('resolveOnboardingAccess', () => {
+  it.each(['admin', 'vendor'] as const)('refuses an administrator who also holds a store, active as the %s', (role) => {
+    const access = resolveOnboardingAccess(user({ role, roles: ['vendor', 'admin'] }))
+    expect(access).toEqual({ state: 'not-a-vendor' })
+    expect(canEnterCatalogSteps(access)).toBe(false)
+  })
+
+  it('opens the catalog steps to a resolved vendor', () => {
+    const access = resolveOnboardingAccess(user())
+    expect(access).toEqual({ state: 'ready', vendorId: '91' })
+    expect(canEnterCatalogSteps(access)).toBe(true)
+  })
+})
 
 describe('navigationFloor', () => {
   it('is the first identity step without a session', () => {

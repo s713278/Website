@@ -10,6 +10,8 @@ import {
   RotateCcwIcon,
   StoreIcon,
 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { ADMIN_HOME_HREF } from '@/app/router/role-home'
 import { cn } from '@/lib/utils'
 import {
   authService,
@@ -111,6 +113,7 @@ import {
   type DraftField,
 } from '../../lib/onboarding-draft-merge'
 import { createEmptyOnboardingDraft } from '../../data/onboarding-defaults'
+import { focusSetupField } from '../../lib/onboarding-focus'
 import { ImageSaveError } from '../../lib/onboarding-images'
 import { approvedSizeIssues, normalizeDraftSlug, readinessIssues, validateStep } from '../../lib/onboarding-validation'
 import { invalidateVendorContext, loadVendorContext, peekVendorContext, vendorContextIsCurrent } from '../../lib/vendor-context-cache'
@@ -1019,6 +1022,7 @@ export function OnboardingWizard() {
 }
 
 function OnboardingWizardContent() {
+  const navigate = useNavigate()
   const feedback = useOnboardingFeedback()
   const currentStep = useOnboardingStore((state) => state.draft.currentStep)
   const completedSteps = useOnboardingStore((state) => state.draft.completedSteps)
@@ -1253,34 +1257,7 @@ function OnboardingWizardContent() {
     setConfirmState({ ...request, open: true })
   }
 
-  const focusField = (field: string) => {
-    window.setTimeout(() => {
-      const target = document.getElementById(field)
-      // A disclosure is focused by its summary. The field's message is what gets centred: a
-      // group such as an open panel or a list of panels is taller than the screen, so centring
-      // the field itself pushes its message out of view.
-      const element = target instanceof HTMLDetailsElement ? target.querySelector(':scope > summary')
-        : target instanceof HTMLInputElement && target.type === 'file' ? document.getElementById(`${field}-button`) : target
-      if (element instanceof HTMLElement) {
-        const scrollTarget = document.getElementById(`${field}-error`) ?? element
-        const reveal = () => {
-          const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-          scrollTarget.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' })
-        }
-        const disclosure = element.closest('details')
-        if (disclosure instanceof HTMLDetailsElement && !disclosure.open) {
-          // Opening a group closes the one that was open, often above it, once its toggle
-          // re-renders. Scrolling before that collapse lands past the target on short screens.
-          disclosure.addEventListener('toggle', () => window.setTimeout(reveal, 0), { once: true })
-          disclosure.open = true
-        } else window.setTimeout(reveal, 0)
-        if (!element.hasAttribute('tabindex') && !element.matches('input,button,select,textarea,a,summary')) {
-          element.setAttribute('tabindex', '-1')
-        }
-        element.focus({ preventScroll: true })
-      } else headingRef.current?.focus()
-    }, 0)
-  }
+  const focusField = (field: string) => focusSetupField(field, () => headingRef.current?.focus())
 
   /**
    * Shows issues and focuses the first. Pass `recheck` only for validation-origin issues:
@@ -1418,6 +1395,14 @@ function OnboardingWizardContent() {
       const session = await authService.verifyOtp({ phone: runtime.phone, otp, role: 'vendor' })
       if (!requestIsCurrent(controller, 2)) return
       completeOtpLogin(session)
+      // An administrator has no vendor setup. The identity steps' unowned draft goes with them;
+      // one parked for a signed-out vendor stays for its owner.
+      if (session.user.role === 'admin') {
+        const { draftOwnerId, abandonDraft } = useOnboardingStore.getState()
+        if (draftOwnerId === null) abandonDraft()
+        navigate(ADMIN_HOME_HREF, { replace: true })
+        return
+      }
       setStatusMessage(null)
       updateDraft((current) => ({ ...current, mobileVerified: true }), 2)
       completeStep(2, 3)

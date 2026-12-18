@@ -18,8 +18,13 @@
  *   without a reset control and keeps a demo edit from outliving the session that made it.
  */
 
+import { ApiError } from '@mithra/api-client'
+import { DEMO_PLATFORM_CATEGORIES, DEMO_PLATFORM_PRODUCTS, resetDemoPlatformCatalog } from './platform-catalog'
+import { findDemoPlatformVendor, type PlatformVendorWire } from './platform-vendors'
 import {
+  DEMO_VENDOR_CATEGORIES,
   DEMO_VENDOR_ORDERS,
+  DEMO_VENDOR_PRODUCTS,
   DEMO_VENDOR_SUBSCRIPTIONS,
   DEMO_VENDOR_SIZES,
   DEMO_VENDOR_PROFILE,
@@ -30,10 +35,20 @@ type Row = Record<string, unknown>
 type DemoBillingPhase = 'trial_active' | 'setup_pending' | 'setup_confirmed' | 'setup_failed'
   | 'cancel_requested' | 'cancel_confirmed' | 'cancel_failed' | 'replacement_prepared'
 
+/** One store's catalog, as the vendor-scoped reads send its rows. */
+export type DemoCatalog = {
+  categories: Row[]
+  products: Row[]
+  sizes: Row[]
+  /** The next id this store hands out, for a category, product, size or price record alike. */
+  nextId: number
+}
+
 type DemoState = {
   orders: Row[]
   subscriptions: Row[]
-  sizes: Row[]
+  /** Store → its catalog, seeded on first use. See `demoCatalog`. */
+  catalogs: Map<string, DemoCatalog>
   profile: Row
   /** Set to make the next demo read reject, so error handling is demonstrable. */
   failNextRead: boolean
@@ -69,7 +84,7 @@ function seed(): DemoState {
   return {
     orders: DEMO_VENDOR_ORDERS.map((row) => ({ ...row })),
     subscriptions: DEMO_VENDOR_SUBSCRIPTIONS.map((row) => ({ ...row })),
-    sizes: DEMO_VENDOR_SIZES.map((row) => ({ ...row })),
+    catalogs: new Map(),
     profile: { ...DEMO_VENDOR_PROFILE },
     failNextRead: false,
     billingPhases: new Map(),
@@ -131,6 +146,7 @@ export function setDemoBillingPhase(vendorId: string, phase: DemoBillingPhase): 
 
 export function resetDemoState() {
   state = seed()
+  resetDemoPlatformCatalog()
 }
 
 export function demoOrders(): Row[] {
@@ -141,8 +157,120 @@ export function demoSubscriptions(): Row[] {
   return state.subscriptions
 }
 
-export function demoSizes(): Row[] {
-  return state.sizes
+const REGULAR_STORE = 'regular'
+
+/** A numeric id names a managed store; every other id is the one regular demo vendor. */
+export function isManagedDemoStore(vendorId: string | number): boolean {
+  return /^[1-9]\d*$/.test(String(vendorId).trim())
+}
+
+/** A size's price as its list row carries it. */
+export function demoPriceFields(listPrice: number, salePrice: number): Row {
+  return {
+    list_price: listPrice,
+    sale_price: salePrice,
+    discount: Math.max(0, listPrice - salePrice),
+    on_sale: salePrice < listPrice,
+  }
+}
+
+/** Adds one size to a store, named and shaped as the SKU list sends it. */
+export function addDemoSize(
+  catalog: DemoCatalog,
+  product: Row,
+  size: { quantity: number; unit: string; listPrice: number; salePrice: number; active: boolean },
+) {
+  const label = `${size.quantity} ${size.unit}`
+  catalog.sizes.push({
+    vendor_product_id: product.id,
+    sku_id: catalog.nextId++,
+    // The backend appends the size to the product name.
+    sku_name: `${product.name}-${label}`,
+    sku_size: label,
+    quantity_value: size.quantity,
+    unit: size.unit,
+    sku_type: 'ITEM',
+    is_active: size.active,
+    price_id: catalog.nextId++,
+    ...demoPriceFields(size.listPrice, size.salePrice),
+    image_path: null,
+  })
+}
+
+export function addDemoCategory(catalog: DemoCatalog, category: { id: number; name: string; image_path: string | null }) {
+  catalog.categories.push({
+    id: catalog.nextId++, ref_id: category.id, name: category.name, image_path: category.image_path,
+  })
+}
+
+export function addDemoProduct(
+  catalog: DemoCatalog,
+  product: { id: number; name: string; category_id: number; measurement_id: number },
+): Row {
+  const row = {
+    id: catalog.nextId++,
+    ref_id: product.id,
+    name: product.name,
+    category_id: product.category_id,
+    measurement_id: product.measurement_id,
+  }
+  catalog.products.push(row)
+  return row
+}
+
+const SAMPLE_CATEGORY_COUNT = DEMO_PLATFORM_CATEGORIES.length
+
+/**
+ * A managed store's first catalog: one sample category, its first three products and their sizes,
+ * which leaves room under the plan limits. A store still in setup has no catalog yet.
+ *
+ * Each store hands out ids from its own block, so a price or photo, addressed by its own id
+ * alone, can never belong to two stores.
+ */
+function seedManagedCatalog(vendor: PlatformVendorWire): DemoCatalog {
+  const catalog: DemoCatalog = { categories: [], products: [], sizes: [], nextId: vendor.vendor_id * 10_000 + 1 }
+  if (vendor.status === 'INACTIVE') return catalog
+
+  const category = DEMO_PLATFORM_CATEGORIES[(vendor.vendor_id - 1) % SAMPLE_CATEGORY_COUNT]
+  addDemoCategory(catalog, category)
+  DEMO_PLATFORM_PRODUCTS.filter((product) => product.category_id === category.id).slice(0, 3)
+    .forEach((product, index) => {
+      const row = addDemoProduct(catalog, product)
+      const unit = product.measurement_id === 2 ? 'ml' : 'gr'
+      const price = 60 + index * 20
+      addDemoSize(catalog, row, { quantity: 250, unit, listPrice: price, salePrice: price - 5, active: true })
+      if (index === 0) {
+        addDemoSize(catalog, row, { quantity: 500, unit, listPrice: price * 2, salePrice: price * 2 - 15, active: true })
+      }
+    })
+  return catalog
+}
+
+/**
+ * One store's live catalog, seeded on first use. An unknown numeric store answers 404, as the
+ * context read does.
+ */
+export function demoCatalog(vendorId: string | number): DemoCatalog {
+  const managed = isManagedDemoStore(vendorId)
+  const key = managed ? String(vendorId).trim() : REGULAR_STORE
+  const existing = state.catalogs.get(key)
+  if (existing) return existing
+
+  let catalog: DemoCatalog
+  if (managed) {
+    const vendor = findDemoPlatformVendor(key)
+    if (!vendor) throw new ApiError('Store not found.', 404, null, `/v1/vendors/${key}`, 'not_found')
+    catalog = seedManagedCatalog(vendor)
+  } else {
+    catalog = {
+      categories: DEMO_VENDOR_CATEGORIES.map((row) => ({ ...row })),
+      products: DEMO_VENDOR_PRODUCTS.map((row) => ({ ...row })),
+      sizes: DEMO_VENDOR_SIZES.map((row) => ({ ...row })),
+      nextId: 1002,
+    }
+  }
+  state.catalogs.set(key, catalog)
+  return catalog
 }
 
 export function demoProfile(): Row {
@@ -167,12 +295,21 @@ export function setDemoStoreImage(vendorId: string, kind: 'logo' | 'banner', url
   state.storeImages.set(`${vendorId}:${kind}`, url)
 }
 
+/** The catalog default text of one of this store's products, or `null` when it has no such product. */
+function catalogProductText(vendorId: string, productId: string): { description: string; features: Row | string[] } | null {
+  const product = demoCatalog(vendorId).products.find((row) => String(row.id) === productId)
+  if (!product) return null
+  const platform = DEMO_PLATFORM_PRODUCTS.find((entry) => entry.id === product.ref_id)
+  return DEMO_CATALOG_PRODUCT_TEXT[productId]
+    ?? { description: platform?.description ?? '', features: platform?.features_map ?? {} }
+}
+
 /**
  * One demo vendor product as `GET /v1/vendors/{vendor_id}/products/{product_id}` sends it:
  * the shop's own text where set, else the catalog default, with nothing saying which.
  */
-export function demoProductDetails(productId: string): Row {
-  const catalog = DEMO_CATALOG_PRODUCT_TEXT[productId]
+export function demoProductDetails(vendorId: string, productId: string): Row {
+  const catalog = catalogProductText(vendorId, productId)
   if (!catalog) throw new Error('No such product.')
   const own = state.productText.get(productId) ?? {}
   const features = own.features ?? catalog.features
@@ -189,8 +326,12 @@ export function demoProductDetails(productId: string): Row {
  * Applies a details PATCH the way live does: an omitted part is unchanged, and a blank
  * description or `{}` features resets that part to the catalog default.
  */
-export function updateDemoProductDetails(productId: string, patch: { description?: string; features?: Row }): boolean {
-  if (!DEMO_CATALOG_PRODUCT_TEXT[productId]) return false
+export function updateDemoProductDetails(
+  vendorId: string,
+  productId: string,
+  patch: { description?: string; features?: Row },
+): boolean {
+  if (!catalogProductText(vendorId, productId)) return false
   const own = { ...state.productText.get(productId) }
   if (patch.description !== undefined) own.description = patch.description.trim() ? patch.description : undefined
   if (patch.features !== undefined) own.features = Object.keys(patch.features).length ? { ...patch.features } : undefined
@@ -227,18 +368,17 @@ export function updateDemoOrder(orderId: string, patch: Row): boolean {
   return true
 }
 
-/** Applies a partial update to one size, matched on `price_id` — what a price edit writes to. */
-export function updateDemoSizeByPriceId(priceId: string, patch: Row): boolean {
-  const row = state.sizes.find((size) => String(size.price_id) === priceId)
-  if (!row) return false
-  Object.assign(row, patch)
-  return true
-}
-
-/** Applies a partial update to one size, matched on `sku_id`. */
-export function updateDemoSizeBySkuId(skuId: string, patch: Row): boolean {
-  const row = state.sizes.find((size) => String(size.sku_id) === skuId)
-  if (!row) return false
+/**
+ * Applies a partial update to one size, matched on `price_id` — what a price edit writes to. A
+ * price write names no store, so every store read so far is searched. `skuId`, when given, must
+ * be the size that owns the price record.
+ */
+export function updateDemoSizeByPriceId(priceId: string, patch: Row, skuId?: string): boolean {
+  // The regular vendor's seed is known before anything reads it.
+  demoCatalog(REGULAR_STORE)
+  const row = [...state.catalogs.values()].flatMap((catalog) => catalog.sizes)
+    .find((size) => String(size.price_id) === priceId)
+  if (!row || (skuId !== undefined && String(row.sku_id) !== skuId)) return false
   Object.assign(row, patch)
   return true
 }

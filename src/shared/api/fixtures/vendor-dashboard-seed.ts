@@ -342,6 +342,20 @@ export const DEMO_VENDOR_SIZES: Record<string, unknown>[] = [
 ]
 
 /**
+ * The demo vendor's category and products behind `DEMO_VENDOR_SIZES`, as the vendor-scoped reads
+ * send them. Their `ref_id`s are outside the sample platform catalog, which does not hold them.
+ */
+export const DEMO_VENDOR_CATEGORIES: Record<string, unknown>[] = [
+  { id: 1001, ref_id: 9101, name: 'Groceries', image_path: null },
+]
+
+export const DEMO_VENDOR_PRODUCTS: Record<string, unknown>[] = [
+  { id: 201, ref_id: 9201, name: 'Fresh Tomatoes', category_id: 9101, measurement_id: 1 },
+  { id: 202, ref_id: 9202, name: 'Organic Rice', category_id: 9101, measurement_id: 1 },
+  { id: 203, ref_id: 9203, name: 'Cold-pressed Groundnut Oil', category_id: 9101, measurement_id: 2 },
+]
+
+/**
  * The vendor context that mounts the console in demo mode.
  *
  * This is the deployed wire shape, including the measured Free-plan block: a coherent,

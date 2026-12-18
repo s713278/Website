@@ -30,6 +30,7 @@ import {
   mapVendorProducts,
   mapVendorSkuDetail,
   mapVendorSkuPage,
+  mapVendorSkus,
   mapVendorProfile,
   mapCheckoutOptionsResponse,
   mapMeasurementCatalog,
@@ -54,11 +55,40 @@ import {
   type CheckoutOptionsSnapshot,
   type MeasurementCatalog,
 } from '../mappers/vendor-onboarding'
+import { DEMO_MEASUREMENTS } from '../fixtures/platform-catalog'
+import {
+  assignDemoCategories,
+  assignDemoProducts,
+  createDemoPlatformCategory,
+  createDemoPlatformProduct,
+  createDemoSizes,
+  deleteDemoSize,
+  demoPlatformCategoryRows,
+  demoPlatformProductRows,
+  demoVendorCategories,
+  demoVendorProducts,
+  demoVendorSku,
+  demoVendorSkus,
+  patchDemoSize,
+  updateDemoSizePrice,
+} from '../fixtures/vendor-catalog'
 import { demoVendorContext } from '../fixtures/vendor-dashboard'
 import { isLiveApi } from '../mode'
 import { demoDelay } from './demo-delay'
+import { demoPage } from './platform-request'
 import { mapVendorStorefrontSettings } from '../mappers/vendor-storefront-settings'
 import type { RequestOptions } from '../types'
+
+/** One demo reference page, with the contract's default page size. */
+function demoReferencePage<T>(rows: T[], params: { pageNumber?: number; pageSize?: number }) {
+  return { data: demoPage(rows, { page: params.pageNumber ?? 0, pageSize: params.pageSize ?? 10 }) }
+}
+
+/** The beat every demo read takes, ending in the abort a cancelled live read ends in. */
+async function demoRead(signal?: AbortSignal): Promise<void> {
+  await demoDelay()
+  signal?.throwIfAborted()
+}
 
 async function getBusinessTypes(
   params: BusinessTypeQuery = {},
@@ -71,6 +101,10 @@ async function getCategories(
   params: CategoryQuery = {},
   config: RequestOptions = {},
 ): Promise<ReferencePage<CategoryReference>> {
+  if (!isLiveApi()) {
+    await demoRead(config.signal)
+    return mapCategoryPage(demoReferencePage(demoPlatformCategoryRows(params), params))
+  }
   return mapCategoryPage(await apiCatalogService.getCategories(params, config))
 }
 
@@ -81,6 +115,10 @@ async function getProductsByCategory(
 ): Promise<ReferencePage<ProductReference>> {
   if (!Number.isSafeInteger(categoryId) || categoryId <= 0) {
     throw new Error('A live category ID must be a positive integer.')
+  }
+  if (!isLiveApi()) {
+    await demoRead(config.signal)
+    return mapProductPage(demoReferencePage(demoPlatformProductRows(categoryId, params), params))
   }
   return mapProductPage(
     await apiCatalogService.getProductsByCategory(categoryId, params, config),
@@ -105,6 +143,10 @@ export async function settleMeasurementDetails(
 async function getMeasurements(
   config: RequestOptions = {},
 ): Promise<MeasurementCatalog> {
+  if (!isLiveApi()) {
+    await demoRead(config.signal)
+    return mapMeasurementCatalog({ data: DEMO_MEASUREMENTS })
+  }
   const catalog = mapMeasurementCatalog(await apiPlatformService.listMeasurements(config))
   const details = await settleMeasurementDetails(
     catalog.map((measurement) => apiPlatformService.getMeasurement(measurement.id, config)),
@@ -123,7 +165,7 @@ async function getVendorContext(
   config: RequestOptions = {},
 ): Promise<VendorContext> {
   if (!isLiveApi()) {
-    await demoDelay()
+    await demoRead(config.signal)
     return mapVendorContext(demoVendorContext(vendorId))
   }
   return mapVendorContext(await apiVendorsService.getContext(vendorId, config))
@@ -145,7 +187,13 @@ async function saveBusinessType(
 
 /** PATCH /v1/vendors/{vendor_id}/categories */
 async function saveCategories(vendorId: number | string, categoryIds: number[]): Promise<void> {
-  await apiVendorsService.assignCategories(vendorId, mapAssignCategoriesRequest(categoryIds))
+  const body = mapAssignCategoriesRequest(categoryIds)
+  if (!isLiveApi()) {
+    await demoDelay()
+    assignDemoCategories(vendorId, body)
+    return
+  }
+  await apiVendorsService.assignCategories(vendorId, body)
 }
 
 /** PUT /v1/vendors/{vendor_id}/storefront */
@@ -167,6 +215,10 @@ async function getVendorCategories(
   vendorId: number | string,
   config: RequestOptions = {},
 ): Promise<VendorCategoryRef[]> {
+  if (!isLiveApi()) {
+    await demoRead(config.signal)
+    return mapVendorCategories(demoVendorCategories(vendorId))
+  }
   return mapVendorCategories(await apiVendorsService.getCategories(vendorId, config))
 }
 
@@ -174,6 +226,10 @@ async function getVendorProducts(
   vendorId: number | string,
   config: RequestOptions = {},
 ): Promise<VendorProductRef[]> {
+  if (!isLiveApi()) {
+    await demoRead(config.signal)
+    return mapVendorProducts(demoVendorProducts(vendorId))
+  }
   return mapVendorProducts(await apiVendorsService.getProducts(vendorId, config))
 }
 
@@ -181,6 +237,10 @@ async function getVendorSkus(
   vendorId: number | string,
   config: RequestOptions = {},
 ): Promise<VendorSkuRef[]> {
+  if (!isLiveApi()) {
+    await demoRead(config.signal)
+    return mapVendorSkus(demoVendorSkus(vendorId))
+  }
   const skus = new Map<number, VendorSkuRef>()
   for (let pageNumber = 0; ; pageNumber++) {
     config.signal?.throwIfAborted()
@@ -208,6 +268,11 @@ async function getVendorSku(
   skuId: number,
   { withPrice = false }: { withPrice?: boolean } = {},
 ): Promise<VendorSkuRef | null> {
+  if (!isLiveApi()) {
+    await demoDelay()
+    const demo = demoVendorSku(vendorId, skuId)
+    return demo && mapVendorSkuDetail(demo.info, withPrice ? demo.price : null)
+  }
   let info: unknown
   try {
     info = await apiVendorsService.getSku(vendorId, skuId)
@@ -235,7 +300,12 @@ async function getVendorSku(
 
 /** POST /v1/categories/ — returns the created platform category id. */
 async function createCategory(input: CategoryCreateInput): Promise<number> {
-  return mapCreatedCategory(await apiCatalogService.createCategory(mapCategoryCreateRequest(input)))
+  const body = mapCategoryCreateRequest(input)
+  if (!isLiveApi()) {
+    await demoDelay()
+    return mapCreatedCategory(createDemoPlatformCategory(body))
+  }
+  return mapCreatedCategory(await apiCatalogService.createCategory(body))
 }
 
 /** POST /v1/categories/{category_id}/products/ — returns the created platform product id. */
@@ -243,9 +313,12 @@ async function createProduct(
   platformCategoryId: number,
   input: ProductCreateInput,
 ): Promise<number> {
-  return mapCreatedProduct(
-    await apiCatalogService.addProduct(platformCategoryId, mapProductCreateRequest(input)),
-  )
+  const body = mapProductCreateRequest(input)
+  if (!isLiveApi()) {
+    await demoDelay()
+    return mapCreatedProduct(createDemoPlatformProduct(platformCategoryId, body))
+  }
+  return mapCreatedProduct(await apiCatalogService.addProduct(platformCategoryId, body))
 }
 
 /* --- Catalog and checkout writes ----------------------------------------- */
@@ -257,10 +330,13 @@ async function assignProducts(
   platformProductIds: number[],
 ): Promise<void> {
   if (!platformProductIds.length) return
-  await apiVendorsService.assignProducts(
-    vendorId,
-    mapAssignProductsRequest(platformCategoryId, platformProductIds),
-  )
+  const body = mapAssignProductsRequest(platformCategoryId, platformProductIds)
+  if (!isLiveApi()) {
+    await demoDelay()
+    assignDemoProducts(vendorId, body)
+    return
+  }
+  await apiVendorsService.assignProducts(vendorId, body)
 }
 
 /** POST /v1/vendors/{vendor_id}/skus — `vendorProductId`, never the platform ID. */
@@ -269,17 +345,36 @@ async function createSkus(
   input: SkuCreateInput,
   vendorProductId: number,
 ): Promise<void> {
-  await apiVendorsService.createSku(vendorId, mapSkuCreateRequest(input, vendorProductId))
+  const body = mapSkuCreateRequest(input, vendorProductId)
+  if (!isLiveApi()) {
+    await demoDelay()
+    createDemoSizes(vendorId, body)
+    return
+  }
+  await apiVendorsService.createSku(vendorId, body)
+}
+
+async function patchSku(
+  vendorId: number | string,
+  skuId: number,
+  body: ReturnType<typeof mapSkuUpdateRequest>,
+): Promise<void> {
+  if (!isLiveApi()) {
+    await demoDelay()
+    patchDemoSize(vendorId, skuId, body)
+    return
+  }
+  await apiVendorsService.updateSku(vendorId, skuId, body)
 }
 
 /** PATCH /v1/vendors/{vendor_id}/skus/{sku_id} preserves fields omitted from the body. */
 async function updateSku(vendorId: number | string, skuId: number, input: SkuUpdateInput): Promise<void> {
-  await apiVendorsService.updateSku(vendorId, skuId, mapSkuUpdateRequest(input))
+  await patchSku(vendorId, skuId, mapSkuUpdateRequest(input))
 }
 
 /** PATCH /v1/vendors/{vendor_id}/skus/{sku_id} — on/off only; see `mapSkuStatusUpdateRequest`. */
 async function updateSkuStatus(vendorId: number | string, skuId: number, active: boolean): Promise<void> {
-  await apiVendorsService.updateSku(vendorId, skuId, mapSkuStatusUpdateRequest(active))
+  await patchSku(vendorId, skuId, mapSkuStatusUpdateRequest(active))
 }
 
 /** Price writes address the price record, with the owning SKU in the body. */
@@ -288,6 +383,11 @@ async function updateSkuPrice(
   priceId: number,
   input: { listPrice: number; salePrice: number },
 ): Promise<void> {
+  if (!isLiveApi()) {
+    await demoDelay()
+    updateDemoSizePrice(priceId, skuId, input.listPrice, input.salePrice)
+    return
+  }
   await apiPricesService.updateSkuPrice(priceId, {
     sku_id: skuId,
     list_price: input.listPrice,
@@ -302,6 +402,11 @@ async function updateSkuPrice(
  * categories are additive-only for this role. See docs/API_GAPS.md.
  */
 async function deleteSku(vendorId: number | string, skuId: number): Promise<void> {
+  if (!isLiveApi()) {
+    await demoDelay()
+    deleteDemoSize(vendorId, skuId)
+    return
+  }
   await apiVendorsService.deleteSku(vendorId, skuId)
 }
 

@@ -12,10 +12,12 @@ const photo = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit
 export type PlatformCategoryWire = {
   id: number
   name: string
-  business_type: string
-  business_type_id: number
+  /** `null` on an authored category: creating one sends no business type. */
+  business_type: string | null
+  business_type_id: number | null
   image_path: string | null
   description: string | null
+  icon?: string | null
 }
 
 export type PlatformProductWire = {
@@ -26,7 +28,19 @@ export type PlatformProductWire = {
   image_path: string | null
   /** A map (Label → Detail) or, as some stored products hold, a list of unlabelled details. */
   features_map: Record<string, string> | string[] | null
+  /** One of `DEMO_MEASUREMENTS`. */
+  measurement_id: number
 }
+
+/** `GET /v1/measurements/` rows. Ids have gaps, as the backend's do. */
+export const DEMO_MEASUREMENTS = [
+  { id: 1, measurement_type: 'WEIGHT', unit: 'kg,gr', unit_options: [0.5, 1, 2, 5] },
+  { id: 2, measurement_type: 'VOLUME', unit: 'L,ml', unit_options: [0.5, 1, 2, 5] },
+  { id: 3, measurement_type: 'COUNT', unit: 'pcs,dozen', unit_options: [1, 5, 10, 20] },
+  { id: 4, measurement_type: 'AREA', unit: 'Acre,sqft', unit_options: [50, 100, 500, 1000] },
+  { id: 5, measurement_type: 'SERVICE_UNIT', unit: 'Per Wash,Per Visit', unit_options: [] },
+  { id: 7, measurement_type: 'SLOT', unit: 'Time Slot', unit_options: [] },
+]
 
 export const DEMO_PLATFORM_CATEGORIES: PlatformCategoryWire[] = [
   { id: 1, name: 'Pickles', business_type: 'Home Foods', business_type_id: 1, image_path: photo('photo-1565557623262-b51c2513a641'), description: 'Traditional homemade pickles.' },
@@ -48,6 +62,8 @@ function product(
     category_id: categoryId,
     image_path: imageId ? photo(imageId) : null,
     features_map: features,
+    // Dairy is sold by volume, the rest by weight.
+    measurement_id: categoryId === 3 ? 2 : 1,
   }
 }
 

@@ -109,6 +109,9 @@ export function VendorAccountProvider({
 
   const refreshContext = useCallback(async (): Promise<VendorContext> => {
     if (!vendorId) throw new Error('Choose a vendor before refreshing billing.')
+    // Asked for a store this provider has left, such as by a save that finished late: claiming
+    // the refresh would discard the read of the store now on screen.
+    if (!isCurrentVendor(vendorId)) throw new Error('The selected vendor changed during refresh.')
     const claim = ++refreshClaim.current
     invalidateVendorContext(vendorId)
     try {

@@ -66,7 +66,7 @@ function AccountControl({
 }: {
   loginTo: string
   loginState: { from: string; shopName?: string; shopLogoUrl?: string }
-  ordersHref: string
+  ordersHref?: string
 }) {
   const location = useLocation()
   const user = useAuthStore((s) => s.user)
@@ -90,6 +90,8 @@ function AccountControl({
 
   return (
     <AccountMenu
+      // Without a store there is no store's orders page, so an administrator keeps Dashboard.
+      onStorefront={ordersHref !== undefined}
       ordersHref={ordersHref}
       className="!bg-transparent text-slate-800 hover:!bg-transparent"
     />
@@ -117,7 +119,7 @@ function HeaderActions({
 }) {
   const user = useAuthStore((s) => s.user)
   const shop = { name: storeName, logoUrl }
-  const ordersHref = storeId ? storeOrdersPath(storeId) : '/orders'
+  const ordersHref = storeId ? storeOrdersPath(storeId) : undefined
   const login = customerLoginLink(storeId ? storePath(storeId) : '/', shop)
   const account = (
     <AccountControl loginTo={login.to} loginState={login.state} ordersHref={ordersHref} />

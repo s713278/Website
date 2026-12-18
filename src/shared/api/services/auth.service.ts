@@ -43,7 +43,7 @@ export const DEMO_OTP = '1234'
 const DEMO_VENDOR_ID = 'r1'
 
 /**
- * The demo administrator's number, accepted on the vendor screen in demo mode only.
+ * The demo administrator's number, accepted on either screen in demo mode only.
  *
  * It starts with 5, which no Indian mobile number does, so it can never be someone's real
  * number, and `isValidMobile` refuses it against the live API.
@@ -56,9 +56,9 @@ function demoDelay(ms = 400) {
 
 function demoSession(input: OtpVerifyInput): AuthSession {
   const mobile = digitsPhone(input.phone)
-  const isVendor = input.role === 'vendor'
-  const roles: UserRole[] = isVendor && mobile === DEMO_ADMIN_PHONE ? ['vendor', 'admin'] : [input.role]
+  const roles: UserRole[] = mobile === DEMO_ADMIN_PHONE ? ['admin'] : [input.role]
   const role = signInRole(roles, input.role) ?? input.role
+  const isVendor = role === 'vendor'
   return {
     token: `demo-token-${mobile}`,
     refreshToken: null,

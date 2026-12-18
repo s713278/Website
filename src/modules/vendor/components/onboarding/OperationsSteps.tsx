@@ -22,8 +22,8 @@ import {
   selectSkuLimitReached,
   selectStoreIsApproved,
   selectStoreIsSubmitted,
-  useOnboardingStore,
 } from '../../store/onboarding-store'
+import { useContextOnboardingStore, useOnboardingStoreApi } from '../../store/onboarding-store-context'
 import type {
   DeliveryDraft,
   DraftSku,
@@ -43,6 +43,7 @@ import {
   unitsForMeasurement,
   type MeasurementCatalog,
 } from '../../lib/onboarding-measurement'
+import { useSetupCopy } from './setup-copy'
 import { CategoryPanel, FieldError, Hint, StepSection } from './StepPrimitives'
 
 const WEEKDAYS: Array<{ value: Weekday; label: string }> = [
@@ -284,21 +285,23 @@ export function SkuStep({ issues, markMissing = false }: {
   /** Step 6 is done but needs attention: mark the products still without a valid size. */
   markMissing?: boolean
 }) {
-  const fullDraft = useOnboardingStore((state) => state.draft)
+  const store = useOnboardingStoreApi()
+  const copy = useSetupCopy()
+  const fullDraft = useContextOnboardingStore((state) => state.draft)
   const saved = useSavedCatalog()
   // Only saved products take sizes: a product picked on Step 5 waits, hidden, for its save.
   const draft = useMemo(() => stepCatalog(6, fullDraft, saved), [fullDraft, saved])
   const savedProductKey = saved.products.map((product) => product.id).join(',')
   const savedSkuById = useMemo(() => new Map(saved.skus.map((sku) => [sku.id, sku])), [saved.skus])
   const feedback = useOnboardingFeedback()
-  const updateDraft = useOnboardingStore((state) => state.updateDraft)
-  const measurementCatalog = useOnboardingStore((state) => state.measurementCatalog)
-  const productMeasurementCatalog = useOnboardingStore((state) => state.productMeasurementCatalog)
-  const skuLimit = useOnboardingStore(selectSkuLimit)
-  const projectedSkus = useOnboardingStore(selectProjectedSkuTotal)
-  const skuLimitReached = useOnboardingStore(selectSkuLimitReached)
-  const storeIsSubmitted = useOnboardingStore(selectStoreIsSubmitted)
-  const storeIsApproved = useOnboardingStore(selectStoreIsApproved)
+  const updateDraft = useContextOnboardingStore((state) => state.updateDraft)
+  const measurementCatalog = useContextOnboardingStore((state) => state.measurementCatalog)
+  const productMeasurementCatalog = useContextOnboardingStore((state) => state.productMeasurementCatalog)
+  const skuLimit = useContextOnboardingStore(selectSkuLimit)
+  const projectedSkus = useContextOnboardingStore(selectProjectedSkuTotal)
+  const skuLimitReached = useContextOnboardingStore(selectSkuLimitReached)
+  const storeIsSubmitted = useContextOnboardingStore(selectStoreIsSubmitted)
+  const storeIsApproved = useContextOnboardingStore(selectStoreIsApproved)
   // Products are grouped under their category; any product whose category is not in the
   // draft lands in a trailing "Other products" group rather than disappearing.
   const hasOrphanProducts = draft.products.some(
@@ -370,7 +373,7 @@ export function SkuStep({ issues, markMissing = false }: {
       (item) => !previous.some((old) => old.field === item.field && old.message === item.message),
     )
     if (!arrived) return
-    const { categories, products, skus } = useOnboardingStore.getState().draft
+    const { categories, products, skus } = store.getState().draft
     const faulty = products.find(
       (product) =>
         issues.some((item) => item.field === `product-${product.id}`) ||
@@ -380,7 +383,7 @@ export function SkuStep({ issues, markMissing = false }: {
     )
     if (!faulty) return
     setOpenId(categories.some((category) => category.id === faulty.categoryId) ? faulty.categoryId : 'other')
-  }, [issues, setOpenId])
+  }, [issues, setOpenId, store])
 
   // Every product keeps a switched-on size while setting up (Continue checks the rest). A
   // submitted store keeps its own rules: its Continue checks this for approved edits.
@@ -435,7 +438,7 @@ export function SkuStep({ issues, markMissing = false }: {
   }
 
   if (!draft.products.length) {
-    return <EmptyState title="Choose products first" description="Return to Step 5 to build your starting catalog." />
+    return <EmptyState title="Choose products first" description={copy.chooseProductsFirst} />
   }
 
   const renderSkuRow = (
@@ -661,7 +664,7 @@ export function SkuStep({ issues, markMissing = false }: {
       <div id="skus" aria-describedby={issues.some((item) => item.field === 'skus') ? 'skus-error' : undefined}>
         <p className={cn('text-sm', skuLimitReached ? 'font-medium text-amber-800 dark:text-amber-200' : 'text-[var(--ob-ink-soft)]')}>
           {projectedSkus} of {skuLimit} sizes used
-          {skuLimitReached ? <> · You’ve reached your plan’s limit, counting sizes already saved to your store.</> : null}
+          {skuLimitReached ? <> · {copy.sizeLimitReached}</> : null}
         </p>
         <FieldError issues={issues} field="skus" />
       </div>
@@ -737,8 +740,8 @@ function RadioCard({
 const SCHEDULE_GROUP_FIELDS = ['fixed-window', 'customer-date-range', 'predefined-days', 'prep-range'] as const
 
 export function DeliveryStep({ issues }: { issues: ValidationIssue[] }) {
-  const draft = useOnboardingStore((state) => state.draft)
-  const updateDraft = useOnboardingStore((state) => state.updateDraft)
+  const draft = useContextOnboardingStore((state) => state.draft)
+  const updateDraft = useContextOnboardingStore((state) => state.updateDraft)
   const delivery = draft.delivery
   const hasHomeDelivery = delivery.fulfillmentType !== 'STORE_PICKUP'
 
@@ -880,10 +883,10 @@ export function DeliveryStep({ issues }: { issues: ValidationIssue[] }) {
 }
 
 export function PaymentStep({ issues }: { issues: ValidationIssue[] }) {
-  const draft = useOnboardingStore((state) => state.draft)
-  const runtime = useOnboardingStore((state) => state.runtime)
-  const updateDraft = useOnboardingStore((state) => state.updateDraft)
-  const updateRuntime = useOnboardingStore((state) => state.updateRuntime)
+  const draft = useContextOnboardingStore((state) => state.draft)
+  const runtime = useContextOnboardingStore((state) => state.runtime)
+  const updateDraft = useContextOnboardingStore((state) => state.updateDraft)
+  const updateRuntime = useContextOnboardingStore((state) => state.updateRuntime)
 
   const toggle = (type: PaymentType, enabled: boolean) => updateDraft(
     (current) => {

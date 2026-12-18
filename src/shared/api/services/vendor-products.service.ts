@@ -2,7 +2,8 @@ import { vendorsService } from '@mithra/api-client'
 import type { VendorSize } from '@/modules/vendor/types/dashboard'
 import type { ProductDetails, ProductDetailsChanges } from '@/shared/types/product-details'
 import { apiGet, apiPut } from '../client'
-import { demoProductDetails, updateDemoProductDetails, updateDemoSizeByPriceId } from '../fixtures/demo-state'
+import { demoProductDetails, updateDemoProductDetails } from '../fixtures/demo-state'
+import { updateDemoSizePrice } from '../fixtures/vendor-catalog'
 import { demoVendorSizes } from '../fixtures/vendor-dashboard'
 import { mapVendorSizePage, mapVendorSizes } from '../mappers/vendor-dashboard'
 import { mapVendorProductDetails, productDetailsChangesToWire } from '../mappers/product-details'
@@ -27,7 +28,7 @@ export async function listVendorSizes(
   if (!isLiveApi()) {
     await demoDelay()
     signal?.throwIfAborted()
-    return mapVendorSizes(demoVendorSizes())
+    return mapVendorSizes(demoVendorSizes(vendorId))
   }
 
   const sizes = new Map<string, VendorSize>()
@@ -78,9 +79,7 @@ export async function updateSizePrice(
   if (!isLiveApi()) {
     await demoDelay()
     // Demo writes persist, so a price edit is visible on the next demo read.
-    if (!updateDemoSizeByPriceId(priceId, { list_price: input.listPrice, sale_price: input.salePrice })) {
-      throw new Error('No such price record.')
-    }
+    updateDemoSizePrice(priceId, input.skuId, input.listPrice, input.salePrice)
     return
   }
   await apiPut(`/v1/sku/price/${priceId}`, {
@@ -103,7 +102,7 @@ export async function getProductDetails(
   if (!isLiveApi()) {
     await demoDelay()
     config.signal?.throwIfAborted()
-    return mapVendorProductDetails({ success: true, data: demoProductDetails(vendorProductId) })
+    return mapVendorProductDetails({ success: true, data: demoProductDetails(vendorId, vendorProductId) })
   }
   return mapVendorProductDetails(await vendorsService.getProduct(vendorId, vendorProductId, config))
 }
@@ -122,7 +121,7 @@ export async function updateProductDetails(
 
   if (!isLiveApi()) {
     await demoDelay()
-    if (!updateDemoProductDetails(vendorProductId, body)) throw new Error('No such product.')
+    if (!updateDemoProductDetails(vendorId, vendorProductId, body)) throw new Error('No such product.')
     return
   }
   await vendorsService.updateProduct(vendorId, vendorProductId, body)

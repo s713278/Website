@@ -600,7 +600,24 @@ type ProductPersistenceService = Pick<
   'getVendorProducts' | 'assignProducts'
 >
 
-/** `cachedProducts` stands in for a read of the account's products, as in `persistCategories`. */
+/**
+ * Whether the vendor signed in when this was called still is, with `vendorId` as their active
+ * store: the owner check for a product or size save made from a vendor's own setup.
+ */
+function signedInOwnerCheck(vendorId: string): () => boolean {
+  const owner = useAuthStore.getState().user
+  return () => {
+    const current = useAuthStore.getState().user
+    return owner != null && current?.id === owner.id && current?.vendorId === vendorId
+  }
+}
+
+/**
+ * `cachedProducts` stands in for a read of the account's products, as in `persistCategories`.
+ *
+ * `isCurrent` says whether the caller still works on this store. It defaults to the vendor signed
+ * in when the save starts; a session without a vendor id (an administrator's) must supply its own.
+ */
 export async function persistProducts(
   vendorId: string,
   draft: VendorOnboardingDraftV1,
@@ -608,6 +625,7 @@ export async function persistProducts(
   onCreated: OnCreated,
   service: ProductPersistenceService = vendorOnboardingService,
   cachedProducts?: VendorProductRef[],
+  isCurrent: () => boolean = signedInOwnerCheck(vendorId),
 ): Promise<void> {
   // Author any pending products first, so their platform ids are recorded and assigned below.
   const minted = await mintPendingEntries(draft, 5, onCreated)
@@ -627,7 +645,7 @@ export async function persistProducts(
     await service.assignProducts(vendorId, platformCategoryId, productIds)
     // An assignment request cannot currently be aborted. If sign-out or a vendor switch
     // cleared the shared catalog while it was in flight, do not seed the next vendor's state.
-    if (useAuthStore.getState().user?.vendorId !== vendorId) return
+    if (!isCurrent()) return
     // Reported here, not after the loop: a later category that fails leaves these on the
     // account all the same, and the vendor must not be offered them back.
     onAssigned({ productIds })
@@ -709,6 +727,9 @@ const sameUnit = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
  * `cachedProducts` is this visit's read of the vendor's products, if it holds one. It stands in
  * for a fresh read when it maps every product the draft's sizes use. A product assigned since
  * is missing from it (a Step 5 save also clears it), so the save then reads the account.
+ *
+ * `isCurrent` is asked before every write, and the save fails once it answers false. It
+ * defaults to the vendor signed in when the save starts; see `persistProducts`.
  */
 export async function persistSkus(
   vendorId: string,
@@ -717,11 +738,10 @@ export async function persistSkus(
   service: SkuPersistenceService = vendorOnboardingService,
   knownSkuIds: readonly number[] = [],
   cachedProducts?: VendorProductRef[],
+  isCurrent: () => boolean = signedInOwnerCheck(vendorId),
 ): Promise<void> {
-  const owner = useAuthStore.getState().user
   const assertOwner = () => {
-    const current = useAuthStore.getState().user
-    if (!owner || current?.id !== owner.id || current?.vendorId !== vendorId) {
+    if (!isCurrent()) {
       throw new Error('Your active store changed. Reopen setup for this store before saving.')
     }
   }
@@ -834,6 +854,9 @@ export async function persistSkus(
  *
  * `onCreated` records each authored entry's platform id into the draft before it is
  * assigned; it is required for the same reason — dropping it would risk a duplicate mint.
+ *
+ * `isCurrent` is the owner check for Steps 5 and 6, the only steps that make one. Both default
+ * to `signedInOwnerCheck`: the vendor signed in when the save starts, on that store.
  */
 export async function persistStep(
   step: OnboardingStep,
@@ -844,6 +867,7 @@ export async function persistStep(
   onCreated: OnCreated,
   knownSkuIds: readonly number[] = [],
   imageOptions: ImageSaveOptions = {},
+  isCurrent?: () => boolean,
 ): Promise<void> {
   if (step === 3) {
     const businessType = draft.business.businessType
@@ -863,11 +887,11 @@ export async function persistStep(
   }
   if (step === 5) {
     return persistProducts(vendorId, draft, onAssigned, onCreated, vendorOnboardingService,
-      peekOnboardingResource(vendorId, 'products')?.value)
+      peekOnboardingResource(vendorId, 'products')?.value, isCurrent)
   }
   if (step === 6) {
     return persistSkus(vendorId, draft, onAssigned, vendorOnboardingService, knownSkuIds,
-      peekOnboardingResource(vendorId, 'products')?.value)
+      peekOnboardingResource(vendorId, 'products')?.value, isCurrent)
   }
 
   // Steps 7 and 8 share one payload, and payment_options replaces the existing set,
