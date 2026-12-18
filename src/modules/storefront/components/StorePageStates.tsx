@@ -6,7 +6,9 @@ import {
   StorePageSkeleton,
   type StorePageSkeletonLayout,
 } from './StorePageSkeleton'
+import { StoreAvailabilityPanel } from './StoreAvailabilityPanel'
 import { peekStoreIdentity } from '@/modules/storefront/hooks/useStorePage'
+import type { StorefrontAvailability } from '@/modules/storefront/lib/storefront-availability'
 
 type StorePageStatesProps = {
   wrapperRef: RefObject<HTMLDivElement | null>
@@ -25,6 +27,7 @@ type StorePageStatesProps = {
   storeId?: string
   /** Re-runs the failed request. Falls back to a full page reload. */
   onRetry?: () => void
+  availability?: StorefrontAvailability | null
   children: ReactNode
 }
 
@@ -43,6 +46,7 @@ export function StorePageStates({
   backLabel = 'Back to store',
   storeId,
   onRetry,
+  availability,
   children,
 }: StorePageStatesProps) {
   const location = useLocation()
@@ -54,13 +58,20 @@ export function StorePageStates({
   const logoUrl = identity?.logoUrl
 
   return (
-    <div ref={wrapperRef} className="flex min-h-screen flex-col bg-[var(--store-bg,#f8fafc)]">
+    <div
+      ref={wrapperRef}
+      className={`flex min-h-screen flex-col ${
+        !loading && !ready && availability ? 'bg-white' : 'bg-[var(--store-bg,#f8fafc)]'
+      }`}
+    >
       {loading ? (
         <div aria-busy="true">
           <span className="sr-only">{loadingLabel}</span>
           <StorePageSkeleton layout={loadingLayout} storeName={storeName} logoUrl={logoUrl} />
           <LoadingStatus loading={loading} label={loadingLabel} onRetry={retry} />
         </div>
+      ) : !ready && availability ? (
+        <StoreAvailabilityPanel availability={availability} onRetry={retry} />
       ) : !ready ? (
         <div className="store-shell-inner py-24">
           <EmptyState

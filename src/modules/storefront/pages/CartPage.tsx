@@ -38,7 +38,7 @@ function CartForStore({ storeId }: { storeId: string }) {
   const navigate = useNavigate()
   const location = useLocation()
   const user = useAuthStore((s) => s.user)
-  const { store, loading, error, reload, wrapperRef } = useStorePage(storeId, { network: 'cache-first' })
+  const { store, loading, error, availability, reload, wrapperRef } = useStorePage(storeId, { network: 'cache-first' })
   const storeClosed = store ? isStoreClosedForSubscription(store.subscriptionStatus) : false
   const lines = useCartStore((s) => s.lines)
   const itemCount = useCartStore((s) => s.itemCount(storeId))
@@ -98,6 +98,7 @@ function CartForStore({ storeId }: { storeId: string }) {
       wrapperRef={wrapperRef}
       loading={loading && !store}
       error={error}
+      availability={availability}
       ready={Boolean(store)}
       loadingLabel="Loading cart…"
       emptyTitle="Store not found"

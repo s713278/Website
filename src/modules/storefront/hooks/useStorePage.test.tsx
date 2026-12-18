@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { catalogService } from '@/shared/api'
+import { ApiError, catalogService } from '@/shared/api'
 import type { Store } from '@/modules/storefront/types'
 import { getCachedStore, peekLastCachedStoreId, useStorePage, type StorePageNetwork } from './useStorePage'
 
 const store = (id: string) => ({ id, name: `Shop ${id}`, products: [] }) as unknown as Store
 
 function Probe({ storeId, network }: { storeId: string; network?: StorePageNetwork }) {
-  const { store: shown, loading, error } = useStorePage(storeId, network ? { network } : undefined)
-  return <p>{loading ? 'loading' : error || shown?.name || 'no store'}</p>
+  const { store: shown, loading, error, availability } = useStorePage(storeId, network ? { network } : undefined)
+  return <p>{loading ? 'loading' : availability?.kind || error || shown?.name || 'no store'}</p>
 }
 
 async function renderProbe(storeId: string, network?: StorePageNetwork) {
@@ -61,5 +61,23 @@ describe('useStorePage', () => {
     await renderProbe('s4', 'cache-only')
     expect(getStore).not.toHaveBeenCalled()
     expect(screen.getByText('Shop s4')).toBeTruthy()
+  })
+
+  it('classifies a STORE_INACTIVE storefront 404 instead of the generic load error', async () => {
+    vi.spyOn(catalogService, 'getStore').mockRejectedValue(new ApiError(
+      'This store is not accepting orders today. Please check back later. We look forward to serving you again!',
+      404,
+      {
+        success: false,
+        status: '404',
+        failure_reason: 'Vendor storefront is inactive (status=INACTIVE, approval=APPROVED) for: 394',
+        user_message: 'This store is not accepting orders today. Please check back later. We look forward to serving you again!',
+        reason_code: 'STORE_INACTIVE',
+      },
+      '/v1/vendors/394/storefront',
+      'not_found',
+    ))
+    await renderProbe('s-inactive')
+    expect(screen.getByText('inactive')).toBeTruthy()
   })
 })
