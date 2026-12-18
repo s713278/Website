@@ -956,9 +956,10 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
 
 - **`platformVendorsService.list`** — `GET /v1/vendors/` with `pageNumber`, `pageSize`,
   `name_only=false` (the default `true` answers names and ids only) and, only when set, a trimmed
-  `search_key`. Nothing else is sent: the store-state and billing-state filters are not in the
-  contract, so `supportsStateFilters()` is true in Demo only and the page shows those two filters
-  there alone. On QA `search_key` matches the business name only, not the phone number or id
+  `search_key`, `status` (`ACTIVE` | `INACTIVE` | `SUSPENDED`), and `subscription_status`
+  (wire enum including `NONE`). `/admin/vendors` always shows the Store status and Subscription status
+  filters and sends those params on Search. On QA `search_key` may still match the business name
+  only, not the phone number or id
   ([gap](./API_GAPS.md#still-open)). Answers a `PlatformPage<PlatformVendorRow>` whose
   `totalElements` is the platform's vendor count.
 - **`platformVendorsService.getTotal`** — the same read at page size 1, answering
@@ -972,7 +973,7 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
   (a list or a comma-separated string; blanks dropped) to `areas`, the store's pincodes, empty
   when absent. A row without an id or business name is dropped; any other missing field is `null`
   and the row leaves it out. The table has six columns: Store (name and formatted phone, linking to
-  the managed store), Owner, Type, Store state, Billing state and Joined, each showing `—` when the
+  the managed store), Owner, Type, Store status, Subscription status and Joined, each showing `—` when the
   response omits its field ([gap](./API_GAPS.md#still-open)). Search runs only on the Search button,
   Clear filters resets, and paging offers 10 or 20 rows (default 10). A
   `PaginationResponse` or a bare list are both accepted. QA ignored `pageSize` (100 rows a page);

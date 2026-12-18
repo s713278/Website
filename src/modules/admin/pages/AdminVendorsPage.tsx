@@ -85,15 +85,7 @@ const EMPTY_FILTERS: AppliedFilters = {
  */
 export function AdminVendorsPage() {
   const location = useLocation()
-  // Demo only: the Live list cannot filter by store or billing state, so those controls are
-  // withheld there and a remembered filter from an earlier visit is dropped.
-  const stateFilters = platformVendorsService.supportsStateFilters()
-  const [initial] = useState(() => {
-    const remembered = readAdminVendorsListState(location.state)
-    return remembered && !stateFilters
-      ? { ...remembered, status: '', subscriptionStatus: '' }
-      : remembered
-  })
+  const [initial] = useState(() => readAdminVendorsListState(location.state))
   const searchId = useId()
   const [searchDraft, setSearchDraft] = useState(initial?.searchKey ?? '')
   const [statusDraft, setStatusDraft] = useState(initial?.status ?? '')
@@ -202,39 +194,35 @@ export function AdminVendorsPage() {
           />
         </div>
 
-        {stateFilters ? (
-          <>
-            <label className={cn(FIELD_LABEL, 'w-full md:w-44')}>
-              Store state
-              <select
-                className={cn(LIST_SELECT_CLASS, 'w-full font-normal')}
-                value={statusDraft}
-                onChange={(event) => setStatusDraft(event.target.value)}
-              >
-                {STORE_STATE_FILTER_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+        <label className={cn(FIELD_LABEL, 'w-full md:w-48')}>
+          Store status
+          <select
+            className={cn(LIST_SELECT_CLASS, 'w-full font-normal')}
+            value={statusDraft}
+            onChange={(event) => setStatusDraft(event.target.value)}
+          >
+            {STORE_STATE_FILTER_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
 
-            <label className={cn(FIELD_LABEL, 'w-full md:w-48 lg:w-52')}>
-              Billing state
-              <select
-                className={cn(LIST_SELECT_CLASS, 'w-full font-normal')}
-                value={subscriptionDraft}
-                onChange={(event) => setSubscriptionDraft(event.target.value)}
-              >
-                {BILLING_STATE_FILTER_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </>
-        ) : null}
+        <label className={cn(FIELD_LABEL, 'w-full md:w-56')}>
+          Subscription status
+          <select
+            className={cn(LIST_SELECT_CLASS, 'w-full font-normal')}
+            value={subscriptionDraft}
+            onChange={(event) => setSubscriptionDraft(event.target.value)}
+          >
+            {BILLING_STATE_FILTER_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
 
         <div className="flex flex-col gap-2 md:shrink-0 md:flex-row">
           <Button type="submit" className="h-11 w-full md:w-auto">
@@ -275,8 +263,8 @@ export function AdminVendorsPage() {
                         <th scope="col" className={HEAD_CELL}>Store</th>
                         <th scope="col" className={HEAD_CELL}>Owner</th>
                         <th scope="col" className={HEAD_CELL}>Type</th>
-                        <th scope="col" className={HEAD_CELL}>Store state</th>
-                        <th scope="col" className={HEAD_CELL}>Billing state</th>
+                        <th scope="col" className={HEAD_CELL}>Store status</th>
+                        <th scope="col" className={HEAD_CELL}>Subscription status</th>
                         <th scope="col" className={HEAD_CELL}>Joined</th>
                       </tr>
                     </thead>

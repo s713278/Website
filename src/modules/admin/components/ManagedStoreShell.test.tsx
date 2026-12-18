@@ -201,7 +201,7 @@ describe('ManagedStoreShell chrome and isolation', () => {
     const savedState = {
       vendorsList: {
         searchKey: 'Pickle',
-        status: 'OPEN',
+        status: 'ACTIVE',
         subscriptionStatus: 'ACTIVE',
         page: 1,
         pageSize: 20,

@@ -433,7 +433,7 @@ describe('Managed Setup unsaved changes', () => {
   const warnsOnUnload = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
   const rail = () => within(screen.getByRole('complementary', { name: 'Admin navigation' }))
   const bottomBar = () => within(screen.getByRole('navigation', { name: 'Admin sections' }))
-  const vendorsList = { searchKey: 'Pickle', status: 'OPEN', subscriptionStatus: 'ACTIVE', page: 1, pageSize: 20 }
+  const vendorsList = { searchKey: 'Pickle', status: 'ACTIVE', subscriptionStatus: 'ACTIVE', page: 1, pageSize: 20 }
 
   /** Every way off the page: its link, and where it goes. */
   const exits: [string, () => HTMLElement, string][] = [
