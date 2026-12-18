@@ -1,6 +1,11 @@
-import { useCallback,useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { catalogService, getErrorMessage } from '@/shared/api'
 import type { Store } from '@/modules/storefront/types'
+import {
+  availabilityForMissingStore,
+  availabilityFromStoreError,
+  type StorefrontAvailability,
+} from '@/modules/storefront/lib/storefront-availability'
 import { applyStoreTheme, clearStoreTheme } from '@/shared/lib/theme'
 
 
@@ -46,6 +51,7 @@ export function useStorePage(storeId: string, { network = 'network' }: { network
   const [store, setStore] = useState<Store | null>(cached)
   const [loading, setLoading] = useState(!cached && network !== 'cache-only')
   const [error, setError] = useState('')
+  const [availability, setAvailability] = useState<StorefrontAvailability | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const reload = useCallback(() => setReloadKey((k) => k + 1), [])
 
@@ -54,6 +60,7 @@ export function useStorePage(storeId: string, { network = 'network' }: { network
     const hit = storeCache.get(storeId)
     setStore(hit ?? null)
     setError('')
+    setAvailability(null)
     if (network === 'cache-only' || (hit && network === 'cache-first')) {
       setLoading(false)
       return
@@ -69,10 +76,17 @@ export function useStorePage(storeId: string, { network = 'network' }: { network
           lastCachedStoreId = storeId
         }
         setStore(data)
-        if (!data) setError('Store not found')
+        if (!data) {
+          const missing = availabilityForMissingStore()
+          setAvailability(missing)
+          setError(missing.message)
+        }
       })
       .catch((err) => {
-        if (!cancelled) setError(getErrorMessage(err, 'Could not load store'))
+        if (cancelled) return
+        const next = availabilityFromStoreError(err)
+        setAvailability(next)
+        setError(next.kind === 'load_failed' ? getErrorMessage(err, next.message) : next.message)
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -100,5 +114,5 @@ export function useStorePage(storeId: string, { network = 'network' }: { network
     }
   }, [store?.name])
 
-  return { store, loading, error, reload, wrapperRef }
+  return { store, loading, error, availability, reload, wrapperRef }
 }

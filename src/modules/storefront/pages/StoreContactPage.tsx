@@ -19,6 +19,8 @@ export function StoreContactPage() {
   const {
     store,
     loading: storeLoading,
+    error: storeError,
+    availability,
     reload: reloadStore,
     wrapperRef,
   } = useStorePage(storeId, { network: 'cache-first' })
@@ -29,6 +31,11 @@ export function StoreContactPage() {
   const [reloadKey, setReloadKey] = useState(0)
   useEffect(() => {
     if (shopClosed) {
+      setContactLoading(false)
+      return
+    }
+    if (storeLoading) return
+    if (!store) {
       setContactLoading(false)
       return
     }
@@ -53,12 +60,12 @@ export function StoreContactPage() {
     return () => {
       cancelled = true
     }
-  }, [storeId, shopClosed, reloadKey])
+  }, [storeId, shopClosed, store, storeLoading, reloadKey])
 
   const shown = hasStoreContactContent(contact) ? contact : null
   const shopHref = storePath(storeId)
 
-  if (!shopClosed && !contactLoading && !contactError && !shown) {
+  if (!shopClosed && store && !contactLoading && !contactError && !shown) {
     return <Navigate to={shopHref} replace />
   }
 
@@ -68,8 +75,9 @@ export function StoreContactPage() {
       onRetry={() => { reloadStore(); setReloadKey((k) => k + 1) }}
       wrapperRef={wrapperRef}
       loading={contactLoading || storeLoading}
-      error={shown ? '' : contactError}
-      ready={shopClosed || Boolean(shown)}
+      error={shown ? '' : storeError || contactError}
+      availability={!store && !storeLoading ? availability : null}
+      ready={shopClosed || Boolean(store && shown)}
       loadingLabel="Loading contact…"
       emptyTitle="Contact details unavailable"
       emptyDescription="This shop has not published contact details."

@@ -20,6 +20,7 @@ export function ProductDetailPage() {
     store,
     loading: storeLoading,
     error: storeError,
+    availability,
     reload: reloadStore,
     wrapperRef,
   } = useStorePage(storeId, { network: 'cache-first' })
@@ -33,6 +34,13 @@ export function ProductDetailPage() {
 
   useEffect(() => {
     if (shopClosed) {
+      setProduct(null)
+      setProductError('')
+      setProductLoading(false)
+      return
+    }
+    if (storeLoading) return
+    if (!store) {
       setProduct(null)
       setProductError('')
       setProductLoading(false)
@@ -70,7 +78,7 @@ export function ProductDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [storeId, productId, shopClosed, reloadKey])
+  }, [storeId, productId, shopClosed, store, storeLoading, reloadKey])
   useEffect(() => {
     if (!product || !skuId) return
     const healed = ungluedSkuId(product, skuId)
@@ -93,6 +101,7 @@ export function ProductDetailPage() {
       wrapperRef={wrapperRef}
       loading={loading}
       error={error}
+      availability={store || storeLoading ? null : availability}
       ready={shopClosed || Boolean(store && product)}
       loadingLabel="Loading product…"
       emptyTitle="Product unavailable"

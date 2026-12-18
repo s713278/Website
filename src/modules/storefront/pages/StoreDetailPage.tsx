@@ -42,7 +42,7 @@ const SEARCH_DEBOUNCE_MS = 250
 
 export function StoreDetailPage() {
   const { storeId = 'r1' } = useParams()
-  const { store, loading, error,reload, wrapperRef } = useStorePage(storeId, { network: 'cache-first' })
+  const { store, loading, error, availability, reload, wrapperRef } = useStorePage(storeId, { network: 'cache-first' })
 
   return (
     <StorePageStates
@@ -51,6 +51,7 @@ export function StoreDetailPage() {
       wrapperRef={wrapperRef}
       loading={loading}
       error={error}
+      availability={availability}
       ready={Boolean(store)}
       loadingLabel="Loading store…"
       loadingLayout="home"
