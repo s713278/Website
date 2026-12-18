@@ -1,4 +1,5 @@
-import { create } from 'zustand'
+import { useStore } from 'zustand'
+import { createStore, type StoreApi } from 'zustand/vanilla'
 import type { BusinessTypeReference, VendorCatalogPreview } from '@/shared/api'
 import { onExplicitSignOut } from '@/shared/auth/store/auth-store'
 import { createEmptyOnboardingDraft, createEmptyRuntimeState } from '../data/onboarding-defaults'
@@ -105,7 +106,7 @@ function mergeIds(current: number[], added: number[] | undefined): number[] {
   return missing.length ? [...current, ...missing] : current
 }
 
-type OnboardingStore = {
+export type OnboardingStore = {
   draft: VendorOnboardingDraftV1
   runtime: OnboardingRuntimeState
   furthestVisitedStep: OnboardingStep
@@ -317,7 +318,13 @@ type OnboardingStore = {
   revokeVerifiedSession: () => void
 }
 
-let unsubscribeFromStorage: (() => void) | null = null
+/**
+ * Where a store keeps its draft. `localStorage` is a vendor's own setup: the browser draft,
+ * shared between tabs and cleared by sign-out. `memory` belongs to whoever created it: it
+ * never touches browser storage, other tabs or the sign-out cleanup, and goes with them.
+ */
+export type OnboardingPersistenceMode = 'localStorage' | 'memory'
+export type OnboardingStoreApi = StoreApi<OnboardingStore>
 
 const FOREIGN_DRAFT_MESSAGE =
   'This browser held onboarding progress for a different store, so it was discarded. Setup already saved to your account is unaffected.'
@@ -437,156 +444,12 @@ function emptyDraftState(
 }
 
 /**
- * Keep the stored draft but take it off the screen, because no one is signed in to
- * claim it. Anything queued is written first, so the work that is set aside is current.
- */
-function deferDraft(ownerId: string | null): void {
-  flushPendingSave()
-  revokeRuntimeUrls(useOnboardingStore.getState().runtime)
-  useOnboardingStore.setState(emptyDraftState(ownerId, 'deferred', DEFERRED_MESSAGE))
-}
-
-/** Drop the stored draft and start clean under `ownerId`. */
-function discardDraft(ownerId: string | null, recoveryMessage: string | null): void {
-  cancelScheduledDraftSave()
-  revokeRuntimeUrls(useOnboardingStore.getState().runtime)
-  let persistenceStatus: OnboardingPersistenceStatus = 'idle'
-  try {
-    onboardingDraftAdapter.drafts.clear()
-  } catch {
-    persistenceStatus = 'unavailable'
-  }
-  useOnboardingStore.setState(emptyDraftState(ownerId, persistenceStatus, recoveryMessage))
-}
-
-function applyPersistedEnvelope(
-  envelope: VendorOnboardingPersistedEnvelopeV1,
-  set: (partial: Partial<OnboardingStore>) => void,
-) {
-  revokeRuntimeUrls(useOnboardingStore.getState().runtime)
-  const restored = reconcilePersistedDraft(envelope.draft, envelope.furthestVisitedStep)
-  // A page load shows saved values, not unsaved edits of them (`restoreSavedValues`). The
-  // steps saved are the draft's own record, before reconciling reopens the last ones.
-  const { draft, edits: fieldEdits, held: heldEdits } = restoreSavedValues({
-    draft: restored.draft,
-    edits: restoredFieldEdits(envelope),
-    savedSteps: envelope.draft.completedSteps,
-  })
-  set({
-    draft,
-    runtime: createEmptyRuntimeState(),
-    draftOwnerId: envelope.ownerId,
-    furthestVisitedStep: restored.furthestVisitedStep,
-    previewSnapshot: envelope.previewSnapshot,
-    previewRestored: Boolean(envelope.previewSnapshot),
-    editedSteps: editedStepsOf(fieldEdits),
-    fieldEdits,
-    heldEdits,
-    returnStep: null,
-    persistenceInitialized: true,
-    persistenceStatus: 'saved',
-    persistenceRevision: envelope.revision,
-    persistenceUpdatedAt: envelope.updatedAt,
-    recoveryMessage: restorationMessage(restored.draft),
-  })
-}
-
-/**
  * An envelope's unsaved fields. A step it lists as edited without fields of its own (a draft
  * from before version 5) counts every field as edited with no known saved value.
  */
 function restoredFieldEdits(envelope: VendorOnboardingPersistedEnvelopeV1): FieldEdits {
   const edits = (envelope.edits ?? {}) as FieldEdits
   return withUnknownEdits(edits, normalizeEditedSteps([...restoredEditedSteps(envelope), ...editedStepsOf(edits)]))
-}
-
-/**
- * Another tab wrote a newer draft of the same vendor: take it in silently. Each unsaved field
- * this tab edited after its own last write stays unless the other tab edited it later still
- * (`mergeTabDraft`); where this tab is and its account reads stay its own. If any of this
- * tab's fields stayed, the merged draft is written at once so the other tab has them too.
- */
-function adoptOtherTabDraft(envelope: VendorOnboardingPersistedEnvelopeV1): void {
-  const state = useOnboardingStore.getState()
-  const writtenAt = state.persistenceUpdatedAt ? Date.parse(state.persistenceUpdatedAt) : 0
-  const merged = mergeTabDraft({
-    local: state.draft,
-    localEdits: withUnknownEdits(state.fieldEdits, state.editedSteps),
-    incoming: hydratePersistedDraft(envelope.draft),
-    incomingEdits: restoredFieldEdits(envelope),
-    writtenAt,
-  })
-  cancelScheduledDraftSave()
-  useOnboardingStore.setState({
-    draft: { ...merged.draft, maskedPhone: state.draft.maskedPhone },
-    fieldEdits: merged.edits,
-    editedSteps: editedStepsOf(merged.edits),
-    // The other tab's draft is the newer record of what it holds open.
-    heldEdits: {},
-    persistenceRevision: envelope.revision,
-    persistenceUpdatedAt: envelope.updatedAt,
-    persistenceStatus: merged.kept ? 'saving' : 'saved',
-  })
-  if (merged.kept) flushScheduledDraftSave(persistCurrentDraft)
-}
-
-function isWritable(state: OnboardingStore): boolean {
-  return state.persistenceInitialized && state.persistenceStatus !== 'deferred'
-}
-
-function persistCurrentDraft(): void {
-  const state = useOnboardingStore.getState()
-  if (!isWritable(state)) return
-
-  const updatedAt = new Date().toISOString()
-  const stored = withHeldEdits(state.draft, withUnknownEdits(state.fieldEdits, state.editedSteps), state.heldEdits)
-  const envelope: VendorOnboardingPersistedEnvelopeV1 = {
-    version: ONBOARDING_DRAFT_VERSION,
-    revision: state.persistenceRevision + 1,
-    updatedAt,
-    ownerId: state.draftOwnerId,
-    furthestVisitedStep: state.furthestVisitedStep,
-    editedSteps: state.editedSteps,
-    edits: toPersistedEdits(stored.edits),
-    draft: toPersistedDraft(stored.draft),
-    previewSnapshot: state.previewSnapshot,
-  }
-  try {
-    onboardingDraftAdapter.drafts.write(envelope)
-    useOnboardingStore.setState({
-      persistenceStatus: 'saved',
-      persistenceRevision: envelope.revision,
-      persistenceUpdatedAt: updatedAt,
-    })
-  } catch {
-    useOnboardingStore.setState({ persistenceStatus: 'unavailable' })
-  }
-}
-
-function queuePersistence(): void {
-  const state = useOnboardingStore.getState()
-  if (!isWritable(state) || state.persistenceStatus === 'unavailable') return
-  if (state.persistenceStatus !== 'saving') {
-    useOnboardingStore.setState({ persistenceStatus: 'saving' })
-  }
-  scheduleDraftSave(persistCurrentDraft)
-}
-
-/**
- * Write a queued save now.
- *
- * `flushScheduledDraftSave(task)` arms the task even when nothing was scheduled, so this
- * must not be called speculatively: an unconditional write bumps the revision, makes every
- * other tab merge it, and can recreate a draft that sign-out just removed.
- */
-function flushPendingSave(): void {
-  const state = useOnboardingStore.getState()
-  if (!isWritable(state) || state.persistenceStatus !== 'saving') return
-  flushScheduledDraftSave(persistCurrentDraft)
-}
-
-function flushPersistence(): void {
-  flushPendingSave()
 }
 
 export type { CatalogSource }
@@ -741,523 +604,692 @@ export function selectStoreIsApproved(state: { storeSubmission: StoreSubmission 
   return isApprovalGranted(state.storeSubmission?.approvalStatus ?? null)
 }
 
-export const useOnboardingStore = create<OnboardingStore>((set) => ({
-  draft: createEmptyOnboardingDraft(),
-  runtime: createEmptyRuntimeState(),
-  furthestVisitedStep: 1,
-  previewSnapshot: null,
-  previewRestored: false,
-  persistenceInitialized: false,
-  persistenceStatus: 'loading',
-  persistenceRevision: 0,
-  persistenceUpdatedAt: null,
-  recoveryMessage: null,
-  categoryLimit: ONBOARDING_CONFIG.maxCategories,
-  productLimit: ONBOARDING_CONFIG.maxProducts,
-  skuLimit: ONBOARDING_CONFIG.maxSkus,
-  measurementCatalog: SAMPLE_MEASUREMENT_CATALOG,
-  productMeasurementCatalog: SAMPLE_MEASUREMENT_CATALOG,
-  storeSubmission: null,
-  catalogPreview: null,
-  ...accountCatalogSlice(EMPTY_ACCOUNT_CATALOG),
-  draftOwnerId: null,
-  editedSteps: [],
-  fieldEdits: {},
-  heldEdits: {},
-  loadedSteps: [],
-  savedBaselines: {},
-  returnStep: null,
+/**
+ * Create a setup store. A vendor's own setup uses the one shared instance below; a host with
+ * its own store creates a `memory` one and provides it through `OnboardingStoreContext`.
+ *
+ * Everything that reads or writes the instance lives in here. The save timer is the one piece
+ * of shared state left (`onboarding-persistence.ts`), and `persists` keeps memory stores off it.
+ */
+export function createOnboardingStore(mode: OnboardingPersistenceMode): OnboardingStoreApi {
+  const persists = mode === 'localStorage'
+  let unsubscribeFromStorage: (() => void) | null = null
 
-  setLoadedSteps(steps) {
-    set({ loadedSteps: normalizeEditedSteps(steps) })
-  },
+  /**
+   * Keep the stored draft but take it off the screen, because no one is signed in to
+   * claim it. Anything queued is written first, so the work that is set aside is current.
+   */
+  function deferDraft(ownerId: string | null): void {
+    flushPendingSave()
+    revokeRuntimeUrls(store.getState().runtime)
+    store.setState(emptyDraftState(ownerId, 'deferred', DEFERRED_MESSAGE))
+  }
 
-  recordSavedBaselines(baselines) {
-    set((state) => ({ savedBaselines: { ...state.savedBaselines, ...baselines } }))
-  },
+  /** Drop the stored draft and start clean under `ownerId`. */
+  function discardDraft(ownerId: string | null, recoveryMessage: string | null): void {
+    revokeRuntimeUrls(store.getState().runtime)
+    if (!persists) {
+      store.setState(emptyDraftState(ownerId, 'idle', null))
+      return
+    }
+    cancelScheduledDraftSave()
+    let persistenceStatus: OnboardingPersistenceStatus = 'idle'
+    try {
+      onboardingDraftAdapter.drafts.clear()
+    } catch {
+      persistenceStatus = 'unavailable'
+    }
+    store.setState(emptyDraftState(ownerId, persistenceStatus, recoveryMessage))
+  }
 
-  resetSavedBaselines() {
-    set({ savedBaselines: {} })
-  },
+  function applyPersistedEnvelope(envelope: VendorOnboardingPersistedEnvelopeV1): void {
+    revokeRuntimeUrls(store.getState().runtime)
+    const restored = reconcilePersistedDraft(envelope.draft, envelope.furthestVisitedStep)
+    // A page load shows saved values, not unsaved edits of them (`restoreSavedValues`). The
+    // steps saved are the draft's own record, before reconciling reopens the last ones.
+    const { draft, edits: fieldEdits, held: heldEdits } = restoreSavedValues({
+      draft: restored.draft,
+      edits: restoredFieldEdits(envelope),
+      savedSteps: envelope.draft.completedSteps,
+    })
+    store.setState({
+      draft,
+      runtime: createEmptyRuntimeState(),
+      draftOwnerId: envelope.ownerId,
+      furthestVisitedStep: restored.furthestVisitedStep,
+      previewSnapshot: envelope.previewSnapshot,
+      previewRestored: Boolean(envelope.previewSnapshot),
+      editedSteps: editedStepsOf(fieldEdits),
+      fieldEdits,
+      heldEdits,
+      returnStep: null,
+      persistenceInitialized: true,
+      persistenceStatus: 'saved',
+      persistenceRevision: envelope.revision,
+      persistenceUpdatedAt: envelope.updatedAt,
+      recoveryMessage: restorationMessage(restored.draft),
+    })
+  }
 
-  setDraftOwner(ownerId) {
-    const state = useOnboardingStore.getState()
-    if (!state.persistenceInitialized) return
+  /**
+   * Another tab wrote a newer draft of the same vendor: take it in silently. Each unsaved field
+   * this tab edited after its own last write stays unless the other tab edited it later still
+   * (`mergeTabDraft`); where this tab is and its account reads stay its own. If any of this
+   * tab's fields stayed, the merged draft is written at once so the other tab has them too.
+   */
+  function adoptOtherTabDraft(envelope: VendorOnboardingPersistedEnvelopeV1): void {
+    const state = store.getState()
+    const writtenAt = state.persistenceUpdatedAt ? Date.parse(state.persistenceUpdatedAt) : 0
+    const merged = mergeTabDraft({
+      local: state.draft,
+      localEdits: withUnknownEdits(state.fieldEdits, state.editedSteps),
+      incoming: hydratePersistedDraft(envelope.draft),
+      incomingEdits: restoredFieldEdits(envelope),
+      writtenAt,
+    })
+    cancelScheduledDraftSave()
+    store.setState({
+      draft: { ...merged.draft, maskedPhone: state.draft.maskedPhone },
+      fieldEdits: merged.edits,
+      editedSteps: editedStepsOf(merged.edits),
+      // The other tab's draft is the newer record of what it holds open.
+      heldEdits: {},
+      persistenceRevision: envelope.revision,
+      persistenceUpdatedAt: envelope.updatedAt,
+      persistenceStatus: merged.kept ? 'saving' : 'saved',
+    })
+    if (merged.kept) saveDraftNow()
+  }
 
-    if (state.persistenceStatus === 'deferred') {
-      // An unclaimed draft is waiting. Only its owner may have it back.
-      if (ownerId === null) return
-      if (ownerId !== state.draftOwnerId) {
-        discardDraft(ownerId, FOREIGN_DRAFT_MESSAGE)
+  function isWritable(state: OnboardingStore): boolean {
+    return persists && state.persistenceInitialized && state.persistenceStatus !== 'deferred'
+  }
+
+  function persistCurrentDraft(): void {
+    const state = store.getState()
+    if (!isWritable(state)) return
+
+    const updatedAt = new Date().toISOString()
+    const stored = withHeldEdits(state.draft, withUnknownEdits(state.fieldEdits, state.editedSteps), state.heldEdits)
+    const envelope: VendorOnboardingPersistedEnvelopeV1 = {
+      version: ONBOARDING_DRAFT_VERSION,
+      revision: state.persistenceRevision + 1,
+      updatedAt,
+      ownerId: state.draftOwnerId,
+      furthestVisitedStep: state.furthestVisitedStep,
+      editedSteps: state.editedSteps,
+      edits: toPersistedEdits(stored.edits),
+      draft: toPersistedDraft(stored.draft),
+      previewSnapshot: state.previewSnapshot,
+    }
+    try {
+      onboardingDraftAdapter.drafts.write(envelope)
+      store.setState({
+        persistenceStatus: 'saved',
+        persistenceRevision: envelope.revision,
+        persistenceUpdatedAt: updatedAt,
+      })
+    } catch {
+      store.setState({ persistenceStatus: 'unavailable' })
+    }
+  }
+
+  function queuePersistence(): void {
+    const state = store.getState()
+    if (!isWritable(state) || state.persistenceStatus === 'unavailable') return
+    if (state.persistenceStatus !== 'saving') {
+      store.setState({ persistenceStatus: 'saving' })
+    }
+    scheduleDraftSave(persistCurrentDraft)
+  }
+
+  /** Save the draft now, whether or not a save was queued. */
+  function saveDraftNow(): void {
+    if (persists) flushScheduledDraftSave(persistCurrentDraft)
+  }
+
+  /**
+   * Write a queued save now.
+   *
+   * `flushScheduledDraftSave(task)` arms the task even when nothing was scheduled, so this
+   * must not be called speculatively: an unconditional write bumps the revision, makes every
+   * other tab merge it, and can recreate a draft that sign-out just removed.
+   */
+  function flushPendingSave(): void {
+    const state = store.getState()
+    if (!isWritable(state) || state.persistenceStatus !== 'saving') return
+    flushScheduledDraftSave(persistCurrentDraft)
+  }
+
+  const store = createStore<OnboardingStore>()((set, get) => ({
+    draft: createEmptyOnboardingDraft(),
+    runtime: createEmptyRuntimeState(),
+    furthestVisitedStep: 1,
+    previewSnapshot: null,
+    previewRestored: false,
+    // Memory has nothing to read first.
+    persistenceInitialized: !persists,
+    persistenceStatus: persists ? 'loading' : 'idle',
+    persistenceRevision: 0,
+    persistenceUpdatedAt: null,
+    recoveryMessage: null,
+    categoryLimit: ONBOARDING_CONFIG.maxCategories,
+    productLimit: ONBOARDING_CONFIG.maxProducts,
+    skuLimit: ONBOARDING_CONFIG.maxSkus,
+    measurementCatalog: SAMPLE_MEASUREMENT_CATALOG,
+    productMeasurementCatalog: SAMPLE_MEASUREMENT_CATALOG,
+    storeSubmission: null,
+    catalogPreview: null,
+    ...accountCatalogSlice(EMPTY_ACCOUNT_CATALOG),
+    draftOwnerId: null,
+    editedSteps: [],
+    fieldEdits: {},
+    heldEdits: {},
+    loadedSteps: [],
+    savedBaselines: {},
+    returnStep: null,
+
+    setLoadedSteps(steps) {
+      set({ loadedSteps: normalizeEditedSteps(steps) })
+    },
+
+    recordSavedBaselines(baselines) {
+      set((state) => ({ savedBaselines: { ...state.savedBaselines, ...baselines } }))
+    },
+
+    resetSavedBaselines() {
+      set({ savedBaselines: {} })
+    },
+
+    setDraftOwner(ownerId) {
+      const state = get()
+      if (!state.persistenceInitialized) return
+
+      if (state.persistenceStatus === 'deferred') {
+        // An unclaimed draft is waiting. Only its owner may have it back.
+        if (ownerId === null) return
+        if (ownerId !== state.draftOwnerId) {
+          discardDraft(ownerId, FOREIGN_DRAFT_MESSAGE)
+          return
+        }
+        const result = onboardingDraftAdapter.drafts.read()
+        if (result.kind === 'valid' && result.envelope.ownerId === ownerId) {
+          applyPersistedEnvelope(result.envelope)
+        } else {
+          set({ persistenceStatus: 'idle', draftOwnerId: ownerId, recoveryMessage: null })
+        }
+        return
+      }
+
+      if (state.draftOwnerId === ownerId) return
+
+      if (state.draftOwnerId === null) {
+        // Steps 1-2 run before any vendor exists, so the draft they start is unowned
+        // until verification names its owner.
+        set({ draftOwnerId: ownerId })
+        saveDraftNow()
+        return
+      }
+
+      if (ownerId === null && persists) {
+        // The session ended without the vendor asking to leave — an expired token, a
+        // failed refresh. That is not a decision to abandon work, so the draft is set
+        // aside for them rather than deleted.
+        deferDraft(state.draftOwnerId)
+        return
+      }
+
+      // A different vendor is signed in. Keeping the draft would show the previous
+      // vendor's selections and write them to this account.
+      discardDraft(ownerId, FOREIGN_DRAFT_MESSAGE)
+    },
+
+    abandonDraft() {
+      discardDraft(null, SIGNED_OUT_MESSAGE)
+    },
+
+    setStoreSubmission(submission) {
+      set({ storeSubmission: submission })
+    },
+
+    setCatalogPreview(preview) {
+      set({ catalogPreview: preview })
+    },
+
+    setAccountCatalog(catalog) {
+      const current = get().accountCatalog
+      const skuIds = catalog.skuIds ?? current.skuIds
+      const skuUsage = 'skuUsage' in catalog ? catalog.skuUsage : current.skuUsage
+      const unlistedSkuCount = Math.max(0, (skuUsage ?? 0) - new Set(skuIds).size)
+      set(accountCatalogSlice({
+        categoryIds: catalog.categoryIds ?? current.categoryIds,
+        productIds: catalog.productIds ?? current.productIds,
+        skuIds,
+        ...(skuUsage != null ? { skuUsage } : {}),
+        ...(unlistedSkuCount ? { unlistedSkuCount } : {}),
+      }))
+    },
+
+    recordAssignment(assignment) {
+      const { accountCatalog, draft } = get()
+      const categoryIds = mergeIds(accountCatalog.categoryIds, assignment.categoryIds)
+      const productIds = mergeIds(accountCatalog.productIds, assignment.productIds)
+      // Sizes can be deleted, so a reported set is authoritative rather than additive.
+      const skuIds = assignment.skuIds ?? accountCatalog.skuIds
+      const skus = draft.skus.map((sku) => {
+        const savedId = assignment.skuIdByDraftId?.[sku.id]
+        return savedId != null && sku.id !== accountSkuId(savedId) ? { ...sku, id: accountSkuId(savedId) } : sku
+      })
+      const idsChanged = skus.some((sku, index) => sku !== draft.skus[index])
+      if (
+        categoryIds === accountCatalog.categoryIds &&
+        productIds === accountCatalog.productIds &&
+        skuIds === accountCatalog.skuIds && !idsChanged
+      ) return
+      set({
+        ...accountCatalogSlice({ ...accountCatalog, categoryIds, productIds, skuIds }),
+        ...(idsChanged ? { draft: { ...draft, skus } } : {}),
+      })
+      if (idsChanged) saveDraftNow()
+    },
+
+    addPendingCategory(input) {
+      let mintedId = 0
+      get().updateDraft((current) => {
+        mintedId = nextPendingId(current)
+        const category: DraftCategory = {
+          id: mintedId,
+          name: input.name,
+          businessTypeId: null,
+          description: input.description ?? null,
+          imageUrl: null,
+          displayOrder: null,
+          pending: true,
+        }
+        return { ...current, categories: [...current.categories, category] }
+      }, 4)
+      return mintedId
+    },
+
+    addPendingProduct(input) {
+      let mintedId = 0
+      get().updateDraft((current) => {
+        mintedId = nextPendingId(current)
+        const product: SelectedProduct = {
+          id: mintedId,
+          name: input.name,
+          description: input.description ?? null,
+          imageUrl: null,
+          measurementId: input.measurementId,
+          measurementName: input.measurementName ?? null,
+          categoryId: input.categoryId,
+          pending: true,
+        }
+        return { ...current, products: [...current.products, product] }
+      }, 5)
+      return mintedId
+    },
+
+    removePendingEntry(id) {
+      const { draft } = get()
+      const isPendingCategory = draft.categories.some((c) => c.id === id && c.pending === true)
+      const isPendingProduct = draft.products.some((p) => p.id === id && p.pending === true)
+      if (!isPendingCategory && !isPendingProduct) return
+      get().updateDraft((current) => {
+        if (isPendingCategory) {
+          const categories = current.categories.filter((c) => c.id !== id)
+          const products = current.products.filter((p) => p.categoryId !== id)
+          const productIds = new Set(products.map((p) => p.id))
+          return {
+            ...current,
+            categories,
+            products,
+            skus: current.skus.filter((sku) => productIds.has(sku.productId)),
+          }
+        }
+        return {
+          ...current,
+          products: current.products.filter((p) => p.id !== id),
+          skus: current.skus.filter((sku) => sku.productId !== id),
+        }
+      }, isPendingCategory ? 4 : 5)
+    },
+
+    setPendingProductMeasurement(id, measurement) {
+      const { draft } = get()
+      if (!draft.products.some((p) => p.id === id && p.pending === true)) return
+      get().updateDraft((current) => ({
+        ...current,
+        products: current.products.map((p) =>
+          p.id === id && p.pending === true ? { ...p, ...measurement } : p,
+        ),
+      }), 5)
+    },
+
+    recordCreatedEntry(entry) {
+      set((state) => ({ draft: applyCreatedEntry(state.draft, entry) }))
+      // Persist now — the id must survive a reload before the assign that follows.
+      saveDraftNow()
+    },
+
+    setCategoryLimit(limit) {
+      set({ categoryLimit: limit && limit > 0 ? limit : ONBOARDING_CONFIG.maxCategories })
+    },
+
+    setProductLimit(limit) {
+      set({ productLimit: limit && limit > 0 ? limit : ONBOARDING_CONFIG.maxProducts })
+    },
+
+    setSkuLimit(limit) {
+      set({ skuLimit: limit && limit > 0 ? limit : ONBOARDING_CONFIG.maxSkus })
+    },
+
+    setMeasurementCatalog(catalog) {
+      // An empty fetch keeps the sample fallback rather than emptying every Step 6 dropdown.
+      set({ measurementCatalog: catalog.length ? catalog : SAMPLE_MEASUREMENT_CATALOG })
+    },
+
+    setProductMeasurementCatalog(catalog) {
+      set({ productMeasurementCatalog: catalog })
+    },
+
+    initializePersistence(ownerId) {
+      if (persists) purgeLegacyOnboardingDrafts()
+      if (get().persistenceInitialized) {
+        // The store outlives the wizard, so a remount can inherit an in-memory draft that
+        // was read for a different identity. Re-check it rather than trusting the read.
+        get().setDraftOwner(ownerId)
         return
       }
       const result = onboardingDraftAdapter.drafts.read()
-      if (result.kind === 'valid' && result.envelope.ownerId === ownerId) {
-        applyPersistedEnvelope(result.envelope, set)
+      if (result.kind === 'valid' && result.envelope.ownerId !== ownerId && ownerId === null) {
+        // Nobody is signed in, so there is no identity to check the draft against. It is
+        // neither shown nor deleted until someone claims it.
+        set(emptyDraftState(result.envelope.ownerId, 'deferred', DEFERRED_MESSAGE))
+      } else if (result.kind === 'valid' && result.envelope.ownerId !== null && result.envelope.ownerId !== ownerId) {
+        // A stored draft is private to the vendor who created it. This browser is now a
+        // different identity, so the draft is dropped instead of resumed.
+        discardDraft(ownerId, FOREIGN_DRAFT_MESSAGE)
+      } else if (result.kind === 'valid') {
+        // Either this vendor's own draft, or an unowned one started at Steps 1-2 before
+        // they signed in. Both are theirs; adopting matches what setDraftOwner does when
+        // the same thing happens without a reload.
+        applyPersistedEnvelope(result.envelope)
+        if (result.envelope.ownerId !== ownerId) get().setDraftOwner(ownerId)
+      } else if (result.kind === 'empty') {
+        set({ persistenceInitialized: true, persistenceStatus: 'idle', draftOwnerId: ownerId })
+      } else if (result.kind === 'corrupt') {
+        // A draft this version cannot read is set aside without a word: the account is the
+        // record, and the wizard rebuilds from it.
+        discardDraft(ownerId, null)
       } else {
-        set({ persistenceStatus: 'idle', draftOwnerId: ownerId, recoveryMessage: null })
+        set({ persistenceInitialized: true, persistenceStatus: 'unavailable', draftOwnerId: ownerId })
       }
-      return
-    }
 
-    if (state.draftOwnerId === ownerId) return
-
-    if (state.draftOwnerId === null) {
-      // Steps 1-2 run before any vendor exists, so the draft they start is unowned
-      // until verification names its owner.
-      set({ draftOwnerId: ownerId })
-      flushScheduledDraftSave(persistCurrentDraft)
-      return
-    }
-
-    if (ownerId === null) {
-      // The session ended without the vendor asking to leave — an expired token, a
-      // failed refresh. That is not a decision to abandon work, so the draft is set
-      // aside for them rather than deleted.
-      deferDraft(state.draftOwnerId)
-      return
-    }
-
-    // A different vendor is signed in. Keeping the draft would show the previous
-    // vendor's selections and write them to this account.
-    discardDraft(ownerId, FOREIGN_DRAFT_MESSAGE)
-  },
-
-  abandonDraft() {
-    discardDraft(null, SIGNED_OUT_MESSAGE)
-  },
-
-  setStoreSubmission(submission) {
-    set({ storeSubmission: submission })
-  },
-
-  setCatalogPreview(preview) {
-    set({ catalogPreview: preview })
-  },
-
-  setAccountCatalog(catalog) {
-    const current = useOnboardingStore.getState().accountCatalog
-    const skuIds = catalog.skuIds ?? current.skuIds
-    const skuUsage = 'skuUsage' in catalog ? catalog.skuUsage : current.skuUsage
-    const unlistedSkuCount = Math.max(0, (skuUsage ?? 0) - new Set(skuIds).size)
-    set(accountCatalogSlice({
-      categoryIds: catalog.categoryIds ?? current.categoryIds,
-      productIds: catalog.productIds ?? current.productIds,
-      skuIds,
-      ...(skuUsage != null ? { skuUsage } : {}),
-      ...(unlistedSkuCount ? { unlistedSkuCount } : {}),
-    }))
-  },
-
-  recordAssignment(assignment) {
-    const { accountCatalog, draft } = useOnboardingStore.getState()
-    const categoryIds = mergeIds(accountCatalog.categoryIds, assignment.categoryIds)
-    const productIds = mergeIds(accountCatalog.productIds, assignment.productIds)
-    // Sizes can be deleted, so a reported set is authoritative rather than additive.
-    const skuIds = assignment.skuIds ?? accountCatalog.skuIds
-    const skus = draft.skus.map((sku) => {
-      const savedId = assignment.skuIdByDraftId?.[sku.id]
-      return savedId != null && sku.id !== accountSkuId(savedId) ? { ...sku, id: accountSkuId(savedId) } : sku
-    })
-    const idsChanged = skus.some((sku, index) => sku !== draft.skus[index])
-    if (
-      categoryIds === accountCatalog.categoryIds &&
-      productIds === accountCatalog.productIds &&
-      skuIds === accountCatalog.skuIds && !idsChanged
-    ) return
-    set({
-      ...accountCatalogSlice({ ...accountCatalog, categoryIds, productIds, skuIds }),
-      ...(idsChanged ? { draft: { ...draft, skus } } : {}),
-    })
-    if (idsChanged) flushScheduledDraftSave(persistCurrentDraft)
-  },
-
-  addPendingCategory(input) {
-    let mintedId = 0
-    useOnboardingStore.getState().updateDraft((current) => {
-      mintedId = nextPendingId(current)
-      const category: DraftCategory = {
-        id: mintedId,
-        name: input.name,
-        businessTypeId: null,
-        description: input.description ?? null,
-        imageUrl: null,
-        displayOrder: null,
-        pending: true,
+      if (!unsubscribeFromStorage) {
+        unsubscribeFromStorage = onboardingDraftAdapter.drafts.subscribe((envelope) => {
+          const current = get()
+          // A parked draft keeps its owner's id so they can reclaim it, but nobody is
+          // signed in here. Offering it would put that vendor's draft on screen in a tab
+          // with no session — the reclaim path re-reads storage anyway.
+          if (current.persistenceStatus === 'deferred') return
+          // Another tab signed in as a different vendor. That is not a newer version of
+          // this draft, so it must never be taken in as one.
+          if (!current.persistenceInitialized || envelope.ownerId !== current.draftOwnerId) return
+          const currentUpdatedAt = current.persistenceUpdatedAt ?? ''
+          const isNewer = envelope.revision > current.persistenceRevision ||
+            (envelope.revision === current.persistenceRevision && envelope.updatedAt > currentUpdatedAt)
+          if (!isNewer) return
+          adoptOtherTabDraft(envelope)
+        })
       }
-      return { ...current, categories: [...current.categories, category] }
-    }, 4)
-    return mintedId
-  },
+    },
 
-  addPendingProduct(input) {
-    let mintedId = 0
-    useOnboardingStore.getState().updateDraft((current) => {
-      mintedId = nextPendingId(current)
-      const product: SelectedProduct = {
-        id: mintedId,
-        name: input.name,
-        description: input.description ?? null,
-        imageUrl: null,
-        measurementId: input.measurementId,
-        measurementName: input.measurementName ?? null,
-        categoryId: input.categoryId,
-        pending: true,
-      }
-      return { ...current, products: [...current.products, product] }
-    }, 5)
-    return mintedId
-  },
+    flushPersistence() {
+      flushPendingSave()
+    },
 
-  removePendingEntry(id) {
-    const { draft } = useOnboardingStore.getState()
-    const isPendingCategory = draft.categories.some((c) => c.id === id && c.pending === true)
-    const isPendingProduct = draft.products.some((p) => p.id === id && p.pending === true)
-    if (!isPendingCategory && !isPendingProduct) return
-    useOnboardingStore.getState().updateDraft((current) => {
-      if (isPendingCategory) {
-        const categories = current.categories.filter((c) => c.id !== id)
-        const products = current.products.filter((p) => p.categoryId !== id)
-        const productIds = new Set(products.map((p) => p.id))
+    updateDraft(updater, invalidateFrom) {
+      set((state) => {
+        // An edit never takes setup progress away (see `invalidateDraft`). A submitted store
+        // keeps even its publication: it is with an administrator, and an additive
+        // category/product write must leave everything else as it is. See `CONTEXT.md`
+        // ("Submitted").
+        const from = state.storeSubmission ? undefined : invalidateFrom
+        const updated = updater(state.draft)
+        // Edited here and not yet written to the account, so this copy now outranks it.
+        const editedSteps = editedAfterUpdate(state, updated, invalidateFrom ?? state.draft.currentStep)
         return {
-          ...current,
-          categories,
-          products,
-          skus: current.skus.filter((sku) => productIds.has(sku.productId)),
+          draft: invalidateDraft(updated, from),
+          furthestVisitedStep: constrainVisitedStep(state.furthestVisitedStep, from),
+          editedSteps,
+          fieldEdits: trackEdits(state.fieldEdits, state.draft, updated, editedSteps, state.savedBaselines, Date.now()),
+          heldEdits: releaseHeld(state.heldEdits, { before: state.draft, after: updated }),
+          recoveryMessage: null,
         }
-      }
-      return {
-        ...current,
-        products: current.products.filter((p) => p.id !== id),
-        skus: current.skus.filter((sku) => sku.productId !== id),
-      }
-    }, isPendingCategory ? 4 : 5)
-  },
-
-  setPendingProductMeasurement(id, measurement) {
-    const { draft } = useOnboardingStore.getState()
-    if (!draft.products.some((p) => p.id === id && p.pending === true)) return
-    useOnboardingStore.getState().updateDraft((current) => ({
-      ...current,
-      products: current.products.map((p) =>
-        p.id === id && p.pending === true ? { ...p, ...measurement } : p,
-      ),
-    }), 5)
-  },
-
-  recordCreatedEntry(entry) {
-    set((state) => ({ draft: applyCreatedEntry(state.draft, entry) }))
-    // Persist now — the id must survive a reload before the assign that follows.
-    flushScheduledDraftSave(persistCurrentDraft)
-  },
-
-  setCategoryLimit(limit) {
-    set({ categoryLimit: limit && limit > 0 ? limit : ONBOARDING_CONFIG.maxCategories })
-  },
-
-  setProductLimit(limit) {
-    set({ productLimit: limit && limit > 0 ? limit : ONBOARDING_CONFIG.maxProducts })
-  },
-
-  setSkuLimit(limit) {
-    set({ skuLimit: limit && limit > 0 ? limit : ONBOARDING_CONFIG.maxSkus })
-  },
-
-  setMeasurementCatalog(catalog) {
-    // An empty fetch keeps the sample fallback rather than emptying every Step 6 dropdown.
-    set({ measurementCatalog: catalog.length ? catalog : SAMPLE_MEASUREMENT_CATALOG })
-  },
-
-  setProductMeasurementCatalog(catalog) {
-    set({ productMeasurementCatalog: catalog })
-  },
-
-  initializePersistence(ownerId) {
-    purgeLegacyOnboardingDrafts()
-    if (useOnboardingStore.getState().persistenceInitialized) {
-      // The store outlives the wizard, so a remount can inherit an in-memory draft that
-      // was read for a different identity. Re-check it rather than trusting the read.
-      useOnboardingStore.getState().setDraftOwner(ownerId)
-      return
-    }
-    const result = onboardingDraftAdapter.drafts.read()
-    if (result.kind === 'valid' && result.envelope.ownerId !== ownerId && ownerId === null) {
-      // Nobody is signed in, so there is no identity to check the draft against. It is
-      // neither shown nor deleted until someone claims it.
-      useOnboardingStore.setState(emptyDraftState(result.envelope.ownerId, 'deferred', DEFERRED_MESSAGE))
-    } else if (result.kind === 'valid' && result.envelope.ownerId !== null && result.envelope.ownerId !== ownerId) {
-      // A stored draft is private to the vendor who created it. This browser is now a
-      // different identity, so the draft is dropped instead of resumed.
-      discardDraft(ownerId, FOREIGN_DRAFT_MESSAGE)
-    } else if (result.kind === 'valid') {
-      // Either this vendor's own draft, or an unowned one started at Steps 1-2 before
-      // they signed in. Both are theirs; adopting matches what setDraftOwner does when
-      // the same thing happens without a reload.
-      applyPersistedEnvelope(result.envelope, set)
-      if (result.envelope.ownerId !== ownerId) useOnboardingStore.getState().setDraftOwner(ownerId)
-    } else if (result.kind === 'empty') {
-      set({ persistenceInitialized: true, persistenceStatus: 'idle', draftOwnerId: ownerId })
-    } else if (result.kind === 'corrupt') {
-      // A draft this version cannot read is set aside without a word: the account is the
-      // record, and the wizard rebuilds from it.
-      discardDraft(ownerId, null)
-    } else {
-      set({ persistenceInitialized: true, persistenceStatus: 'unavailable', draftOwnerId: ownerId })
-    }
-
-    if (!unsubscribeFromStorage) {
-      unsubscribeFromStorage = onboardingDraftAdapter.drafts.subscribe((envelope) => {
-        const current = useOnboardingStore.getState()
-        // A parked draft keeps its owner's id so they can reclaim it, but nobody is
-        // signed in here. Offering it would put that vendor's draft on screen in a tab
-        // with no session — the reclaim path re-reads storage anyway.
-        if (current.persistenceStatus === 'deferred') return
-        // Another tab signed in as a different vendor. That is not a newer version of
-        // this draft, so it must never be taken in as one.
-        if (!current.persistenceInitialized || envelope.ownerId !== current.draftOwnerId) return
-        const currentUpdatedAt = current.persistenceUpdatedAt ?? ''
-        const isNewer = envelope.revision > current.persistenceRevision ||
-          (envelope.revision === current.persistenceRevision && envelope.updatedAt > currentUpdatedAt)
-        if (!isNewer) return
-        adoptOtherTabDraft(envelope)
       })
-    }
-  },
+      queuePersistence()
+    },
 
-  flushPersistence,
+    changeBusinessType(businessType): boolean {
+      const state: OnboardingStore = get()
+      if (state.draft.business.businessType?.id === businessType.id) return true
+      if (selectStoreIsSubmitted(state)) return false
+      state.updateDraft((current) => ({ ...current, business: { ...current.business, businessType } }), 3)
+      return true
+    },
 
-  updateDraft(updater, invalidateFrom) {
-    set((state) => {
-      // An edit never takes setup progress away (see `invalidateDraft`). A submitted store
-      // keeps even its publication: it is with an administrator, and an additive
-      // category/product write must leave everything else as it is. See `CONTEXT.md`
-      // ("Submitted").
-      const from = state.storeSubmission ? undefined : invalidateFrom
-      const updated = updater(state.draft)
-      // Edited here and not yet written to the account, so this copy now outranks it.
-      const editedSteps = editedAfterUpdate(state, updated, invalidateFrom ?? state.draft.currentStep)
-      return {
-        draft: invalidateDraft(updated, from),
-        furthestVisitedStep: constrainVisitedStep(state.furthestVisitedStep, from),
-        editedSteps,
-        fieldEdits: trackEdits(state.fieldEdits, state.draft, updated, editedSteps, state.savedBaselines, Date.now()),
-        heldEdits: releaseHeld(state.heldEdits, { before: state.draft, after: updated }),
+    updateRuntime(patch, invalidateFrom) {
+      // Runtime fields are never persisted, so they are not in the edited set; `pendingSteps`
+      // compares them with the step's saved baseline instead.
+      set((state) => ({
+        runtime: { ...state.runtime, ...patch },
+        furthestVisitedStep: constrainVisitedStep(state.furthestVisitedStep, invalidateFrom),
+        ...(invalidateFrom ? { draft: invalidateDraft(state.draft, invalidateFrom) } : {}),
         recoveryMessage: null,
-      }
-    })
-    queuePersistence()
-  },
+      }))
+      if (invalidateFrom) queuePersistence()
+    },
 
-  changeBusinessType(businessType): boolean {
-    const state: OnboardingStore = useOnboardingStore.getState()
-    if (state.draft.business.businessType?.id === businessType.id) return true
-    if (selectStoreIsSubmitted(state)) return false
-    state.updateDraft((current) => ({ ...current, business: { ...current.business, businessType } }), 3)
-    return true
-  },
+    updatePhone(phone) {
+      set((state) => ({
+        runtime: { ...state.runtime, phone, otpDigits: ['', '', '', ''] },
+        furthestVisitedStep: 1,
+        draft: invalidateDraft(
+          { ...state.draft, maskedPhone: null, mobileVerified: false },
+          1,
+        ),
+        recoveryMessage: null,
+      }))
+      queuePersistence()
+    },
 
-  updateRuntime(patch, invalidateFrom) {
-    // Runtime fields are never persisted, so they are not in the edited set; `pendingSteps`
-    // compares them with the step's saved baseline instead.
-    set((state) => ({
-      runtime: { ...state.runtime, ...patch },
-      furthestVisitedStep: constrainVisitedStep(state.furthestVisitedStep, invalidateFrom),
-      ...(invalidateFrom ? { draft: invalidateDraft(state.draft, invalidateFrom) } : {}),
-      recoveryMessage: null,
-    }))
-    if (invalidateFrom) queuePersistence()
-  },
+    setImage(kind, file, url) {
+      set((state) => {
+        const oldUrl = kind === 'logo' ? state.runtime.logoUrl : state.runtime.bannerUrl
+        if (oldUrl?.startsWith('blob:') && oldUrl !== url) URL.revokeObjectURL(oldUrl)
+        const runtime = kind === 'logo'
+          ? { ...state.runtime, logoFile: file, logoUrl: url ?? state.runtime.savedLogoUrl }
+          : { ...state.runtime, bannerFile: file, bannerUrl: url ?? state.runtime.savedBannerUrl }
+        return {
+          runtime,
+          furthestVisitedStep: constrainVisitedStep(state.furthestVisitedStep, 9),
+          draft: invalidateDraft(state.draft, 9),
+        }
+      })
+      queuePersistence()
+    },
 
-  updatePhone(phone) {
-    set((state) => ({
-      runtime: { ...state.runtime, phone, otpDigits: ['', '', '', ''] },
-      furthestVisitedStep: 1,
-      draft: invalidateDraft(
-        { ...state.draft, maskedPhone: null, mobileVerified: false },
-        1,
-      ),
-      recoveryMessage: null,
-    }))
-    queuePersistence()
-  },
-
-  setImage(kind, file, url) {
-    set((state) => {
-      const oldUrl = kind === 'logo' ? state.runtime.logoUrl : state.runtime.bannerUrl
-      if (oldUrl?.startsWith('blob:') && oldUrl !== url) URL.revokeObjectURL(oldUrl)
-      const runtime = kind === 'logo'
-        ? { ...state.runtime, logoFile: file, logoUrl: url ?? state.runtime.savedLogoUrl }
-        : { ...state.runtime, bannerFile: file, bannerUrl: url ?? state.runtime.savedBannerUrl }
-      return {
-        runtime,
-        furthestVisitedStep: constrainVisitedStep(state.furthestVisitedStep, 9),
-        draft: invalidateDraft(state.draft, 9),
-      }
-    })
-    queuePersistence()
-  },
-
-  restoreImage(kind, url) {
-    set((state) => ({ runtime: {
-      ...state.runtime,
-      ...(kind === 'logo'
-        ? { savedLogoUrl: url, logoUrl: state.runtime.logoFile ? state.runtime.logoUrl : url }
-        : { savedBannerUrl: url, bannerUrl: state.runtime.bannerFile ? state.runtime.bannerUrl : url }),
-    } }))
-  },
-
-  recordUploadedImage(kind, file, url) {
-    set((state) => {
-      const isLogo = kind === 'logo'
-      const pending = isLogo ? state.runtime.logoFile : state.runtime.bannerFile
-      const previousUrl = isLogo ? state.runtime.logoUrl : state.runtime.bannerUrl
-      const saved = isLogo ? { savedLogoUrl: url } : { savedBannerUrl: url }
-      if (pending !== file) return { runtime: { ...state.runtime, ...saved } }
-      if (previousUrl?.startsWith('blob:')) URL.revokeObjectURL(previousUrl)
-      return { runtime: {
+    restoreImage(kind, url) {
+      set((state) => ({ runtime: {
         ...state.runtime,
-        ...saved,
-        ...(isLogo ? { logoFile: null, logoUrl: url } : { bannerFile: null, bannerUrl: url }),
-      } }
-    })
-  },
+        ...(kind === 'logo'
+          ? { savedLogoUrl: url, logoUrl: state.runtime.logoFile ? state.runtime.logoUrl : url }
+          : { savedBannerUrl: url, bannerUrl: state.runtime.bannerFile ? state.runtime.bannerUrl : url }),
+      } }))
+    },
 
-  completeStep(step, nextStep) {
-    set((state) => ({
-      furthestVisitedStep: Math.max(state.furthestVisitedStep, nextStep) as OnboardingStep,
-      // Only the saved step: Steps 7 and 8 share one write, but it sends the other step's
-      // saved values, so that step's edits stay unsaved. Verifying the number starts a
-      // fresh session, so nothing from before it outranks the account.
-      editedSteps: step === 2 ? [] : state.editedSteps.filter((edited) => edited !== step),
-      fieldEdits: step === 2 ? {} : withoutSteps(state.fieldEdits, [step]),
-      heldEdits: step === 2 ? {} : releaseHeld(state.heldEdits, { steps: [step] }),
-      returnStep: returnStepAfterMove(state.returnStep, step, nextStep),
-      draft: {
-        ...state.draft,
-        currentStep: nextStep,
-        completedSteps: Array.from(new Set([...state.draft.completedSteps, step])).sort(
-          (a, b) => a - b,
-        ) as OnboardingStep[],
-      },
-    }))
-    flushScheduledDraftSave(persistCurrentDraft)
-  },
+    recordUploadedImage(kind, file, url) {
+      set((state) => {
+        const isLogo = kind === 'logo'
+        const pending = isLogo ? state.runtime.logoFile : state.runtime.bannerFile
+        const previousUrl = isLogo ? state.runtime.logoUrl : state.runtime.bannerUrl
+        const saved = isLogo ? { savedLogoUrl: url } : { savedBannerUrl: url }
+        if (pending !== file) return { runtime: { ...state.runtime, ...saved } }
+        if (previousUrl?.startsWith('blob:')) URL.revokeObjectURL(previousUrl)
+        return { runtime: {
+          ...state.runtime,
+          ...saved,
+          ...(isLogo ? { logoFile: null, logoUrl: url } : { bannerFile: null, bannerUrl: url }),
+        } }
+      })
+    },
 
-  goToStep(step) {
-    set((state) => {
-      const target = Math.min(step, state.furthestVisitedStep) as OnboardingStep
-      return {
-        draft: { ...state.draft, currentStep: target },
-        // A submitted store keeps its own save-in-place and additive rules.
-        returnStep: state.storeSubmission
-          ? null
-          : returnStepAfterMove(state.returnStep, state.draft.currentStep, target),
-      }
-    })
-    flushScheduledDraftSave(persistCurrentDraft)
-  },
-
-  adoptVerifiedSession(maskedPhone) {
-    set((state) => {
-      const currentStep = Math.max(state.draft.currentStep, 3) as OnboardingStep
-      // Re-running OTP would swap the signed-in vendor underneath the draft, so a
-      // session that already exists can never rest on Steps 1-2.
-      if (state.draft.mobileVerified && state.draft.currentStep === currentStep) return {}
-      return {
-        furthestVisitedStep: Math.max(state.furthestVisitedStep, 3) as OnboardingStep,
+    completeStep(step, nextStep) {
+      set((state) => ({
+        furthestVisitedStep: Math.max(state.furthestVisitedStep, nextStep) as OnboardingStep,
+        // Only the saved step: Steps 7 and 8 share one write, but it sends the other step's
+        // saved values, so that step's edits stay unsaved. Verifying the number starts a
+        // fresh session, so nothing from before it outranks the account.
+        editedSteps: step === 2 ? [] : state.editedSteps.filter((edited) => edited !== step),
+        fieldEdits: step === 2 ? {} : withoutSteps(state.fieldEdits, [step]),
+        heldEdits: step === 2 ? {} : releaseHeld(state.heldEdits, { steps: [step] }),
+        returnStep: returnStepAfterMove(state.returnStep, step, nextStep),
         draft: {
           ...state.draft,
-          mobileVerified: true,
-          maskedPhone: maskedPhone ?? state.draft.maskedPhone,
-          currentStep,
-          completedSteps: Array.from(new Set([...state.draft.completedSteps, 1, 2])).sort(
+          currentStep: nextStep,
+          completedSteps: Array.from(new Set([...state.draft.completedSteps, step])).sort(
             (a, b) => a - b,
           ) as OnboardingStep[],
         },
-      }
-    })
-    flushScheduledDraftSave(persistCurrentDraft)
-  },
+      }))
+      saveDraftNow()
+    },
 
-  applyResumedDraft(draft, furthestVisitedStep, runtime, { frameApplied = true, editsKept = false, edits } = {}) {
-    // A brand-new account resumes to an empty wizard, which is not something to
-    // announce. On a rebuilt draft `furthestVisitedStep` is the account's resume step, and
-    // one past Step 3 means work was saved there, whether or not it has been read yet.
-    const restored = furthestVisitedStep > 3
-    set((state) => ({
-      draft,
-      furthestVisitedStep,
-      runtime: {
-        ...state.runtime,
-        paymentDetails: runtime.paymentDetails,
-        // Never persisted locally, so a resume is the only thing that can restore it.
-        ...(runtime.orderWhatsapp === undefined ? {} : { orderWhatsapp: runtime.orderWhatsapp }),
-        ...(runtime.supportWhatsapp === undefined ? {} : { supportWhatsapp: runtime.supportWhatsapp }),
-      },
-      // The account decides where an entry opens, so a remembered return step is gone.
-      ...(frameApplied ? { returnStep: null } : {}),
-      ...(edits ? { fieldEdits: edits, editedSteps: editedStepsOf(edits) } : {}),
-      // A rebuilt draft *is* the account copy. Taking it for some steps only leaves the
-      // edited ones as they were, and is not a resume worth announcing.
-      ...(frameApplied && !editsKept
-        ? {
-            editedSteps: [],
-            fieldEdits: {},
-            recoveryMessage: restored
-              ? 'Picked up where you left off, using the setup saved to your store.'
-              : null,
-          }
-        : {}),
-    }))
-    flushScheduledDraftSave(persistCurrentDraft)
-  },
+    goToStep(step) {
+      set((state) => {
+        const target = Math.min(step, state.furthestVisitedStep) as OnboardingStep
+        return {
+          draft: { ...state.draft, currentStep: target },
+          // A submitted store keeps its own save-in-place and additive rules.
+          returnStep: state.storeSubmission
+            ? null
+            : returnStepAfterMove(state.returnStep, state.draft.currentStep, target),
+        }
+      })
+      saveDraftNow()
+    },
 
-  revokeVerifiedSession() {
-    set((state) => {
-      if (!state.draft.mobileVerified) return {}
-      return {
-        furthestVisitedStep: 1,
-        returnStep: null,
-        runtime: { ...state.runtime, otpDigits: ['', '', '', ''] },
-        draft: {
-          ...state.draft,
-          mobileVerified: false,
-          maskedPhone: null,
-          currentStep: 1,
-          completedSteps: [],
-          publication: { state: 'draft', draftSlug: null, completedAt: null },
+    adoptVerifiedSession(maskedPhone) {
+      set((state) => {
+        const currentStep = Math.max(state.draft.currentStep, 3) as OnboardingStep
+        // Re-running OTP would swap the signed-in vendor underneath the draft, so a
+        // session that already exists can never rest on Steps 1-2.
+        if (state.draft.mobileVerified && state.draft.currentStep === currentStep) return {}
+        return {
+          furthestVisitedStep: Math.max(state.furthestVisitedStep, 3) as OnboardingStep,
+          draft: {
+            ...state.draft,
+            mobileVerified: true,
+            maskedPhone: maskedPhone ?? state.draft.maskedPhone,
+            currentStep,
+            completedSteps: Array.from(new Set([...state.draft.completedSteps, 1, 2])).sort(
+              (a, b) => a - b,
+            ) as OnboardingStep[],
+          },
+        }
+      })
+      saveDraftNow()
+    },
+
+    applyResumedDraft(draft, furthestVisitedStep, runtime, { frameApplied = true, editsKept = false, edits } = {}) {
+      // A brand-new account resumes to an empty wizard, which is not something to
+      // announce. On a rebuilt draft `furthestVisitedStep` is the account's resume step, and
+      // one past Step 3 means work was saved there, whether or not it has been read yet.
+      const restored = furthestVisitedStep > 3
+      set((state) => ({
+        draft,
+        furthestVisitedStep,
+        runtime: {
+          ...state.runtime,
+          paymentDetails: runtime.paymentDetails,
+          // Never persisted locally, so a resume is the only thing that can restore it.
+          ...(runtime.orderWhatsapp === undefined ? {} : { orderWhatsapp: runtime.orderWhatsapp }),
+          ...(runtime.supportWhatsapp === undefined ? {} : { supportWhatsapp: runtime.supportWhatsapp }),
         },
-      }
-    })
-    flushScheduledDraftSave(persistCurrentDraft)
-  },
+        // The account decides where an entry opens, so a remembered return step is gone.
+        ...(frameApplied ? { returnStep: null } : {}),
+        ...(edits ? { fieldEdits: edits, editedSteps: editedStepsOf(edits) } : {}),
+        // A rebuilt draft *is* the account copy. Taking it for some steps only leaves the
+        // edited ones as they were, and is not a resume worth announcing.
+        ...(frameApplied && !editsKept
+          ? {
+              editedSteps: [],
+              fieldEdits: {},
+              recoveryMessage: restored
+                ? 'Picked up where you left off, using the setup saved to your store.'
+                : null,
+            }
+          : {}),
+      }))
+      saveDraftNow()
+    },
 
-  completePrototype(draftSlug) {
-    set((state) => {
-      const completedDraft = onboardingDraftAdapter.complete(state.draft, draftSlug)
-      const completedAt = completedDraft.publication.completedAt ?? new Date().toISOString()
-      return {
-        draft: completedDraft,
-        previewSnapshot: {
-          slug: draftSlug,
-          completedAt,
-          draft: toPersistedDraft(completedDraft),
-        },
-        previewRestored: false,
-      }
-    })
-    flushScheduledDraftSave(persistCurrentDraft)
-  },
-}))
+    revokeVerifiedSession() {
+      set((state) => {
+        if (!state.draft.mobileVerified) return {}
+        return {
+          furthestVisitedStep: 1,
+          returnStep: null,
+          runtime: { ...state.runtime, otpDigits: ['', '', '', ''] },
+          draft: {
+            ...state.draft,
+            mobileVerified: false,
+            maskedPhone: null,
+            currentStep: 1,
+            completedSteps: [],
+            publication: { state: 'draft', draftSlug: null, completedAt: null },
+          },
+        }
+      })
+      saveDraftNow()
+    },
 
-/**
- * Signing out abandons this browser's draft, on whatever route it happened.
- *
- * Registered at module scope, not from the wizard: this store outlives the wizard, so a
- * draft can still be in memory on a route that never mounts it. Clearing only storage
- * there would leave that copy behind, and the next visit would park it — writing it
- * straight back to the key sign-out had just removed.
- */
-onExplicitSignOut(() => {
-  useOnboardingStore.getState().abandonDraft()
-})
+    completePrototype(draftSlug) {
+      set((state) => {
+        const completedDraft = onboardingDraftAdapter.complete(state.draft, draftSlug)
+        const completedAt = completedDraft.publication.completedAt ?? new Date().toISOString()
+        return {
+          draft: completedDraft,
+          previewSnapshot: {
+            slug: draftSlug,
+            completedAt,
+            draft: toPersistedDraft(completedDraft),
+          },
+          previewRestored: false,
+        }
+      })
+      saveDraftNow()
+    },
+  }))
+
+  /**
+   * Signing out abandons this browser's draft, on whatever route it happened.
+   *
+   * Registered with the store, not from the wizard: this store outlives the wizard, so a
+   * draft can still be in memory on a route that never mounts it. Clearing only storage
+   * there would leave that copy behind, and the next visit would park it — writing it
+   * straight back to the key sign-out had just removed.
+   */
+  if (persists) onExplicitSignOut(() => store.getState().abandonDraft())
+
+  return store
+}
+
+const browserOnboardingStore = createOnboardingStore('localStorage')
+
+/** The vendor's own setup, backed by this browser's draft. */
+export const useOnboardingStore = Object.assign(
+  <T>(selector: (state: OnboardingStore) => T): T => useStore(browserOnboardingStore, selector),
+  browserOnboardingStore,
+)

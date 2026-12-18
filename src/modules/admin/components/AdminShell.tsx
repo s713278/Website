@@ -1,7 +1,6 @@
 import { type ReactNode } from 'react'
 import { LayoutDashboard, Package, Store, Tags } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
-import { SideSwitch } from '@/shared/auth/components/SideSwitch'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import { Button, DashboardShell, type DashboardNavItem } from '@/shared/components'
 
@@ -21,7 +20,7 @@ function pageTitle(pathname: string): string {
   return NAV.find((item) => pathname === item.to || pathname.startsWith(`${item.to}/`))?.label ?? 'Admin'
 }
 
-/** The rail's foot: the way out. Signing out ends every side of the session. */
+/** The rail's foot: the way out. */
 function RailFoot() {
   const logout = useAuthStore((s) => s.logout)
   return (
@@ -66,7 +65,6 @@ export function AdminChromeFrame({
       mobileNav={NAV}
       title={title}
       subtitle={subtitle}
-      railHead={<SideSwitch current="admin" />}
       railFoot={<RailFoot />}
     >
       {children}
@@ -84,7 +82,6 @@ export function AdminShell() {
       mobileNav={NAV}
       title={pageTitle(pathname)}
       subtitle="Platform catalog"
-      railHead={<SideSwitch current="admin" />}
       railFoot={<RailFoot />}
       banners={<AdminBanner />}
     />

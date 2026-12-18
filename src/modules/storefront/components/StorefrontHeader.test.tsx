@@ -87,6 +87,26 @@ describe('StorefrontHeader cart', () => {
   })
 })
 
+describe('StorefrontHeader account menu', () => {
+  it.each([
+    ['customer', 'My orders', '/stores/test-store/orders'],
+    ['admin', 'My orders', '/stores/test-store/orders'],
+    ['vendor', 'Dashboard', '/vendor'],
+  ] as const)('offers a %s %s', (role, label, href) => {
+    setMode(true)
+    useAuthStore.getState().applySession({
+      token: 'test-token', refreshToken: null, user: { ...CUSTOMER, role, roles: [role] },
+    })
+    renderHeader()
+
+    // Radix opens the menu on a key press; jsdom has no pointer events for its trigger.
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Account' }), { key: 'Enter' })
+
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([label, 'Sign out'])
+    expect(screen.getByRole('menuitem', { name: label }).getAttribute('href')).toBe(href)
+  })
+})
+
 /** The header's controls after the shop logo, left to right. */
 function actionOrder() {
   return [...document.querySelectorAll('header a, header button')]

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useState, type MouseEventHandler, type ReactNode } from 'react'
 import { Menu, X, type LucideIcon } from 'lucide-react'
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom'
 import logoDarkMd from '@/assets/logo_dark_md.png'
@@ -25,14 +25,14 @@ export interface DashboardShellProps {
   title: string
   /** The line under the title, such as the store's name. */
   subtitle: ReactNode
-  /** Under the brand, above the navigation, such as the Vendor | Admin switch. */
-  railHead?: ReactNode
   /** The rail's foot, under the navigation. */
   railFoot?: ReactNode
   /** The top bar's right-hand actions. */
   headerActions?: ReactNode
   /** Banners under the top bar, above every surface. */
   banners?: ReactNode
+  /** Runs before the brand, rail and bottom bar links are followed; preventing its default stops them. */
+  onLinkClick?: MouseEventHandler<HTMLAnchorElement>
   /** Optional content rendered inside `<main>` in place of `<Outlet />` (e.g. inline error chrome). */
   children?: ReactNode
 }
@@ -64,10 +64,10 @@ function bottomLinkClass({ isActive }: { isActive: boolean }) {
  * The rail head: the real lockup, the same asset the marketing header uses, and one line
  * saying which of MithraDirect's consoles this is.
  */
-function BrandMark({ audience }: { audience: string }) {
+function BrandMark({ audience, onLinkClick }: Pick<DashboardShellProps, 'audience' | 'onLinkClick'>) {
   return (
     <div className="px-2 pt-1 pb-2">
-      <Link to="/" aria-label="Mithra Direct home">
+      <Link to="/" onClick={onLinkClick} aria-label="Mithra Direct home">
         <img
           src={logoDarkMd}
           alt="Mithra Direct — Shop Local, Support Local, Grow Together"
@@ -102,10 +102,10 @@ export function DashboardShell({
   mobileNav,
   title,
   subtitle,
-  railHead,
   railFoot,
   headerActions,
   banners,
+  onLinkClick,
   children,
 }: DashboardShellProps) {
   const { pathname } = useLocation()
@@ -119,7 +119,8 @@ export function DashboardShell({
   useEffect(() => {
     if (!navOpen) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setNavOpen(false)
+      // Already taken by a dialog over the drawer, which is all it should close.
+      if (event.key === 'Escape' && !event.defaultPrevented) setNavOpen(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -137,7 +138,7 @@ export function DashboardShell({
         )}
       >
         <div className="flex items-start justify-between gap-2">
-          <BrandMark audience={audience} />
+          <BrandMark audience={audience} onLinkClick={onLinkClick} />
           <button
             type="button"
             onClick={() => setNavOpen(false)}
@@ -148,11 +149,9 @@ export function DashboardShell({
           </button>
         </div>
 
-        {railHead}
-
         <nav className="grid gap-1">
           {nav.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end} className={sidebarLinkClass}>
+            <NavLink key={to} to={to} end={end} onClick={onLinkClick} className={sidebarLinkClass}>
               <Icon className="size-4 shrink-0 opacity-80" aria-hidden />
               {label}
             </NavLink>
@@ -226,7 +225,7 @@ export function DashboardShell({
         className="fixed inset-x-0 bottom-0 z-20 flex gap-1 border-t border-[var(--vc-edge)] bg-white/95 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
       >
         {mobileNav.map(({ to, short, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className={bottomLinkClass}>
+          <NavLink key={to} to={to} end={end} onClick={onLinkClick} className={bottomLinkClass}>
             <Icon className="size-5" aria-hidden />
             {short}
           </NavLink>

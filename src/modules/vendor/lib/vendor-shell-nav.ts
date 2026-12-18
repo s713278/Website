@@ -53,6 +53,7 @@ export function vendorPageTitle(pathname: string, basePath = '/vendor'): string 
   if (relative.startsWith('/orders')) return 'Orders'
   if (relative.startsWith('/customers')) return 'Customers'
   if (relative.startsWith('/products')) return 'Products'
+  if (relative === '/setup' || relative === '/setup/') return 'Catalog setup'
   if (relative.startsWith('/storefront')) return 'Store & Share'
   if (relative.startsWith('/plan')) return 'Plan'
   if (relative.startsWith('/settings')) return 'Settings'

@@ -21,7 +21,7 @@ export function LoginPage() {
   const shopName = state.shopName || cached?.name
   const shopLogoUrl = state.shopLogoUrl || cached?.theme?.logoImage
 
-  if (user?.role === 'customer') return <VendorLandingRedirect user={user} from={from} />
+  if (user?.role === 'customer' || user?.role === 'admin') return <VendorLandingRedirect user={user} from={from} />
 
   return (
     <OtpLoginForm

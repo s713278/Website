@@ -191,8 +191,13 @@ WhatsApp OTP is wired at `/login` and `/vendor/login`, including a demo path. Th
 uses Bearer access tokens and keeps both tokens in `localStorage`; the approved cookie-based target
 has not shipped. [docs/SESSION.md](./docs/SESSION.md) owns lifecycle details and limitations.
 
-- Route token/user changes through `applySession()` and `clearSession()` in `auth-store.ts`; the
-  only other user change is `switchSide()`, which moves the active role between sides `roles` hold.
+- Route token/user changes through `applySession()` and `clearSession()` in `auth-store.ts`.
+- A session whose `roles` include `admin` is administrator-only: active `role` stays `admin`, vendor
+  routes and setup send it to `/admin`, and it works on stores only as managed stores
+  ([ADR 0017](./docs/adr/0017-administrators-have-no-vendor-side.md)).
+- Managed Setup uses an in-memory setup store and never writes the browser onboarding draft or the
+  vendor header hint. Setup's Step 4-6 components read their store from `OnboardingStoreContext`;
+  use the context hooks there, not the shared `useOnboardingStore`.
 - Build sessions from verified backend roles and phone verification. `role` is the active audience;
   `roles` governs route access. Multiple vendor memberships require an explicit store choice.
 - Keep `onUnauthorized` wired to local session clearing, not server sign-out.

@@ -40,7 +40,7 @@ into a session by `applySession()`.
 
 | Field | Meaning |
 |-------|---------|
-| `role` | Active session. `admin` whenever the verified roles hold `admin`, from either screen; otherwise the login screen that was used: customer or vendor. `/vendor` and onboarding follow this. A store cart, its checkout, and that store's orders accept the session whichever of `customer`, `vendor`, or `admin` is active; shopping does not change `role` to customer. A signed-out visitor still uses the customer login. The other role on the same phone is not entered until that screen is used, except that the Vendor \| Admin switch moves between `vendor` and `admin` when `roles` hold both (see [Vendor \| Admin switch](#vendor--admin-switch)). |
+| `role` | Active session. `admin` whenever the verified roles hold `admin`, from either screen; otherwise the login screen that was used: customer or vendor. `/vendor` and onboarding follow this. A store cart, its checkout, and that store's orders accept the session whichever of `customer`, `vendor`, or `admin` is active; shopping does not change `role` to customer. A signed-out visitor still uses the customer login. The other role on the same phone is not entered until that screen is used. Nothing changes `role` after sign-in, and an administrator never holds another active role (see [Administrators have no vendor side](#administrators-have-no-vendor-side)). |
 | `roles` | Every role the backend verified for the phone. This is not a second login. |
 | `vendors` | Vendor memberships from the response `vendors[]`: ID and name only. Each entry's `status` and `onboarding` are a sign-in snapshot used once for landing (see [Where a session lands](#where-a-session-lands)) and are never stored. |
 | `vendorId` | Set **only** when there is exactly one membership, whichever login form was used — memberships come from the backend, not from the requested role. Several memberships require an explicit `selectVendor()` choice; the first entry is never taken silently. |
@@ -115,51 +115,9 @@ session lands on `/admin` (which redirects to `/admin/overview`), with no vendor
 overrides the customer "stay on the shop" and the vendor setup/dashboard landings for that person.
 The admin role stays `admin` while that person shops a store. `/admin/*` requires `admin` in
 `roles`; a signed-in customer or vendor without it is sent to their own home, and a signed-out
-visitor to `/vendor/login`. An administrator already signed in who opens `/vendor/login` is sent
-to `/admin`. The global `/checkout` and `/orders` routes still require an active customer
-sign-in. A signed-in customer, vendor, or admin can add to a store cart and check out on that
-store without a second login. Sign-out from the admin rail ends the whole session, as on the
-vendor side.
-
-### Vendor | Admin switch
-
-The vendor and admin sides share one sign-in; the customer side does not. When `roles` hold both
-`vendor` and `admin`, both dashboard rails show a **Vendor | Admin** switch (`SideSwitch`) under
-the brand; anyone else sees none. Choosing a side calls the store's `switchSide()`, which sets the
-active `role` to `vendor` or `admin` and is ignored unless `roles` hold both and the active role is
-not `customer`. The role persists with the user, so a reload, `/vendor/login` and every later landing
-follow the side last chosen. Admin opens `/admin`; Vendor lands through `resolveLandingPath`, exactly
-as a vendor sign-in does: a submitted store goes to `/vendor`, an unsubmitted one to `/onboarding`,
-and several memberships with none chosen to `/onboarding`, which asks which store. In Live API mode
-that can mean one context read, during which the switch is disabled.
-
-Vendor routes accept an active `vendor` role, or an active `admin` role when `roles` also hold
-`vendor`. Arriving at one with `admin` active (a typed URL, a reload, Back) calls
-`switchSide('vendor')` before the page renders, so the vendor side then reads and lands as for any
-vendor and a reload stays there. The vendor gate does this only on arrival, not when the switch sets
-`admin` while the vendor page is still showing, so it never undoes the switch's own navigation. An
-administrator who is not a vendor is sent to `/vendor/login`, which forwards them to `/admin`.
-Explicit sign-out and involuntary session loss clear the one session, so both sides close together.
-
-Demo mode: the reserved number `5550000000`, signed in on the vendor screen, yields roles vendor
-and admin and the demo store, and lands on `/admin`, where the switch reaches the demo vendor side
-(demo mode lands every vendor on `/onboarding`). It begins with 5, so it is no real Indian
-mobile number; `isValidMobile` accepts it only in demo mode. Every other demo number behaves as
-before.
-
-### Managed stores (`/admin/stores/:vendorId/*`)
-
-Administrators open any vendor's store under `/admin/stores/:vendorId/*` (see
-[ADR 0015](./adr/0015-admin-managed-stores-are-url-scoped.md)). These routes sit under the same
-`admin` role route gate (`roles` must include `admin`; non-administrators are redirected away and
-signed-out visitors go to `/vendor/login`).
-
-Managed stores are strictly URL-scoped and **never mutate session state**: entering, navigating,
-reloading, or leaving a managed store leaves `md-auth`, active `role` (`admin`), and a dual-role
-administrator's own `vendorId`, `vendors` memberships, onboarding draft, and
-`TEMP(vendor-header-hint)` untouched. For dual-role accounts, `SideSwitch` stays pinned to
-**Admin**. An invalid, `403`, or `404` `:vendorId` renders an inline error with **Back to all
-stores** inside admin chrome without clearing the administrator's session.
+visitor to `/vendor/login`. A signed-in customer, vendor, or admin can add to a store cart and check
+out on that store without a second login. Sign-out from the admin rail ends the whole session, as
+on the vendor side.
 
 At sign-in the chosen vendor's `verify-otp` `vendors[]` entry decides first, when it carries a
 `status` and onboarding evidence (a usable `next_step`, or a known `onboarding.status`). The same
@@ -191,6 +149,79 @@ Any failure falls back to the role-only answer, which is `/onboarding`. That dir
 being sent to setup wrongly costs a click, while being sent to a dashboard wrongly leaves a
 half-finished store with no route back. `resumePathAfterLogin` remains the pure role-only function
 underneath, and is what the fallback calls.
+
+### Administrators have no vendor side
+
+Any session whose verified `roles` include `admin` is an administrator session, even when the phone
+also holds `vendor` or `verify-otp` returns `vendors[]` entries
+([ADR 0017](./adr/0017-administrators-have-no-vendor-side.md)). There is no side switch: nothing
+moves an administrator into a vendor or customer session, and the only way to work on a store is a
+[managed store](#managed-stores-adminstoresvendorid). The session may still carry the phone's
+`vendors` and `vendorId`; routing, headers and setup ignore them for an administrator.
+
+- **Reload.** `md-auth` is normalised on rehydration: a saved user whose `roles` include `admin` is
+  restored with `role: 'admin'`, whatever active role an earlier build saved.
+- **Vendor routes.** `ProtectedRoute` sends an administrator on any `/vendor/*` route straight to
+  `/admin`, without passing through `/vendor/login`.
+- **Vendor setup.** `/onboarding` and `/onboarding/preview/:draftSlug` sit outside `ProtectedRoute`;
+  `VendorSetupGate` wraps both and sends an administrator to `/admin` once restoration has finished
+  (the page loader shows until then), so the browser draft is neither read nor created. When a number
+  verified in setup's Steps 1-2 turns out to be an administrator's, the wizard goes to `/admin` and
+  discards the draft only if it has no owner yet; a draft parked for a signed-out vendor stays for
+  that vendor.
+- **Sign-in screens.** An administrator already signed in who opens `/login`, `/vendor/login` or
+  `/register` is sent to `/admin`.
+- **Customer-only routes.** The global `/checkout` and `/orders` still require an active customer
+  sign-in; for an administrator their redirect to `/login` forwards on to `/admin`. A store's own
+  cart, checkout and orders accept the administrator, as above.
+- **Headers and account menus.** No header reads a vendor account or applies the vendor header
+  hint for an administrator, and none offers a store, **Open store** or **Continue setup**. The
+  marketing header shows one **Dashboard** button to `/admin` (in the mobile menu too) and an
+  account menu with only **Sign out**. The general header (`RootLayout`) shows no bar action; its account menu offers
+  **Dashboard** and **Sign out**. A storefront header on a store offers **My orders** for that store;
+  without a store it offers **Dashboard**.
+
+Demo mode: the reserved number `5550000000` on either sign-in screen yields roles `['admin']`, no
+vendor memberships and no `vendorId`, and lands on `/admin`. It begins with 5, so it is no real
+Indian mobile number; `isValidMobile` accepts it only in demo mode. Every other demo number behaves
+as before.
+
+### Managed stores (`/admin/stores/:vendorId/*`)
+
+Administrators open any vendor's store under `/admin/stores/:vendorId/*` (see
+[ADR 0015](./adr/0015-admin-managed-stores-are-url-scoped.md)). These routes sit under the same
+`admin` role route gate (`roles` must include `admin`; non-administrators are redirected away and
+signed-out visitors go to `/vendor/login`).
+
+Managed stores are strictly URL-scoped and **never mutate session state**: entering, navigating,
+reloading, or leaving a managed store leaves `md-auth`, active `role` (`admin`), any `vendorId` and
+`vendors` the session carries, the browser onboarding draft, and `TEMP(vendor-header-hint)`
+untouched. An invalid, `403`, or `404` `:vendorId` renders an inline error with **Back to all
+stores** inside admin chrome without clearing the administrator's session.
+
+#### Managed Setup (`/admin/stores/:vendorId/setup`)
+
+The managed store's **Catalog setup** page, opened from its Products page (**Edit catalog**), edits
+the store's categories, products and sizes one section at a time (`?section=categories|products|sizes`;
+an unknown value opens Categories). It sits under the same `admin` gate and `ManagedStoreShell` as
+every managed page, so a non-administrator never reaches it and a bad `:vendorId` shows the shell's
+inline error. It is not in the rail; the page title is **Catalog setup**.
+
+Its draft lives in an in-memory setup store created per visit (`createOnboardingStore('memory')`),
+keyed by store and administrator: a different store or a different signed-in person starts a new one,
+and leaving the page drops it. It never reads or writes the browser draft
+(`md-vendor-onboarding-draft-v3`) or the vendor header hint. Each read and save checks that the visit
+is still open and the same administrator is still signed in with `role: 'admin'`; once not, nothing
+more is applied or written. Reads, saves and caches are in
+[API_ARCHITECTURE.md](./API_ARCHITECTURE.md#managed-setup).
+
+**Unsaved changes.** While any section holds unsaved edits, or a save is running, the managed shell
+asks **Leave without saving?** (**Keep editing** / **Discard and leave**) before following its links:
+the rail, the phone's bottom bar and brand link, **Back to all stores**, **View storefront**,
+**Back to Products** and the section tabs (which do nothing while a save runs). Discarding puts
+every section back to its saved copy; leaving during a save stops what it has not yet written. A
+link opened in a new tab or window is not held. The browser warns before a reload or close at the same times. Browser Back is **not** guarded,
+and text typed into an "Add your own" form but not yet added does not count as unsaved.
 
 ## Swapping identity in place
 
@@ -406,5 +437,5 @@ registration cannot request `ADMIN` or `CUSTOMER_CARE`.
 - [ ] `/stores` public load works without login (`skipAuth`)
 - [ ] Number with ADMIN signs in on either screen → lands on `/admin`; a customer or vendor
       without ADMIN opening `/admin` is sent to their own home
-- [ ] Vendor and ADMIN on one number → rail switch moves between `/admin` and the vendor landing
-      with no OTP; reload keeps the chosen side; sign-out leaves both; ADMIN alone shows no switch
+- [ ] Vendor and ADMIN on one number → lands on `/admin`; `/vendor/*`, `/onboarding`, `/login` and
+      `/vendor/login` all return to `/admin`; no rail shows a side switch

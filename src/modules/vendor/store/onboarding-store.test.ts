@@ -3,8 +3,10 @@ import { createEmptyOnboardingDraft, createEmptyRuntimeState } from '../data/onb
 import { ONBOARDING_CONFIG, type CatalogSource, type OnboardingStep } from '../types/onboarding'
 import { PENDING_ID_BASE } from '../lib/onboarding-pending-id'
 import { onboardingDraftAdapter } from '../lib/onboarding-adapter'
+import { useAuthStore } from '@/shared/auth/store/auth-store'
 import {
   continueWithCatalogPolicy,
+  createOnboardingStore,
   selectCategoryLimit,
   selectCatalogPolicy,
   selectCategoryLimitReached,
@@ -1049,5 +1051,107 @@ describe('the resume notice', () => {
   it('is not shown when the pointer is at Step 3 or earlier', () => {
     useOnboardingStore.getState().applyResumedDraft({ ...createEmptyOnboardingDraft(), currentStep: 3 }, 3, runtime())
     expect(useOnboardingStore.getState().recoveryMessage).toBeNull()
+  })
+})
+
+describe('a memory setup store', () => {
+  const category = { id: 11, name: 'Pickles', businessTypeId: null, description: null, imageUrl: null, displayOrder: null }
+
+  /** The browser as far as a setup store can reach it. */
+  function stubBrowser() {
+    const localStorage = { getItem: vi.fn(() => null), setItem: vi.fn(), removeItem: vi.fn() }
+    const addEventListener = vi.fn()
+    vi.stubGlobal('window', {
+      localStorage,
+      addEventListener,
+      removeEventListener: vi.fn(),
+      setTimeout: (task: () => void, delay?: number) => setTimeout(task, delay),
+      clearTimeout: (handle: number) => clearTimeout(handle),
+    })
+    return { localStorage, addEventListener }
+  }
+
+  /** Every action that saves, reads or clears the draft in a browser store. */
+  function useEveryDraftAction(store: ReturnType<typeof createOnboardingStore>) {
+    const state = store.getState()
+    state.initializePersistence('91')
+    state.updateDraft((draft) => ({ ...draft, categories: [category] }), 4)
+    const categoryId = state.addPendingCategory({ name: 'Jams' })
+    state.recordCreatedEntry({ kind: 'category', pendingId: categoryId, platformId: 12 })
+    state.recordAssignment({ categoryIds: [11, 12] })
+    state.completeStep(4, 5)
+    state.goToStep(4)
+    state.applyResumedDraft(store.getState().draft, 6, { paymentDetails: createEmptyRuntimeState().paymentDetails })
+    state.flushPersistence()
+    state.setDraftOwner('92')
+    state.setDraftOwner(null)
+    state.abandonDraft()
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.runOnlyPendingTimers()
+    useOnboardingStore.getState().abandonDraft()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('starts ready on the account catalog', () => {
+    const state = createOnboardingStore('memory').getState()
+    expect(state.persistenceInitialized).toBe(true)
+    expect(state.persistenceStatus).toBe('idle')
+    expect(state.draft.catalogSource).toBe('account')
+  })
+
+  it('never touches browser storage, other tabs or a save timer', () => {
+    const { localStorage, addEventListener } = stubBrowser()
+    const store = createOnboardingStore('memory')
+    useEveryDraftAction(store)
+
+    expect(vi.getTimerCount()).toBe(0)
+    expect(localStorage.getItem).not.toHaveBeenCalled()
+    expect(localStorage.setItem).not.toHaveBeenCalled()
+    expect(localStorage.removeItem).not.toHaveBeenCalled()
+    expect(addEventListener).not.toHaveBeenCalled()
+    expect(store.getState()).toMatchObject({ persistenceInitialized: true, persistenceStatus: 'idle', recoveryMessage: null })
+  })
+
+  it('leaves a save the browser store has queued alone', () => {
+    const { localStorage } = stubBrowser()
+    seedAt(4)
+    useOnboardingStore.getState().updateDraft((draft) => ({ ...draft, categories: [category] }), 4)
+    useEveryDraftAction(createOnboardingStore('memory'))
+    expect(localStorage.setItem).not.toHaveBeenCalled()
+
+    vi.runAllTimers()
+    expect(localStorage.setItem).toHaveBeenCalledTimes(1)
+    expect(localStorage.setItem.mock.calls[0]).toEqual([expect.any(String), expect.stringContaining('Pickles')])
+  })
+
+  it('keeps its draft apart from the browser store and other memory stores', () => {
+    const first = createOnboardingStore('memory')
+    const second = createOnboardingStore('memory')
+    first.getState().updateDraft((draft) => ({ ...draft, categories: [category] }), 4)
+    first.getState().setAccountCatalog({ categoryIds: [11] })
+
+    expect(first.getState().isCategoryAssigned(11)).toBe(true)
+    for (const other of [second, useOnboardingStore]) {
+      expect(other.getState().draft.categories).toEqual([])
+      expect(other.getState().isCategoryAssigned(11)).toBe(false)
+    }
+  })
+
+  it('is not cleared by an explicit sign-out, as the browser store is', async () => {
+    const store = createOnboardingStore('memory')
+    for (const each of [store, useOnboardingStore]) {
+      each.getState().updateDraft((draft) => ({ ...draft, categories: [category] }), 4)
+    }
+    await useAuthStore.getState().logout()
+
+    expect(useOnboardingStore.getState().draft.categories).toEqual([])
+    expect(store.getState().draft.categories).toEqual([category])
   })
 })

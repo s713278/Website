@@ -4,7 +4,8 @@ import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react'
 import { accountSkuId, localSkuId } from '../../lib/onboarding-sku-id'
-import { useOnboardingStore } from '../../store/onboarding-store'
+import { createOnboardingStore, useOnboardingStore } from '../../store/onboarding-store'
+import { OnboardingStoreContext } from '../../store/onboarding-store-context'
 import type { DraftCategory, DraftSku, SelectedProduct, ValidationIssue } from '../../types/onboarding'
 import { OnboardingFeedbackProvider } from './OnboardingFeedbackProvider'
 import { SkuStep } from './OperationsSteps'
@@ -758,5 +759,25 @@ describe('SkuStep marks only optional extra sizes', () => {
     expect(dashed(rowOf(added))).toBe(false)
     expect(tinted(salePriceInput(skuA))).toBe(false)
     expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull()
+  })
+})
+
+describe('SkuStep on a provided setup store', () => {
+  it('edits that store’s sizes and opens the category of its first faulty one', () => {
+    const store = createOnboardingStore('memory')
+    store.setState((state) => ({
+      draft: { ...state.draft, categories: [fruits, dairy], products: [productA, productB], skus: [skuA, skuB] },
+    }))
+    const step = (found: ValidationIssue[]) => (
+      <OnboardingStoreContext value={store}><SkuStep issues={found} /></OnboardingStoreContext>
+    )
+    const { rerender } = render(step([]))
+    fireEvent.change(input(`sku-${skuB.id}-sale-price`), { target: { value: '90' } })
+
+    expect(store.getState().draft.skus.find((sku) => sku.id === skuB.id)?.salePrice).toBe(90)
+    expect(useOnboardingStore.getState().draft.skus).toEqual([])
+
+    rerender(step([issues[1]]))
+    expect(panel(dairy.id).open).toBe(true)
   })
 })

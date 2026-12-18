@@ -223,6 +223,27 @@ describe('RootLayout header controls', () => {
     await waitFor(() => expect(useAuthStore.getState().user).toBeNull())
   })
 
+  it.each([
+    ['an administrator', { roles: ['admin'], vendors: [] }],
+    ['an administrator whose phone also owns a store', { roles: ['vendor', 'admin'], vendors: VENDOR.vendors, vendorId: VENDOR.vendorId }],
+  ] satisfies [string, Partial<User>][])('leaves the bar empty for %s and offers Dashboard in the account menu', async (_name, account) => {
+    goLive()
+    const read = vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(APPROVED)
+    signIn({ id: 'test-admin', name: 'Test Admin', email: 'admin@example.test', role: 'admin', ...account })
+    renderLayout()
+    await import('@/modules/vendor/lib/onboarding-server-state')
+
+    for (const gone of ['Dashboard', 'Open store', 'Sign in', 'Continue setup', 'Store']) expect(hrefsOf(gone)).toEqual([])
+    expect(screen.queryByRole('button', { name: 'Open menu' })).toBeNull()
+
+    const menu = openAccountMenu()
+
+    expect(menu.textContent).toContain('Test Admin')
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Dashboard', 'Sign out'])
+    expect(screen.getByRole('menuitem', { name: 'Dashboard' }).getAttribute('href')).toBe('/admin')
+    expect(read).not.toHaveBeenCalled()
+  })
+
   it('closes the open mobile menu when the account menu signs out', async () => {
     signIn(VENDOR)
     renderLayout()

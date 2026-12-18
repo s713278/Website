@@ -15,6 +15,8 @@ export type HeaderAction = {
   label: 'Sign in' | 'Open store' | 'Continue setup' | 'Check status' | 'Dashboard'
   to: string
   emphasis: 'secondary' | 'primary'
+  /** Marks the signed-in user's dashboard, which the account menu then leaves out. */
+  kind?: 'dashboard'
 }
 
 /** The part of the account read this decision needs. */
@@ -39,7 +41,9 @@ export type HeaderActionsInput = {
 
 const VENDOR_LOGIN_HREF = loginPathForRole('vendor')
 
-const DASHBOARD: HeaderAction = { label: 'Dashboard', to: homePathForRole('vendor'), emphasis: 'primary' }
+const DASHBOARD: HeaderAction = { label: 'Dashboard', to: homePathForRole('vendor'), emphasis: 'primary', kind: 'dashboard' }
+
+const ADMIN_DASHBOARD: HeaderAction = { label: 'Dashboard', to: homePathForRole('admin'), emphasis: 'primary', kind: 'dashboard' }
 
 const OPEN_STORE: HeaderAction = { label: 'Open store', to: VENDOR_ONBOARDING_HREF, emphasis: 'primary' }
 
@@ -80,6 +84,8 @@ function submittedStore(input: HeaderActionsInput): StoreSubmission | null | und
 
 export function resolveHeaderActions(input: HeaderActionsInput): HeaderAction[] {
   if (!input.user) return SIGNED_OUT
+  // An administrator has no vendor side, even on a phone that also owns a store.
+  if (input.user.role === 'admin') return [ADMIN_DASHBOARD]
   // A signed-in customer's own account menu sits beside these, so no vendor Sign in. The
   // active role decides, as it does for the account menu: a customer session on a phone
   // that is also a vendor has not entered the vendor side (docs/SESSION.md).

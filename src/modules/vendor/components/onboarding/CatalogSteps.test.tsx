@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 
 import type { ReactNode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react'
 import categoryFallbackImage from '@/assets/onboarding/category-fallback.svg'
 import productFallbackImage from '@/assets/onboarding/product-fallback.svg'
 import { vendorOnboardingService } from '@/shared/api'
-import { useOnboardingStore } from '../../store/onboarding-store'
+import { createOnboardingStore, useOnboardingStore } from '../../store/onboarding-store'
+import { OnboardingStoreContext } from '../../store/onboarding-store-context'
 import { writeReferenceCache } from '../../lib/onboarding-catalog-cache'
 import { ONBOARDING_CONFIG } from '../../types/onboarding'
 import { invalidateOnboardingResources } from '../../lib/onboarding-resource-cache'
@@ -1187,5 +1188,59 @@ describe('only optional extra catalog picks wear a dashed outline', () => {
 
     const remove = await screen.findByRole('button', { name: 'Mango pickle' })
     expect(dashed(remove.parentElement!)).toBe(false)
+  })
+})
+
+describe('catalog steps on a provided setup store', () => {
+  const page = { pageNumber: 0, pageSize: 12, totalElements: 1, totalPages: 1, lastPage: true }
+  const dairy = { id: 4301, businessTypeId: 43, name: 'Dairy', description: null, imageUrl: null, displayOrder: 1 }
+
+  function renderIn(store: ReturnType<typeof createOnboardingStore>, ui: ReactNode) {
+    return render(<OnboardingStoreContext value={store}>{ui}</OnboardingStoreContext>)
+  }
+
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    vi.spyOn(vendorOnboardingService, 'getCategories').mockResolvedValue({ ...page, items: [dairy] })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('asks for a business type unless the host opts out', async () => {
+    const store = createOnboardingStore('memory')
+    renderIn(store, <CategoryStep issues={[]} confirm={vi.fn()} />)
+    expect(screen.getByText('Choose a business type first')).toBeTruthy()
+    cleanup()
+
+    renderIn(store, <CategoryStep issues={[]} confirm={vi.fn()} requiresBusinessType={false} />)
+    expect(await screen.findByRole('button', { name: /Dairy/ })).toBeTruthy()
+    expect(screen.queryByText('Choose a business type first')).toBeNull()
+  })
+
+  it('chooses and authors categories in that store only', async () => {
+    const store = createOnboardingStore('memory')
+    renderIn(store, <CategoryStep issues={[]} confirm={vi.fn()} requiresBusinessType={false} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dairy/ }))
+    fireEvent.change(screen.getByPlaceholderText('Category name'), { target: { value: 'Jams' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add Category' }))
+
+    expect(await screen.findByRole('button', { name: /Jams/ })).toBeTruthy()
+    expect(store.getState().draft.categories.map((item) => item.name)).toEqual(['Dairy', 'Jams'])
+    expect(useOnboardingStore.getState().draft.categories).toEqual([])
+  })
+
+  it('offers and authors products under that store’s saved categories', async () => {
+    vi.spyOn(vendorOnboardingService, 'getProductsByCategory').mockResolvedValue({ ...page, totalElements: 0, items: [] })
+    const store = createOnboardingStore('memory')
+    store.setState((state) => ({ draft: { ...state.draft, categories: [dairy] } }))
+    renderIn(store, <ProductStep issues={[]} confirm={vi.fn()} />)
+
+    fireEvent.change(await screen.findByPlaceholderText('Product name'), { target: { value: 'Ghee' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add Product' }))
+
+    expect(await screen.findByRole('button', { name: 'Ghee' })).toBeTruthy()
+    expect(store.getState().draft.products).toMatchObject([{ name: 'Ghee', categoryId: dairy.id, pending: true }])
+    expect(useOnboardingStore.getState().draft.products).toEqual([])
   })
 })

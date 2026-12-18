@@ -7,7 +7,11 @@ import { invalidateMeasurementCatalog } from '@/modules/vendor/lib/measurement-c
 import { invalidateOnboardingResources } from '@/modules/vendor/lib/onboarding-resource-cache'
 import { loadVendorAccountContext } from '@/modules/vendor/lib/onboarding-server-state'
 import { invalidateVendorContext, loadVendorContext } from '@/modules/vendor/lib/vendor-context-cache'
-import { clearVendorHeaderHint, rememberVendorHeaderHint } from '@/modules/vendor/store/vendor-header-hint-store'
+import {
+  clearVendorHeaderHint,
+  rememberVendorHeaderHint,
+  useVendorHeaderHintStore,
+} from '@/modules/vendor/store/vendor-header-hint-store'
 import {
   authService,
   configureApiClient,
@@ -16,6 +20,7 @@ import {
   type VendorContext,
 } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
+import type { User } from '@/shared/types'
 import { MarketingHeader } from './MarketingHeader'
 
 const VENDOR_ID = 'test-vendor'
@@ -435,6 +440,41 @@ describe('MarketingHeader account menu', () => {
 
     expect(screen.getByRole('button', { name: 'Account' })).toBeTruthy()
     expect(shownActions()).toEqual(['Open store'])
+  })
+
+  it.each([
+    ['an administrator', { roles: ['admin'], vendors: [] }],
+    [
+      'an administrator whose phone also owns a store',
+      { roles: ['vendor', 'admin'], vendors: [{ vendorId: VENDOR_ID, name: 'Green Bowl Grocers' }], vendorId: VENDOR_ID },
+    ],
+  ] satisfies [string, Partial<User>][])('gives %s the admin dashboard once, with no vendor read', async (_name, account) => {
+    const read = vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(APPROVED)
+    // A hint left by an earlier vendor session on this browser.
+    rememberVendorHeaderHint(APPROVED)
+    const hint = useVendorHeaderHintStore.getState().hint
+    useAuthStore.getState().applySession({
+      token: 'test-token',
+      refreshToken: null,
+      user: {
+        id: 'test-admin', name: 'Test Admin', email: 'admin@example.test', role: 'admin', ...account,
+      },
+    })
+
+    renderHeader()
+    await import('@/modules/vendor/lib/onboarding-server-state')
+
+    expect(shownActions()).toEqual(['Dashboard'])
+    // One link in the desktop bar, one in the mobile menu.
+    const links = screen.getAllByRole('link', { name: 'Dashboard' })
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/admin', '/admin'])
+    expect(document.querySelector('#marketing-header-menu')?.contains(links[1])).toBe(true)
+
+    const menu = openAccountMenu()
+    expect(menu.textContent).toContain('Test Admin')
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Sign out'])
+    expect(read).not.toHaveBeenCalled()
+    expect(useVendorHeaderHintStore.getState().hint).toBe(hint)
   })
 
   // The other role on the same phone is not entered until its login screen is used.

@@ -13,7 +13,7 @@ const SIGNED_OUT = [
 const CONTINUE_SETUP = [{ label: 'Continue setup', to: '/onboarding', emphasis: 'primary' }]
 const CHECK_STATUS = [{ label: 'Check status', to: '/onboarding', emphasis: 'primary' }]
 const OPEN_STORE = [{ label: 'Open store', to: '/onboarding', emphasis: 'primary' }]
-const DASHBOARD = { label: 'Dashboard', to: '/vendor', emphasis: 'primary' }
+const DASHBOARD = { label: 'Dashboard', to: '/vendor', emphasis: 'primary', kind: 'dashboard' }
 
 function ready(
   vendorStatus: string,
@@ -68,6 +68,20 @@ describe('resolveHeaderActions', () => {
           live({ user: { role: 'customer', vendorId: undefined }, account: { status: 'loading' } }),
         ),
       ).toEqual(OPEN_STORE)
+    })
+  })
+
+  describe('administrator', () => {
+    // A vendorId and an approved account are what a phone that also owns a store would carry.
+    it.each([
+      ['live', live({ user: { role: 'admin', vendorId: undefined } })],
+      ['live, also holding a store', live({ user: { role: 'admin', vendorId: '91' } })],
+      ['demo', live({ user: { role: 'admin', vendorId: undefined }, live: false })],
+    ])('offers the admin dashboard and never a store (%s)', (_name, input) => {
+      expect(resolveHeaderActions(input)).toEqual([
+        { label: 'Dashboard', to: '/admin', emphasis: 'primary', kind: 'dashboard' },
+      ])
+      expect(resolveMenuStoreHref(input)).toBeNull()
     })
   })
 

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { AdminChromeFrame } from '@/modules/admin/components/AdminShell'
+import { UnsavedChangesGuardProvider } from '@/modules/admin/components/UnsavedChangesGuardProvider'
+import { useUnsavedChangesGuard } from '@/modules/admin/hooks/use-unsaved-changes-guard'
 import {
   readAdminVendorsListState,
   type AdminVendorsListState,
@@ -12,7 +14,6 @@ import {
 } from '@/modules/vendor/components/VendorAccountProvider'
 import { ManagedShellNoticeContext, useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import { buildVendorNav, vendorPageTitle } from '@/modules/vendor/lib/vendor-shell-nav'
-import { SideSwitch } from '@/shared/auth/components/SideSwitch'
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { Button, DashboardShell, LoadError } from '@/shared/components'
 
@@ -29,6 +30,7 @@ function ManagedStoreBanner({
   storeName: string
   backState?: { vendorsList: AdminVendorsListState }
 }) {
+  const { guardLink } = useUnsavedChangesGuard()
   return (
     <div
       role="status"
@@ -41,6 +43,7 @@ function ManagedStoreBanner({
       <Link
         to="/admin/vendors"
         state={backState}
+        onClick={guardLink}
         className="rounded-full border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-[var(--badge-warning-fg)] transition hover:bg-amber-50 dark:border-amber-700 dark:bg-amber-950/60"
       >
         Back to all stores
@@ -51,6 +54,7 @@ function ManagedStoreBanner({
 
 function ManagedRailFoot({ storeName }: { storeName: string }) {
   const { context, storeState } = useVendorAccount()
+  const { guardLink } = useUnsavedChangesGuard()
   const identifier = context.storeIdentifier
   const isOpen = storeState === 'OPEN'
 
@@ -61,7 +65,7 @@ function ManagedRailFoot({ storeName }: { storeName: string }) {
       </p>
 
       {isOpen && identifier ? (
-        <Link to={`/stores/${identifier}`}>
+        <Link to={`/stores/${identifier}`} onClick={guardLink}>
           <Button variant="outline" size="sm" fullWidth className="rounded-full">
             View storefront
           </Button>
@@ -144,6 +148,7 @@ function ManagedStoreChrome({
   backState?: { vendorsList: AdminVendorsListState }
 }) {
   const { context, storeState, basePath } = useVendorAccount()
+  const { guardLink } = useUnsavedChangesGuard()
   const { pathname } = useLocation()
   const storeName = context.businessName ?? 'Managed store'
   const nav = useMemo(() => buildVendorNav(basePath, 'managed'), [basePath])
@@ -157,7 +162,7 @@ function ManagedStoreChrome({
         mobileNav={mobileNav}
         title={vendorPageTitle(pathname, basePath)}
         subtitle={storeName}
-        railHead={<SideSwitch current="admin" />}
+        onLinkClick={guardLink}
         railFoot={<ManagedRailFoot storeName={storeName} />}
         banners={
           <>
@@ -225,7 +230,9 @@ export function ManagedStoreShell() {
         )
       }}
     >
-      <ManagedStoreChrome backState={backState} />
+      <UnsavedChangesGuardProvider>
+        <ManagedStoreChrome backState={backState} />
+      </UnsavedChangesGuardProvider>
     </VendorAccountProvider>
   )
 }

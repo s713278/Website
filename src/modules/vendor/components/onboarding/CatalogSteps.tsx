@@ -35,10 +35,11 @@ import {
   selectProductLimit,
   selectProductLimitReached,
   selectStoreIsSubmitted,
-  useOnboardingStore,
 } from '../../store/onboarding-store'
+import { useContextOnboardingStore } from '../../store/onboarding-store-context'
 import { ONBOARDING_CONFIG, type ValidationIssue } from '../../types/onboarding'
 import { AuthorCategoryForm, AuthorProductForm } from './CatalogAuthoring'
+import { useSetupCopy } from './setup-copy'
 import { CategoryPanel, ChoiceCard, choiceGrid, FieldError, FieldLabel, MoreTilesLoading, LoadMoreButton, type RequestConfirmation } from './StepPrimitives'
 
 type CatalogStepProps = {
@@ -238,10 +239,10 @@ export function BusinessStep({ issues, onUseSample: offerSample, readOnly = fals
   /** A submitted store: the saved type stays put, but the list can still be browsed. */
   readOnly?: boolean
 }) {
-  const draft = useOnboardingStore((state) => state.draft)
+  const draft = useContextOnboardingStore((state) => state.draft)
   // A submitted store keeps its catalog source, so the sample switch is not offered.
   const onUseSample = readOnly ? undefined : offerSample
-  const changeBusinessType = useOnboardingStore((state) => state.changeBusinessType)
+  const changeBusinessType = useContextOnboardingStore((state) => state.changeBusinessType)
   const feedback = useOnboardingFeedback()
   const references = useBusinessTypeReferences(draft.catalogSource)
   const firstLoad = useFirstLoad(references.loading || Boolean(references.error))
@@ -419,22 +420,25 @@ function useRevealAuthored(loadingMore: boolean) {
   }
 }
 
-export function CategoryStep({ issues, confirm, onUseSample }: CatalogStepProps) {
-  const draft = useOnboardingStore((state) => state.draft)
-  const updateDraft = useOnboardingStore((state) => state.updateDraft)
-  const removePendingEntry = useOnboardingStore((state) => state.removePendingEntry)
+export function CategoryStep({ issues, confirm, onUseSample, requiresBusinessType = true }: CatalogStepProps & {
+  /** Ask an unsubmitted store for its business type first, as a vendor's setup does. */
+  requiresBusinessType?: boolean
+}) {
+  const draft = useContextOnboardingStore((state) => state.draft)
+  const updateDraft = useContextOnboardingStore((state) => state.updateDraft)
+  const removePendingEntry = useContextOnboardingStore((state) => state.removePendingEntry)
   const [search, setSearch] = useState('')
   const feedback = useOnboardingFeedback()
   // The limit gates the projected account total: draft plus what the account already holds.
-  const categoryLimitReached = useOnboardingStore(selectCategoryLimitReached)
-  const isCategoryAssigned = useOnboardingStore((state) => state.isCategoryAssigned)
+  const categoryLimitReached = useContextOnboardingStore(selectCategoryLimitReached)
+  const isCategoryAssigned = useContextOnboardingStore((state) => state.isCategoryAssigned)
   const savedCategories = useSavedCatalog().categories
   const liveApi = isLiveApi()
-  const createControlVisible = useOnboardingStore(
+  const createControlVisible = useContextOnboardingStore(
     (state) => selectCatalogPolicy(state, { liveApi }).createControlVisible,
   )
   const businessTypeId = draft.business.businessType?.id ?? null
-  const submitted = useOnboardingStore(selectStoreIsSubmitted)
+  const submitted = useContextOnboardingStore(selectStoreIsSubmitted)
   const references = useCategoryReferences(draft.catalogSource)
   const firstLoad = useFirstLoad(references.loading || Boolean(references.error))
   const query = search.trim().toLowerCase()
@@ -498,7 +502,7 @@ export function CategoryStep({ issues, confirm, onUseSample }: CatalogStepProps)
 
   // Step 3 still collects business type (vendor reporting); categories load as a flat catalog.
   // A submitted store's type is locked, so one its record does not name must not block the step.
-  if (!businessTypeId && !submitted) {
+  if (requiresBusinessType && !businessTypeId && !submitted) {
     return <EmptyState title="Choose a business type first" description="Return to Step 3, then pick categories from the full catalog." />
   }
   if (firstLoad) {
@@ -614,10 +618,11 @@ function ProductCategoryPicker({
   onToggle: (event: ToggleEvent<HTMLDetailsElement>) => void
   createControlVisible: boolean
 }) {
-  const draft = useOnboardingStore((state) => state.draft)
-  const productMeasurementCatalog = useOnboardingStore((state) => state.productMeasurementCatalog)
-  const updateDraft = useOnboardingStore((state) => state.updateDraft)
-  const removePendingEntry = useOnboardingStore((state) => state.removePendingEntry)
+  const draft = useContextOnboardingStore((state) => state.draft)
+  const copy = useSetupCopy()
+  const productMeasurementCatalog = useContextOnboardingStore((state) => state.productMeasurementCatalog)
+  const updateDraft = useContextOnboardingStore((state) => state.updateDraft)
+  const removePendingEntry = useContextOnboardingStore((state) => state.removePendingEntry)
   // A closed panel shows only its selected count, which the draft holds, so its products
   // are read when it is first opened and kept for every reopening after that.
   const [opened, setOpened] = useState(open)
@@ -628,12 +633,12 @@ function ProductCategoryPicker({
   // the search box is not unmounted under a vendor typing in it.
   const firstLoad = useFirstLoad(references.loading || Boolean(references.error))
   const [search, setSearch] = useState('')
-  const isProductAssigned = useOnboardingStore((state) => state.isProductAssigned)
+  const isProductAssigned = useContextOnboardingStore((state) => state.isProductAssigned)
   const savedProducts = useSavedCatalog().products
   // Only an optional extra is marked: a pick not saved yet once this category holds a saved product.
   const isExtra = (productId: number) => savedProducts.some((item) => item.categoryId === categoryId)
     && !savedProducts.some((item) => item.id === productId)
-  const productLimitReached = useOnboardingStore(selectProductLimitReached)
+  const productLimitReached = useContextOnboardingStore(selectProductLimitReached)
   const query = search.trim().toLowerCase()
   const selectedForCategory = draft.products.filter((item) => item.categoryId === categoryId)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -655,9 +660,7 @@ function ProductCategoryPicker({
   const toggle = (product: ProductReference) => {
     const choice = catalogChoiceState(draft.products, product.id)
     if (choice.chosen && isProductAssigned(product.id)) {
-      onRefusal(
-        `${product.name} is saved. Set inactive in the next step.`,
-      )
+      onRefusal(copy.productSaved(product.name))
       return
     }
     // The step states the limit above every category, so a refused pick adds no second copy.
@@ -814,9 +817,9 @@ function ProductCategoryPicker({
  * sits under the picker, since a select cannot live inside a button.
  */
 function PendingProductCard({ productId, extra, onRemove, ref }: { productId: number; extra: boolean; onRemove: () => void; ref?: Ref<HTMLDivElement> }) {
-  const product = useOnboardingStore((state) => state.draft.products.find((item) => item.id === productId))
-  const measurementCatalog = useOnboardingStore((state) => state.measurementCatalog)
-  const setPendingProductMeasurement = useOnboardingStore((state) => state.setPendingProductMeasurement)
+  const product = useContextOnboardingStore((state) => state.draft.products.find((item) => item.id === productId))
+  const measurementCatalog = useContextOnboardingStore((state) => state.measurementCatalog)
+  const setPendingProductMeasurement = useContextOnboardingStore((state) => state.setPendingProductMeasurement)
   if (!product) return null
   const entry = measurementCatalog.find((item) => item.id === product.measurementId)
   const selectId = `pending-product-measurement-${productId}`
@@ -895,22 +898,23 @@ export function ProductStep({ issues, confirm, onUseSample, markMissing = false 
   markMissing?: boolean
 }) {
   const feedback = useOnboardingFeedback()
+  const copy = useSetupCopy()
   const setBlocked = (message: string | null) => {
     if (message) feedback.show(message, 'warning')
     else feedback.clear()
   }
   // Only saved categories offer products: a pick under an unsaved one waits, hidden, for it.
-  const draft = useOnboardingStore((state) => state.draft)
+  const draft = useContextOnboardingStore((state) => state.draft)
   const saved = useSavedCatalog()
   const { categories, products } = useMemo(() => stepCatalog(5, draft, saved), [draft, saved])
   const missing = useMemo(
     () => markMissing ? categoriesWithoutProducts({ categories, products }) : [],
     [markMissing, categories, products],
   )
-  const productLimit = useOnboardingStore(selectProductLimit)
-  const productLimitReached = useOnboardingStore(selectProductLimitReached)
+  const productLimit = useContextOnboardingStore(selectProductLimit)
+  const productLimitReached = useContextOnboardingStore(selectProductLimitReached)
   const liveApi = isLiveApi()
-  const createControlVisible = useOnboardingStore(
+  const createControlVisible = useContextOnboardingStore(
     (state) => selectCatalogPolicy(state, { liveApi }).createControlVisible,
   )
   const categoryIds = useMemo(() => categories.map((category) => category.id), [categories])
@@ -918,13 +922,13 @@ export function ProductStep({ issues, confirm, onUseSample, markMissing = false 
   const { openId, onToggle } = useSingleOpen(categoryIds, missing[0])
 
   if (!categories.length) {
-    return <EmptyState title="Choose categories first" description="Return to Step 4 to select at least one category." />
+    return <EmptyState title="Choose categories first" description={copy.chooseCategoriesFirst} />
   }
 
   return (
     <div className="space-y-4">
       {productLimitReached ? (
-        <StepNotice message={`You've reached your plan's limit of ${productLimit} products, counting those already saved to your store.`} />
+        <StepNotice message={copy.productLimitReached(productLimit)} />
       ) : null}
       <div id="products" className="space-y-3">
         {categories.map((category) => (

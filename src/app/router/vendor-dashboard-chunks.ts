@@ -26,6 +26,9 @@ export const loadVendorPlanPage = pageChunk(() => import('@/modules/vendor/pages
 export const loadVendorStorefrontPage = pageChunk(() => import('@/modules/vendor/pages/VendorStorefrontPage'))
 export const loadVendorSettingsPage = pageChunk(() => import('@/modules/vendor/pages/VendorSettingsPage'))
 
+/** An administrator's setup of a managed store; a vendor's own setup is `/onboarding`. */
+export const loadManagedSetupPage = pageChunk(() => import('@/modules/admin/pages/ManagedSetupPage'))
+
 /**
  * Starts fetching the dashboard chunks while sign-in still waits for the vendor context, so
  * navigation finds them loaded. Never rejects: a failure is left for the real `lazy()` load
@@ -64,7 +67,7 @@ function vendorPageLoader(pathname: string): (() => Promise<unknown>) | null {
   const pages: Record<string, () => Promise<unknown>> = {
     customers: loadVendorCustomersPage,
     products: loadVendorProductsPage,
-    ...(managed ? {} : { plan: loadVendorPlanPage }),
+    ...(managed ? { setup: loadManagedSetupPage } : { plan: loadVendorPlanPage }),
     storefront: loadVendorStorefrontPage,
     settings: loadVendorSettingsPage,
   }

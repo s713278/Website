@@ -150,7 +150,12 @@ export function MarketingHeader() {
                 <HeaderActionButton key={action.label} action={action} newTab />
               ))}
             </div>
-            <AccountMenu storeHref={storeHref} onSignOut={() => setOpen(false)} />
+            <AccountMenu
+              onStorefront={false}
+              storeHref={storeHref}
+              dashboardInBar={actions.some((action) => action.kind === 'dashboard')}
+              onSignOut={() => setOpen(false)}
+            />
             <button
               type="button"
               className="inline-flex size-10 items-center justify-center rounded-full border border-slate-200 xl:hidden"

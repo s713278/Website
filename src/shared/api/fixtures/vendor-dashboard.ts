@@ -16,22 +16,15 @@ import { ApiError } from '@mithra/api-client'
 import {
   consumeDemoFailure,
   demoBillingContextFields,
+  demoCatalog,
   demoOrders,
   demoProfile,
-  demoSizes,
+  demoProductImage,
   demoSubscriptions,
+  isManagedDemoStore,
 } from './demo-state'
-import { DEMO_PLATFORM_VENDORS, type PlatformVendorWire } from './platform-vendors'
+import { findDemoPlatformVendor } from './platform-vendors'
 import { DEMO_ORDER_ITEMS, DEMO_VENDOR_CONTEXT } from './vendor-dashboard-seed'
-
-const NUMERIC_VENDOR_ID = /^[1-9]\d*$/
-
-function findDemoPlatformVendor(vendorId: string | number): PlatformVendorWire | null {
-  const raw = String(vendorId).trim()
-  if (!NUMERIC_VENDOR_ID.test(raw)) return null
-  const numericId = Number(raw)
-  return DEMO_PLATFORM_VENDORS.find((vendor) => vendor.vendor_id === numericId) ?? null
-}
 
 function demoStoreSlug(name: string): string {
   return name
@@ -98,7 +91,7 @@ export function demoVendorContext(vendorId: string | number) {
   const id = String(vendorId).trim()
   const { subscription } = demoBillingContextFields(id)
 
-  if (NUMERIC_VENDOR_ID.test(id)) {
+  if (isManagedDemoStore(id)) {
     const platformVendor = findDemoPlatformVendor(id)
     if (!platformVendor) {
       throw new ApiError('Store not found.', 404, null, `/v1/vendors/${id}/context`, 'not_found')
@@ -107,6 +100,7 @@ export function demoVendorContext(vendorId: string | number) {
     const onboarding = platformVendor.status === 'INACTIVE'
       ? { status: 'IN_PROGRESS', description: 'Store setup is in progress.', next_step: 4 }
       : DEMO_VENDOR_CONTEXT.onboarding
+    const catalog = demoCatalog(id)
     return envelope({
       ...DEMO_VENDOR_CONTEXT,
       vendor_id: id,
@@ -119,6 +113,13 @@ export function demoVendorContext(vendorId: string | number) {
         ...DEMO_VENDOR_CONTEXT.subscription,
         ...subscription,
         status: platformVendor.subscription_status ?? 'INACTIVE',
+        // Switched-off sizes still use the allowance, as they do live.
+        usage: {
+          categories: catalog.categories.length,
+          products: catalog.products.length,
+          skus: catalog.sizes.length,
+          images: catalog.products.filter((product) => demoProductImage(String(product.id))).length,
+        },
       },
     })
   }
@@ -258,11 +259,18 @@ export function demoVendorInsights() {
   })
 }
 
-/** The SKU list, in the paginated container `/products/skus` really answers with. */
-export function demoVendorSizes() {
+/**
+ * The SKU list, in the paginated container `/products/skus` really answers with.
+ *
+ * A managed store's list leaves out switched-off sizes, as live does. The regular demo vendor's
+ * keeps its seeded one, so the Off state can be shown.
+ */
+export function demoVendorSizes(vendorId: string | number = DEMO_VENDOR_CONTEXT.vendor_id) {
   consumeDemoFailure()
 
-  const rows = demoSizes()
+  const rows = demoCatalog(vendorId).sizes
+    .filter((size) => size.is_active !== false || !isManagedDemoStore(vendorId))
+    .map((size) => ({ ...size }))
   return envelope({
     result: rows,
     page_number: 0,

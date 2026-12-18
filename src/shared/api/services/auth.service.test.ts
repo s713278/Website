@@ -277,11 +277,11 @@ describe('administrator sign-in', () => {
     expect(session.user.roles).toEqual(['admin'])
   })
 
-  it('makes a vendor who is also an admin active as the admin, keeping the store', async () => {
+  it.each(['customer', 'vendor'] as const)('makes a vendor who is also an admin active as the admin on the %s screen', async (screenRole) => {
     const { authService } = await import('./auth.service')
     verifyOtpResponse = envelope({ mobile_verified: true, roles: ['VENDOR', 'ADMIN'], vendors: [{ vendor_id: 42 }] })
 
-    const session = await authService.verifyOtp({ phone: '9876543210', otp: '1234', role: 'vendor' })
+    const session = await authService.verifyOtp({ phone: '9876543210', otp: '1234', role: screenRole })
 
     expect(session.user.role).toBe('admin')
     expect(session.user.vendorId).toBe('42')
@@ -323,23 +323,25 @@ describe('requestOtp', () => {
 })
 
 describe('demo administrator', () => {
-  it('signs in the reserved number on the vendor screen as vendor and admin', async () => {
+  it('signs in the reserved number on either screen as an administrator with no store', async () => {
     vi.resetModules()
     vi.doMock('../mode', () => ({ isLiveApi: () => false }))
     try {
       const { authService, DEMO_ADMIN_PHONE, DEMO_OTP, isValidMobile } = await import('./auth.service')
       expect(isValidMobile(DEMO_ADMIN_PHONE)).toBe(true)
 
-      const admin = await authService.verifyOtp({ phone: DEMO_ADMIN_PHONE, otp: DEMO_OTP, role: 'vendor' })
-      expect(admin.user.role).toBe('admin')
-      expect([...admin.user.roles].sort()).toEqual(['admin', 'vendor'])
-      expect(admin.user.vendorId).toBeTruthy()
+      for (const role of ['vendor', 'customer'] as const) {
+        const { user } = await authService.verifyOtp({ phone: DEMO_ADMIN_PHONE, otp: DEMO_OTP, role })
+        expect(user).toMatchObject({ role: 'admin', roles: ['admin'], vendors: [] })
+        expect(user.vendorId).toBeUndefined()
+      }
 
       const vendor = await authService.verifyOtp({ phone: '9876543210', otp: DEMO_OTP, role: 'vendor' })
       expect(vendor.user.role).toBe('vendor')
       expect(vendor.user.roles).toEqual(['vendor'])
+      expect(vendor.user.vendorId).toBeTruthy()
 
-      const customer = await authService.verifyOtp({ phone: DEMO_ADMIN_PHONE, otp: DEMO_OTP, role: 'customer' })
+      const customer = await authService.verifyOtp({ phone: '9876543210', otp: DEMO_OTP, role: 'customer' })
       expect(customer.user.roles).toEqual(['customer'])
     } finally {
       vi.doMock('../mode', () => ({ isLiveApi: () => true }))

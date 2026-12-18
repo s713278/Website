@@ -7,8 +7,8 @@ import { measurementLabel } from '../../lib/onboarding-measurement'
 import {
   selectCategoryLimitReached,
   selectProductLimitReached,
-  useOnboardingStore,
 } from '../../store/onboarding-store'
+import { useContextOnboardingStore } from '../../store/onboarding-store-context'
 import { fieldShell } from './StepPrimitives'
 
 /**
@@ -16,7 +16,7 @@ import { fieldShell } from './StepPrimitives'
  * already explains what is saved; repeating it here made a quick add read like a form.
  */
 export function AuthorCategoryForm({ onAdded }: { onAdded: (entry: { id: number; name: string }) => void }) {
-  const addPendingCategory = useOnboardingStore((state) => state.addPendingCategory)
+  const addPendingCategory = useContextOnboardingStore((state) => state.addPendingCategory)
   const [name, setName] = useState('')
   const feedback = useOnboardingFeedback()
   const [nameError, setLocalNameError] = useState<string | null>(null)
@@ -24,7 +24,7 @@ export function AuthorCategoryForm({ onAdded }: { onAdded: (entry: { id: number;
     setLocalNameError(message)
     if (message) feedback.show(message, 'error')
   }
-  const atLimit = useOnboardingStore(selectCategoryLimitReached)
+  const atLimit = useContextOnboardingStore(selectCategoryLimitReached)
   // A disabled field cannot be corrected, so its error would only linger.
   const error = atLimit ? null : nameError
 
@@ -88,10 +88,10 @@ export function AuthorProductForm({
   categoryName: string
   onAdded: (entry: { id: number; name: string }) => void
 }) {
-  const measurementCatalog = useOnboardingStore((state) => state.measurementCatalog)
-  const addPendingProduct = useOnboardingStore((state) => state.addPendingProduct)
+  const measurementCatalog = useContextOnboardingStore((state) => state.measurementCatalog)
+  const addPendingProduct = useContextOnboardingStore((state) => state.addPendingProduct)
   // Authoring a product counts against the same cumulative cap as selecting one.
-  const atLimit = useOnboardingStore(selectProductLimitReached)
+  const atLimit = useContextOnboardingStore(selectProductLimitReached)
   const [name, setName] = useState('')
   const [measurementId, setMeasurementId] = useState<number | null>(
     measurementCatalog[0]?.id ?? null,
