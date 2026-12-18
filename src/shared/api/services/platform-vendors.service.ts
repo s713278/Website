@@ -2,8 +2,6 @@ import { vendorsService } from '@mithra/api-client'
 import { DEMO_PLATFORM_VENDORS, type PlatformVendorWire } from '../fixtures/platform-vendors'
 import { mapPlatformTotal, type PlatformPage } from '../mappers/platform-catalog'
 import {
-  classifyPlatformVendorBillingState,
-  derivePlatformVendorStoreState,
   mapPlatformVendorPage,
   type PlatformVendorRow,
 } from '../mappers/platform-vendors'
@@ -18,30 +16,23 @@ export type PlatformVendorQuery = {
   pageSize: number
   /** Business name, owner name, phone number or vendor id. */
   searchKey?: string
-  /** Optional store state filter. Demo only: the Live contract has no such query parameter. */
+  /** Optional vendor `status` filter: ACTIVE, INACTIVE or SUSPENDED. */
   status?: string
-  /** Optional billing state filter. Demo only: the Live contract has no such query parameter. */
+  /** Optional `subscription_status` filter (wire enum, or NONE for no subscription). */
   subscriptionStatus?: string
 }
 
 function matchesDemoStatus(vendor: PlatformVendorWire, statusFilter: string | undefined): boolean {
   if (!statusFilter) return true
-  const target = statusFilter.toUpperCase()
-  const storeState = derivePlatformVendorStoreState({
-    vendorStatus: vendor.status,
-    approvalStatus: vendor.approval_status,
-  })
-  return storeState === target || vendor.status.toUpperCase() === target
+  return vendor.status.toUpperCase() === statusFilter.toUpperCase()
 }
 
 function matchesDemoBilling(vendor: PlatformVendorWire, billingFilter: string | undefined): boolean {
   if (!billingFilter) return true
   const target = billingFilter.toUpperCase()
   const raw = vendor.subscription_status?.toUpperCase() ?? null
-  if (raw === target) return true
-  const targetBucket = classifyPlatformVendorBillingState(target)
-  const vendorBucket = classifyPlatformVendorBillingState(vendor.subscription_status)
-  return targetBucket !== null && vendorBucket === targetBucket
+  if (target === 'NONE') return raw === null
+  return raw === target
 }
 
 /** The demo's stand-in for backend search & filtering: name/owner/phone/id, store state, billing state. */
@@ -71,13 +62,14 @@ async function read(query: PlatformVendorQuery, config: RequestOptions): Promise
     await demoDelay()
     return demoPage(demoMatches({ searchKey, status, subscriptionStatus }), query)
   }
-  // `name_only` defaults to true, which answers names and ids only. The store-state and
-  // billing-state filters are not in the contract (docs/API_GAPS.md), so they are never sent.
+  // `name_only` defaults to true, which answers names and ids only.
   return vendorsService.list({
     pageNumber: query.page,
     pageSize: query.pageSize,
     name_only: false,
     ...(searchKey ? { search_key: searchKey } : {}),
+    ...(status ? { status } : {}),
+    ...(subscriptionStatus ? { subscription_status: subscriptionStatus } : {}),
   }, config)
 }
 
@@ -91,13 +83,4 @@ async function getTotal(config: RequestOptions = {}): Promise<number | null> {
   return mapPlatformTotal(await read({ page: 0, pageSize: 1 }, config))
 }
 
-/**
- * Whether the list can filter by store state and billing state. Only Demo can: the Live
- * `GET /v1/vendors/` has no such query parameters yet, so offering the filters there would
- * be controls that silently do nothing.
- */
-function supportsStateFilters(): boolean {
-  return !isLiveApi()
-}
-
-export const platformVendorsService = { list, getTotal, supportsStateFilters }
+export const platformVendorsService = { list, getTotal }

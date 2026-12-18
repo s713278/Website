@@ -56,14 +56,14 @@ describe('admin vendor list presentation helpers', () => {
     expect(readAdminVendorsListState({
       vendorsList: {
         searchKey: 'Pickle',
-        status: 'OPEN',
+        status: 'ACTIVE',
         subscriptionStatus: 'ACTIVE',
         page: 2,
         pageSize: 20,
       },
     })).toEqual({
       searchKey: 'Pickle',
-      status: 'OPEN',
+      status: 'ACTIVE',
       subscriptionStatus: 'ACTIVE',
       page: 2,
       pageSize: 20,

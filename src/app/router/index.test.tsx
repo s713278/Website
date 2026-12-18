@@ -494,14 +494,14 @@ describe('managed store routes (/admin/stores/:vendorId/*)', () => {
     await screen.findByRole('link', { name: 'Sample Pickle House' })
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search vendors' }), { target: { value: 'Pickle' } })
-    fireEvent.change(screen.getByLabelText('Store state'), { target: { value: 'OPEN' } })
-    fireEvent.change(screen.getByLabelText('Billing state'), { target: { value: 'ACTIVE' } })
+    fireEvent.change(screen.getByLabelText('Store status'), { target: { value: 'ACTIVE' } })
+    fireEvent.change(screen.getByLabelText('Subscription status'), { target: { value: 'ACTIVE' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(listVendors.mock.lastCall?.[0]).toEqual({
       page: 0,
       pageSize: 10,
       searchKey: 'Pickle',
-      status: 'OPEN',
+      status: 'ACTIVE',
       subscriptionStatus: 'ACTIVE',
     }))
 
@@ -532,12 +532,12 @@ describe('managed store routes (/admin/stores/:vendorId/*)', () => {
       page: 1,
       pageSize: 20,
       searchKey: 'Pickle',
-      status: 'OPEN',
+      status: 'ACTIVE',
       subscriptionStatus: 'ACTIVE',
     }))
     expect((screen.getByRole('searchbox', { name: 'Search vendors' }) as HTMLInputElement).value).toBe('Pickle')
-    expect((screen.getByLabelText('Store state') as HTMLSelectElement).value).toBe('OPEN')
-    expect((screen.getByLabelText('Billing state') as HTMLSelectElement).value).toBe('ACTIVE')
+    expect((screen.getByLabelText('Store status') as HTMLSelectElement).value).toBe('ACTIVE')
+    expect((screen.getByLabelText('Subscription status') as HTMLSelectElement).value).toBe('ACTIVE')
     expect((screen.getByLabelText('Rows per page') as HTMLSelectElement).value).toBe('20')
   })
 
