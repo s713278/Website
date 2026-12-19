@@ -55,8 +55,8 @@ export type ManagedSetupSection = {
   isDirty: (state: OnboardingStore) => boolean
   /** Why the section is read-only for this store, or `null` when it can be edited. */
   lock: (store: StoreStateInput) => string | null
-  /** While locked it reads nothing and shows only why, since what is saved cannot be read. */
-  hiddenWhileLocked?: boolean
+  /** While locked only its images are read, shown and saved, since the rest cannot be read. */
+  onlyImagesWhileLocked?: boolean
 }
 
 /** The store's state as it is: a pending approval is never taken for one given. */
@@ -127,10 +127,10 @@ const NOT_OPEN: Record<Exclude<StoreState, 'OPEN'>, string> = {
   SUSPENDED: 'while this store is suspended',
 }
 
-/** Locked unless the store is open. */
+/** Locked unless the store is open, bar the images, which may be why it is not. */
 function lockedUntilOpen(store: StoreStateInput): string | null {
   const state = managedStoreState(store)
-  return state === 'OPEN' ? null : `Store details, including the logo and banner, are locked ${NOT_OPEN[state]}. They unlock once it is open.`
+  return state === 'OPEN' ? null : `Only the logo and banner can be changed ${NOT_OPEN[state]}. Other store details unlock once it is open.`
 }
 
 export const MANAGED_SETUP_SECTIONS: readonly ManagedSetupSection[] = [
@@ -208,7 +208,7 @@ export const MANAGED_SETUP_SECTIONS: readonly ManagedSetupSection[] = [
     validate: (state) => forAdministrator(validateStep(9, state.draft, state.runtime)),
     isDirty: (state) => pendingSteps(state).includes(9),
     lock: lockedUntilOpen,
-    hiddenWhileLocked: true,
+    onlyImagesWhileLocked: true,
   },
 ]
 

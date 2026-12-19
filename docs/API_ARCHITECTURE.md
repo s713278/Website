@@ -1050,8 +1050,9 @@ components, in Live and Demo alike.
   submitted store awaits approval, whether under review or suspended (`awaitingApproval`); for Sizes
   the session then also gives the store a submission, so `SkuStep` shows its read-only state, and a
   save re-checks the lock. Store details are locked unless `managedStoreState`, which never takes a
-  pending approval for one given, is `OPEN`, and while locked read nothing (`hiddenWhileLocked`): the
-  storefront read answers `404` before approval. `ManagedSetupPage` maps each section id to its component.
+  pending approval for one given, is `OPEN`: the storefront read answers `404` before approval. While
+  locked only the logo and banner are read, shown and saved (`onlyImagesWhileLocked`), by upload alone
+  with no storefront write. `ManagedSetupPage` maps each section id to its component.
 - **Delivery and Payments.** Both read `GET /checkout_options` and send the one shared
   `PUT /checkout_options`, built with `checkoutWriteInput`: the section being saved sends its own
   edits and the other section's saved values (its server baseline, never its unsaved edits), so

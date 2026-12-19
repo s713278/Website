@@ -17,6 +17,7 @@ import { useOnboardingFeedback } from '@/modules/vendor/components/onboarding/on
 import { OnboardingFeedbackProvider } from '@/modules/vendor/components/onboarding/OnboardingFeedbackProvider'
 import { DeliveryStep, PaymentStep, SkuStep } from '@/modules/vendor/components/onboarding/OperationsSteps'
 import { SetupCopyContext } from '@/modules/vendor/components/onboarding/setup-copy'
+import { StoreImageInputs } from '@/modules/vendor/components/onboarding/StoreImageInput'
 import { StorefrontStep } from '@/modules/vendor/components/onboarding/StoreSteps'
 import type { RequestConfirmation } from '@/modules/vendor/components/onboarding/StepPrimitives'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
@@ -105,17 +106,20 @@ function ManagedSetupWorkspace() {
   const [searchParams] = useSearchParams()
   const section = managedSetupSection(searchParams.get('section'))
   const {
-    store, locked, hidden, load, retry, imageStates, retryImage, dirtySections, checkoutSaved, saving, save, discardAll,
+    store, locked, onlyImages, imageChosen, load, retry, imageStates, retryImage, dirtySections, checkoutSaved, saving,
+    save, discardAll,
   } = useManagedSetup(section)
   const { hold, guardLink } = useUnsavedChangesGuard()
   const feedback = useOnboardingFeedback()
   const [shown, setShown] = useState<ShownIssues | null>(null)
   const [confirmState, setConfirmState] = useState(CLOSED_CONFIRM)
   const Component = SECTION_SCREENS[section.id]
+  /** What the save bar saves. */
+  const subject = onlyImages ? 'Logo and banner' : section.label
   const description = useStore(store, section.description)
   const withoutCheckout = checkoutSaved ? undefined : section.withoutCheckout
   const saveNote = withoutCheckout?.saveNote ?? section.saveNote
-  const savable = dirtySections.includes(section.id) || withoutCheckout?.savesUntouched
+  const savable = onlyImages ? imageChosen : dirtySections.includes(section.id) || withoutCheckout?.savesUntouched
 
   // The indexes still true of the draft, compared item by item, so typing re-renders only when one is fixed.
   const shownHere = shown?.sectionId === section.id ? shown : null
@@ -177,7 +181,7 @@ function ManagedSetupWorkspace() {
     clearProblems()
     const outcome = await save()
     if (!outcome || outcome.kind === 'ended') return
-    if (outcome.kind === 'saved') return feedback.show(`${section.label} saved.`, 'success')
+    if (outcome.kind === 'saved') return feedback.show(`${subject} saved.`, 'success')
     if (outcome.kind === 'locked') return feedback.show(outcome.message, 'warning')
     const found = outcome.kind === 'failed' ? [outcome.issue] : outcome.issues
     const recheck = outcome.kind === 'invalid' ? section.validate
@@ -187,7 +191,7 @@ function ManagedSetupWorkspace() {
     const toastOnly = outcome.kind === 'invalid' && !marked && found.every(isMissingChoice)
     if (openSection.current !== section) {
       // The administrator has moved on; the edits are still in their section.
-      return feedback.show(`${section.label} not saved. ${found[0].message}`, 'error')
+      return feedback.show(`${subject} not saved. ${found[0].message}`, 'error')
     }
     setShown({ sectionId: section.id, issues: found, recheck, toastOnly })
     // A problem with a whole list, or a failed save, is also announced.
@@ -229,25 +233,35 @@ function ManagedSetupWorkspace() {
             <div className="setup-step-scope @container">
               <p className="-mt-2 mb-4 max-w-2xl text-sm leading-6 text-[var(--md-muted)]">{description}</p>
               {locked ? <div className="mb-4"><StepNotice tone="info" message={locked} /></div> : null}
-              {!hidden && load.status === 'loading' ? <PageLoader label={`Loading ${section.label.toLowerCase()}`} /> : null}
-              {!hidden && load.status === 'failed' ? <LoadError message={load.error} onRetry={retry} /> : null}
-              {!hidden && load.status === 'ready' ? (
+              {load.status === 'loading' ? <PageLoader label={`Loading ${section.label.toLowerCase()}`} /> : null}
+              {load.status === 'failed' ? <LoadError message={load.error} onRetry={retry} /> : null}
+              {load.status === 'ready' ? (
                 // One switch for every control: while a save runs, and while the section is locked.
-                <fieldset disabled={saving || locked !== null} aria-busy={saving || undefined} className="min-w-0 border-0 p-0">
-                  <Component
-                    key={section.id}
-                    issues={issues}
-                    confirm={confirm}
-                    markMissing={missingWork}
-                    imageStates={imageStates}
-                    onRetryImage={retryImage}
-                  />
+                <fieldset disabled={saving || (locked !== null && !onlyImages)} aria-busy={saving || undefined} className="min-w-0 border-0 p-0">
+                  {onlyImages ? (
+                    <StoreImageInputs
+                      issues={issues}
+                      savesReachStore
+                      imageStates={imageStates}
+                      onRetryImage={retryImage}
+                      note="Unsaved selections must be chosen again after reload. Saved images can be replaced, but not deleted here."
+                    />
+                  ) : (
+                    <Component
+                      key={section.id}
+                      issues={issues}
+                      confirm={confirm}
+                      markMissing={missingWork}
+                      imageStates={imageStates}
+                      onRetryImage={retryImage}
+                    />
+                  )}
                 </fieldset>
               ) : null}
             </div>
           </DashboardPanel>
 
-          {locked ? null : (
+          {locked && !onlyImages ? null : (
             <div ref={liftToastAboveSaveBar} className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-[var(--vc-radius)] border border-[var(--vc-edge)] bg-white/95 px-4 py-3 shadow-[var(--vc-shadow-lift)] backdrop-blur lg:bottom-4">
               {saveNote ? <p className="min-w-0 flex-1 basis-48 text-xs leading-5 text-[var(--md-muted)]">{saveNote}</p> : null}
               <Button
@@ -256,7 +270,7 @@ function ManagedSetupWorkspace() {
                 pending={saving}
                 onClick={() => void handleSave()}
               >
-                Save {section.label.toLowerCase()}
+                Save {subject.toLowerCase()}
               </Button>
             </div>
           )}

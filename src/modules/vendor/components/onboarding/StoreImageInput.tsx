@@ -15,6 +15,24 @@ export function StoreImageLoadNotice({ kind, onRetry }: { kind: VendorImageKind;
   return <LoadError message={copy.savedImageLoadFailed(kind)} retryLabel={`Retry ${kind}`} onRetry={onRetry} />
 }
 
+/** The logo and banner inputs, side by side where there is room, with `note` under them. */
+export function StoreImageInputs({ issues, savesReachStore, imageStates, onRetryImage, note }: {
+  issues: ValidationIssue[]
+  savesReachStore: boolean
+  imageStates?: Record<VendorImageKind, ResourceStatus>
+  onRetryImage?: (kind: VendorImageKind) => void
+  note: string
+}) {
+  return (
+    <div className="grid gap-4 pt-1 pb-5 @min-[32rem]:grid-cols-2">
+      {(['logo', 'banner'] as const).map((kind) => (
+        <StoreImageInput key={kind} kind={kind} issues={issues} savesReachStore={savesReachStore} loadState={imageStates?.[kind]} onRetry={onRetryImage ? () => onRetryImage(kind) : undefined} />
+      ))}
+      <p className="text-xs leading-5 text-[var(--ob-ink-soft)] @min-[32rem]:col-span-2">{note}</p>
+    </div>
+  )
+}
+
 export function StoreImageInput({ kind, issues, savesReachStore, loadState = 'loaded', onRetry }: {
   kind: VendorImageKind
   issues: ValidationIssue[]

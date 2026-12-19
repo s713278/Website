@@ -28,7 +28,7 @@ export function useManagedSetup(section: ManagedSetupSection) {
   const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   const locked = section.lock(context)
-  const hidden = locked !== null && Boolean(section.hiddenWhileLocked)
+  const onlyImages = locked !== null && Boolean(section.onlyImagesWhileLocked)
 
   useLayoutEffect(() => {
     session.start()
@@ -39,7 +39,6 @@ export function useManagedSetup(section: ManagedSetupSection) {
 
   // A layout effect, so a section already read this visit paints without a loader frame.
   useLayoutEffect(() => {
-    if (hidden) return
     if (session.open(section)) {
       setView({ sectionId: section.id, status: 'ready' })
       return
@@ -59,18 +58,19 @@ export function useManagedSetup(section: ManagedSetupSection) {
     return () => {
       cancelled = true
     }
-  }, [session, section, attempt, hidden])
+  }, [session, section, attempt, onlyImages])
 
   const imageStates = useStore(session.account, (state) => state.images)
   const unsentImages = useStore(session.account, (state) => state.unsentImages)
   const dirtySections = useStore(session.store, useShallow((state) =>
     unsavedSections(state, { unsentImages }).map((item) => item.id)))
 
+  const imageChosen = useStore(session.store, ({ runtime }) => Boolean(runtime.logoFile || runtime.bannerFile))
   const checkoutSaved = useStore(session.account, (state) => state.checkoutSaved)
 
   const retry = useCallback(() => setAttempt((current) => current + 1), [])
 
-  const retryImage = useCallback((kind: VendorImageKind) => session.retryImage(section, kind), [session, section])
+  const retryImage = useCallback((kind: VendorImageKind) => session.retryImage(kind), [session])
 
   const save = async (): Promise<ManagedSetupSaveOutcome | null> => {
     if (saving) return null
@@ -94,8 +94,10 @@ export function useManagedSetup(section: ManagedSetupSection) {
     store: session.store,
     /** Why the section cannot be edited, or `null`. */
     locked,
-    /** Locked with nothing read, so there is only the reason to show. */
-    hidden,
+    /** Locked except for its images, which can still be changed and saved. */
+    onlyImages,
+    /** Whether an image is chosen and not uploaded yet. */
+    imageChosen,
     // The effect above has not seen a newly opened section yet on its first render.
     load: view.sectionId === section.id ? view : { sectionId: section.id, status: 'loading' as const },
     retry,

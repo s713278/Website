@@ -19,7 +19,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { writesReachAccount } from '../../lib/onboarding-sync'
-import { StoreImageInput } from './StoreImageInput'
+import { StoreImageInputs } from './StoreImageInput'
 import { Button, Input } from '@/shared/components/ui'
 import type { VendorImageKind } from '@/shared/api'
 import { storefrontUrl } from '@/shared/lib/store-link'
@@ -349,16 +349,15 @@ export function StorefrontStep({ issues, imageStates, onRetryImage, savesInPlace
       </Disclosure>
 
       <Disclosure open title="Logo & banner" icon={<ImageIcon className="size-4.5 text-[var(--ob-brand)]" aria-hidden="true" />}>
-        <div className="grid gap-4 pt-1 pb-5 @min-[32rem]:grid-cols-2">
-          {(['logo', 'banner'] as const).map((kind) => (
-            <StoreImageInput key={kind} kind={kind} issues={issues} savesReachStore={reachesStore} loadState={imageStates?.[kind]} onRetry={onRetryImage ? () => onRetryImage(kind) : undefined} />
-          ))}
-          <p className="text-xs leading-5 text-[var(--ob-ink-soft)] @min-[32rem]:col-span-2">
-            {reachesStore
-              ? `Images are optional. ${copy.saveStoreDetails(savesInPlace)} saves your selections. Unsaved selections must be chosen again after reload. Saved images can be replaced, but not deleted here.`
-              : 'Images are optional and stay in this tab for preview only. Choose them again after reload.'}
-          </p>
-        </div>
+        <StoreImageInputs
+          issues={issues}
+          savesReachStore={reachesStore}
+          imageStates={imageStates}
+          onRetryImage={onRetryImage}
+          note={reachesStore
+            ? `Images are optional. ${copy.saveStoreDetails(savesInPlace)} saves your selections. Unsaved selections must be chosen again after reload. Saved images can be replaced, but not deleted here.`
+            : 'Images are optional and stay in this tab for preview only. Choose them again after reload.'}
+        />
       </Disclosure>
     </div>
   )

@@ -877,13 +877,13 @@ describe('Managed Setup Store details', () => {
   })
 
   it.each([
-    [SETTING_UP, /locked while this store is setting up/],
-    [UNDER_REVIEW, /locked while this store is under review/],
-    [REJECTED, /locked because this store was not approved/],
-    [SUSPENDED, /locked while this store is suspended/],
-  ])('reads nothing for store %s and shows only why', async (vendorId, notice) => {
-    const reads = [
-      vi.spyOn(setup, 'getVendorProfile'), vi.spyOn(setup, 'getStorefrontSettings'), vi.spyOn(vendorImagesService, 'getImage'),
+    [SETTING_UP, /Only the logo and banner can be changed while this store is setting up/],
+    [UNDER_REVIEW, /Only the logo and banner can be changed while this store is under review/],
+    [REJECTED, /Only the logo and banner can be changed because this store was not approved/],
+    [SUSPENDED, /Only the logo and banner can be changed while this store is suspended/],
+  ])('lets only the logo and banner of store %s be replaced, reading nothing else', async (vendorId, notice) => {
+    const others = [
+      vi.spyOn(setup, 'getVendorProfile'), vi.spyOn(setup, 'getStorefrontSettings'), vi.spyOn(setup, 'saveStorefront'),
     ]
     open(vendorId)
     await card('Dairy')
@@ -891,9 +891,40 @@ describe('Managed Setup Store details', () => {
     expect(await screen.findByText(notice)).toBeTruthy()
     expect(screen.queryByLabelText('Store name')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Save store details' })).toBeNull()
-    expect(screen.queryByText(/Loading store details/)).toBeNull()
-    expect(within(screen.getByRole('main')).queryByRole('link', { name: 'Settings' })).toBeNull()
-    for (const read of reads) expect(read).not.toHaveBeenCalled()
+    expect(saveButton('logo and banner').disabled).toBe(true)
+
+    choose('logo', LOGO)
+    expect(warnsOnUnload()).toBe(true)
+    await save('logo and banner')
+    expect(await screen.findByText('Logo and banner saved.')).toBeTruthy()
+    expect(screen.getByText('Saved image')).toBeTruthy()
+    expect(await vendorImagesService.getImage(vendorId, 'logo')).toMatch(/^blob:logo\.png/)
+    expect(warnsOnUnload()).toBe(false)
+    expect(saveButton('logo and banner').disabled).toBe(true)
+    for (const call of others) expect(call).not.toHaveBeenCalled()
+  })
+
+  it('asks before an image chosen for a suspended store is dropped', async () => {
+    open(SUSPENDED, '?section=store-details')
+    await screen.findByText(/while this store is suspended/)
+    await screen.findByRole('button', { name: 'Choose banner image' })
+    choose('banner', BANNER)
+    goTo(/^Delivery/)
+    expect(asked()).toBe(true)
+    leave()
+    await waitFor(() => expect(revoked).toEqual(['blob:banner.png-1']))
+    expect(warnsOnUnload()).toBe(false)
+  })
+
+  it('marks a refused image of a suspended store beside it, and saves it on a retry', async () => {
+    vi.spyOn(vendorImagesService, 'uploadImage').mockRejectedValueOnce(new Error('Too busy.'))
+    open(SUSPENDED, '?section=store-details')
+    await screen.findByRole('button', { name: 'Choose banner image' })
+    choose('banner', BANNER)
+    await save('logo and banner')
+    expect((await screen.findAllByText('Banner: Too busy.')).length).toBeGreaterThan(0)
+    await save('logo and banner')
+    expect(await screen.findByText('Logo and banner saved.')).toBeTruthy()
   })
 
   it('locks, and writes nothing, when the store turns out to have closed', async () => {
@@ -906,7 +937,7 @@ describe('Managed Setup Store details', () => {
     vi.spyOn(setup, 'getVendorContext').mockResolvedValue({ ...context, approvalStatus: 'PENDING' })
     otherTabWrote()
     await save('store details')
-    expect((await screen.findAllByText(/locked while this store is under review/)).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText(/changed while this store is under review/)).length).toBeGreaterThan(0)
     await waitFor(() => expect(screen.queryByLabelText('Store name')).toBeNull())
     expect(write).not.toHaveBeenCalled()
     expect(read).not.toHaveBeenCalled()

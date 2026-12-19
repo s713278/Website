@@ -603,24 +603,69 @@ describe('managed setup session: Store details', () => {
     const lock = (vendorStatus: string, approvalStatus: string, nextStep = 11) =>
       STORE_DETAILS.lock({ vendorStatus, approvalStatus, onboarding: { ...submitted, nextStep } })
     expect(lock('ACTIVE', 'APPROVED')).toBeNull()
-    expect(lock('ACTIVE', 'PENDING')).toBe('Store details, including the logo and banner, are locked while this store is under review. They unlock once it is open.')
-    expect(lock('INACTIVE', 'PENDING', 7)).toBe('Store details, including the logo and banner, are locked while this store is setting up. They unlock once it is open.')
+    expect(lock('ACTIVE', 'PENDING')).toBe('Only the logo and banner can be changed while this store is under review. Other store details unlock once it is open.')
+    expect(lock('INACTIVE', 'PENDING', 7)).toBe('Only the logo and banner can be changed while this store is setting up. Other store details unlock once it is open.')
     expect(lock('ACTIVE', 'APPROVED', 7)).toMatch(/while this store is setting up/)
-    expect(lock('ACTIVE', 'REJECTED')).toBe('Store details, including the logo and banner, are locked because this store was not approved. They unlock once it is open.')
-    expect(lock('SUSPENDED', 'APPROVED')).toBe('Store details, including the logo and banner, are locked while this store is suspended. They unlock once it is open.')
+    expect(lock('ACTIVE', 'REJECTED')).toBe('Only the logo and banner can be changed because this store was not approved. Other store details unlock once it is open.')
+    expect(lock('SUSPENDED', 'APPROVED')).toBe('Only the logo and banner can be changed while this store is suspended. Other store details unlock once it is open.')
     expect(lock('SUSPENDED', 'PENDING')).toMatch(/suspended/)
   })
 
-  it('reads and writes nothing while the store is not open', async () => {
-    const reads = spyReads()
+  const CLOSED_STORES = [NO_CHECKOUT, demoStore('ACTIVE', 'PENDING'), demoStore('ACTIVE', 'REJECTED'), demoStore('SUSPENDED', 'REJECTED')]
+
+  it.each(CLOSED_STORES)('reads and replaces only the images of store %s, which is not open', async (id) => {
+    const [profile, settings, image] = spyReads()
     const write = vi.spyOn(setup, 'saveStorefront')
-    for (const id of [NO_CHECKOUT, demoStore('ACTIVE', 'PENDING'), demoStore('ACTIVE', 'REJECTED'), demoStore('SUSPENDED', 'REJECTED')]) {
-      const session = await beginDetails(id)
-      await session.load(STORE_DETAILS)
-      session.retryImage(STORE_DETAILS, 'logo')
-      await expect(session.save(STORE_DETAILS)).resolves.toMatchObject({ kind: 'locked' })
-    }
-    for (const read of reads) expect(read).not.toHaveBeenCalled()
+    const session = await beginDetails(id)
+    await settled()
+    expect(image.mock.calls.map(([, kind]) => kind)).toEqual(['logo', 'banner'])
+    expect(session.open(STORE_DETAILS)).toBe(true)
+
+    choose(session, 'logo', LOGO)
+    expect(isDirty(session)).toBe(true)
+    await expect(session.save(STORE_DETAILS)).resolves.toEqual({ kind: 'saved' })
+    expect(await images.getImage(id, 'logo')).toBe(runtime(session).logoUrl)
+    expect(runtime(session).logoFile).toBeNull()
+    expect(session.account.getState().unsentImages).toEqual([])
+    expect(isDirty(session)).toBe(false)
+    for (const call of [profile, settings, write]) expect(call).not.toHaveBeenCalled()
+  })
+
+  it('keeps the logo stored for a suspended store when its banner is refused, and sends only the banner again', async () => {
+    const session = await beginDetails(CLOSED_STORES[3])
+    choose(session, 'logo', LOGO)
+    choose(session, 'banner', BANNER)
+    const upload = vi.spyOn(images, 'uploadImage')
+      .mockResolvedValueOnce(LOGO_URL).mockRejectedValueOnce(new Error('Too busy.')).mockResolvedValueOnce(BANNER_URL)
+    await expect(session.save(STORE_DETAILS)).resolves.toEqual({
+      kind: 'images-failed', issues: [{ step: 9, field: 'store-banner-file', message: 'Banner: Too busy.' }],
+    })
+    expect(runtime(session)).toMatchObject({ logoFile: null, logoUrl: LOGO_URL, bannerFile: BANNER })
+    await expect(session.save(STORE_DETAILS)).resolves.toEqual({ kind: 'saved' })
+    expect(upload.mock.calls.map(([, kind]) => kind)).toEqual(['logo', 'banner', 'banner'])
+    expect(isDirty(session)).toBe(false)
+  })
+
+  it('discards an image chosen for a store that is not open', async () => {
+    const session = await beginDetails(CLOSED_STORES[3])
+    choose(session, 'banner', BANNER)
+    session.discard(STORE_DETAILS)
+    expect(runtime(session)).toMatchObject({ bannerFile: null, bannerUrl: null })
+    expect(isDirty(session)).toBe(false)
+  })
+
+  it('uploads only the images asked for when a suspended store has opened since', async () => {
+    const id = CLOSED_STORES[3]
+    const session = await beginDetails(id)
+    choose(session, 'logo', LOGO)
+    const context = await setup.getVendorContext(id)
+    vi.spyOn(setup, 'getVendorContext').mockResolvedValue({ ...context, vendorStatus: 'ACTIVE', approvalStatus: 'APPROVED' })
+    const settings = await setup.getStorefrontSettings(STORE)
+    vi.spyOn(setup, 'getStorefrontSettings').mockResolvedValue(settings)
+    const write = vi.spyOn(setup, 'saveStorefront')
+    invalidateVendorContext(id)
+    await expect(session.save(STORE_DETAILS)).resolves.toEqual({ kind: 'saved' })
+    expect(runtime(session).logoFile).toBeNull()
     expect(write).not.toHaveBeenCalled()
   })
 
@@ -635,7 +680,7 @@ describe('managed setup session: Store details', () => {
     contextGoesStale()
 
     await expect(session.save(STORE_DETAILS)).resolves.toEqual({
-      kind: 'locked', message: 'Store details, including the logo and banner, are locked while this store is suspended. They unlock once it is open.',
+      kind: 'locked', message: 'Only the logo and banner can be changed while this store is suspended. Other store details unlock once it is open.',
     })
     for (const call of [...reads, ...writes]) expect(call).not.toHaveBeenCalled()
   })
@@ -650,6 +695,11 @@ describe('managed setup session: Store details', () => {
     })
     const write = vi.spyOn(setup, 'saveStorefront')
     await expect(session.save(STORE_DETAILS)).resolves.toMatchObject({ kind: 'locked' })
+    expect(write).not.toHaveBeenCalled()
+    // The chosen logo is kept, and can still be saved on its own.
+    expect(runtime(session).logoFile).toBe(LOGO)
+    await expect(session.save(STORE_DETAILS)).resolves.toEqual({ kind: 'saved' })
+    expect(isDirty(session)).toBe(false)
     expect(write).not.toHaveBeenCalled()
   })
 
@@ -741,8 +791,8 @@ describe('managed setup session: Store details', () => {
 
     read.mockResolvedValue(LOGO_URL)
     const reads = read.mock.calls.length
-    session.retryImage(STORE_DETAILS, 'banner')
-    session.retryImage(STORE_DETAILS, 'logo')
+    session.retryImage('banner')
+    session.retryImage('logo')
     await settled()
     expect(read.mock.calls.slice(reads).map(([, kind]) => kind)).toEqual(['logo'])
     expect(imageStates(session)).toEqual({ logo: 'loaded', banner: 'loaded' })

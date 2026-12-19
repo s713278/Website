@@ -213,10 +213,11 @@ error. The page title is **Store setup**; the section tabs wrap on narrow screen
 **Locks.** A section's lock follows the store's state, never an assumed approval. Delivery, Payments
 and Sizes are read-only only while approval is awaited (under review, or suspended while it would be
 under review). Store details are locked unless the store is open, because its saved storefront
-cannot be read before then: while locked it reads no profile, storefront or image, shows only the
-reason, and a save that would start after the store stopped being open writes nothing. A locked
-section has no save bar. The logo and banner are changed only here, not on the managed store's
-Settings, so an administrator cannot change them until the store is open.
+cannot be read before then: while locked it reads no profile or storefront, and a save of details
+that would start after the store stopped being open writes nothing. Its logo and banner are the
+exception: they can be replaced in every store state, since an unsuitable one may be why the store is
+under review or suspended, and are then saved on their own (**Save logo and banner**). They are
+changed only here, not on the managed store's Settings. Any other locked section has no save bar.
 
 Its draft lives in an in-memory setup store created per visit (`createOnboardingStore('memory')`),
 keyed by store and administrator: a different store or a different signed-in person starts a new one,

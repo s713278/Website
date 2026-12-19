@@ -9,7 +9,7 @@ import {
   type FieldEdits,
 } from '@/modules/vendor/lib/onboarding-draft-merge'
 import { mergeRuntimeRecord, mergeRuntimeValue } from '@/modules/vendor/lib/onboarding-freshness'
-import { ImageSaveError } from '@/modules/vendor/lib/onboarding-images'
+import { ImageSaveError, savePendingImages } from '@/modules/vendor/lib/onboarding-images'
 import { checkoutWriteInput, completedBefore, stepSnapshot, type AccountStep, type SavedBaselines } from '@/modules/vendor/lib/onboarding-progress'
 import { invalidateOnboardingResources, setOnboardingResource } from '@/modules/vendor/lib/onboarding-resource-cache'
 import {
@@ -136,6 +136,9 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
   const isCurrent = () => active && ownerSignedIn()
 
   const lockOf = (section: ManagedSetupSection) => context && section.lock(context)
+
+  /** Locked, with its images still to be read and changed. */
+  const onlyImages = (section: ManagedSetupSection) => Boolean(section.onlyImagesWhileLocked && lockOf(section))
 
   /** Payment details and WhatsApp numbers live outside the draft: as typed, unless given. */
   const writeDraft = (
@@ -271,12 +274,18 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
   }
 
   const missingReads = (section: ManagedSetupSection) => {
+    if (onlyImages(section)) return []
     const now = pageAwayEpoch(vendorId)
     return section.resources.filter((resource) => readAt[resource] !== now)
   }
 
+  /** Images whose read has not begun since the page was last away. */
+  const missingImages = (section: ManagedSetupSection) =>
+    section.usesImages ? IMAGE_KINDS.filter((kind) => imageReadAt[kind] !== pageAwayEpoch(vendorId)) : []
+
   const isLoaded = (section: ManagedSetupSection) => context !== null && vendorContextIsCurrent(vendorId)
-    && !missingReads(section).length && (measurementsLoaded || !section.usesMeasurements)
+    && !missingReads(section).length && !missingImages(section).length
+    && (measurementsLoaded || !section.usesMeasurements)
 
   /** Read what the section still needs and merge it in. Rejects if a read fails, applying none. */
   const load = async (section: ManagedSetupSection): Promise<void> => {
@@ -286,10 +295,9 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
       applyContext(fresh)
     }
     for (;;) {
-      if (section.hiddenWhileLocked && (!context || lockOf(section))) return
-      if (section.usesImages) {
-        for (const kind of IMAGE_KINDS) if (imageReadAt[kind] !== pageAwayEpoch(vendorId)) readImage(kind)
-      }
+      if (section.onlyImagesWhileLocked && !context) return
+      for (const kind of missingImages(section)) readImage(kind)
+      if (onlyImages(section)) return
       const missing = missingReads(section)
       const now = pageAwayEpoch(vendorId)
       const startedAt = writes
@@ -407,8 +415,27 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
     }
   }
 
+  /** Upload the chosen images and send nothing else, as the section's details are locked. */
+  const saveOnlyImages = async (section: ManagedSetupSection): Promise<ManagedSetupSaveOutcome> => {
+    try {
+      await savePendingImages(vendorId, store.getState().runtime, { isCurrent, onUploaded: recordUpload })
+      return isCurrent() ? { kind: 'saved' } : { kind: 'ended' }
+    } catch (error) {
+      if (!isCurrent()) return { kind: 'ended' }
+      if (!(error instanceof ImageSaveError)) return failure(section, error)
+      rereadFailedImages(error)
+      return { kind: 'images-failed', issues: error.issues }
+    } finally {
+      accountWritten(section, false)
+      // Stored by the upload itself, so no save of the details is still to carry them.
+      account.setState({ unsentImages: [] })
+    }
+  }
+
   const save = async (section: ManagedSetupSection): Promise<ManagedSetupSaveOutcome> => {
     if (!isCurrent()) return { kind: 'ended' }
+    // As it was when saving was asked for: images only, even if the store turns out to be open by now.
+    const imagesOnly = onlyImages(section)
     // Another tab or device may have changed the account while this page was away.
     if (!isLoaded(section)) {
       try {
@@ -418,6 +445,7 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
       }
     }
     if (!isCurrent() || !context) return { kind: 'ended' }
+    if (imagesOnly) return saveOnlyImages(section)
     const locked = section.lock(context)
     if (locked) return { kind: 'locked', message: locked }
     const issues = section.validate(store.getState())
@@ -456,7 +484,10 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
       if (!isCurrent()) return { kind: 'ended' }
       // Store details also stop when the store stops being open part way.
       const lockedNow = section.usesImages && lockOf(section)
-      return lockedNow ? { kind: 'locked', message: lockedNow } : failure(section, error)
+      if (!lockedNow) return failure(section, error)
+      // Any image uploaded first is stored, and no details can follow it now.
+      account.setState({ unsentImages: [] })
+      return { kind: 'locked', message: lockedNow }
     }
     accountWritten(section, authored)
     if (!isCurrent()) return { kind: 'ended' }
@@ -538,8 +569,8 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
     },
     load,
     /** Read one image again after its read failed. */
-    retryImage(section: ManagedSetupSection, kind: VendorImageKind) {
-      if (isCurrent() && !lockOf(section) && account.getState().images[kind] === 'failed') readImage(kind)
+    retryImage(kind: VendorImageKind) {
+      if (isCurrent() && account.getState().images[kind] === 'failed') readImage(kind)
     },
     save,
     discard,
