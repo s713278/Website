@@ -1086,7 +1086,12 @@ describe('resumedCatalogFingerprints', () => {
 })
 
 describe('persistStep Step 9 writes', () => {
-  afterEach(() => vi.restoreAllMocks())
+  // Demo writes to its own store and sends nothing.
+  beforeEach(() => { vi.stubEnv('VITE_USE_API', 'true') })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
 
   const step9Draft = (): VendorOnboardingDraftV1 => {
     const empty = createEmptyOnboardingDraft()
