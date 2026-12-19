@@ -1,3 +1,4 @@
+import { administratorMessage } from '@/modules/admin/lib/managed-setup-copy'
 import type { RequestConfirmation } from '@/modules/vendor/components/onboarding/StepPrimitives'
 import { defaultUnitForMeasurement, type MeasurementCatalog } from '@/modules/vendor/lib/onboarding-measurement'
 import { pendingSteps, type AccountStep } from '@/modules/vendor/lib/onboarding-progress'
@@ -53,12 +54,8 @@ export function awaitingApproval(store: StoreStateInput): 'UNDER_REVIEW' | 'SUSP
   return state === 'SUSPENDED' && stateOf({ ...store, vendorStatus: 'ACTIVE' }) === 'UNDER_REVIEW' ? state : null
 }
 
-/** The shared validation speaks to a vendor about their own plan and store. */
 function forAdministrator(issues: ValidationIssue[]): ValidationIssue[] {
-  return issues.map((item) => ({
-    ...item,
-    message: item.message.replace(/^Your plan/, 'This store’s plan').replace('to your store', 'to this store'),
-  }))
+  return issues.map((item) => ({ ...item, message: administratorMessage(item.message) }))
 }
 
 function validateCatalogStep(step: 4 | 5 | 6, state: OnboardingStore): ValidationIssue[] {

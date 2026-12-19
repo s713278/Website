@@ -5,27 +5,31 @@ import { LoadError } from '@/shared/components/LoadError'
 import type { VendorImageKind } from '@/shared/api'
 import { cn } from '@/lib/utils'
 import { imageSelectionError, VENDOR_IMAGE_ACCEPT } from '../../lib/onboarding-images'
-import { useOnboardingStore } from '../../store/onboarding-store'
+import { useContextOnboardingStore } from '../../store/onboarding-store-context'
 import type { ValidationIssue } from '../../types/onboarding'
 import type { ResourceStatus } from '../../lib/onboarding-resume'
+import { useSetupCopy } from './setup-copy'
 
 export function StoreImageLoadNotice({ kind, onRetry }: { kind: VendorImageKind; onRetry: () => void }) {
-  return <LoadError message={`Could not load your saved ${kind}. You can continue without its preview.`} retryLabel={`Retry ${kind}`} onRetry={onRetry} />
+  const copy = useSetupCopy()
+  return <LoadError message={copy.savedImageLoadFailed(kind)} retryLabel={`Retry ${kind}`} onRetry={onRetry} />
 }
 
-export function StoreImageInput({ kind, issues, live, loadState = 'loaded', onRetry }: {
+export function StoreImageInput({ kind, issues, savesReachStore, loadState = 'loaded', onRetry }: {
   kind: VendorImageKind
   issues: ValidationIssue[]
-  live: boolean
+  /** Whether saving sends the chosen image to the store, rather than only previewing it here. */
+  savesReachStore: boolean
   loadState?: ResourceStatus
   onRetry?: () => void
 }) {
+  const copy = useSetupCopy()
   const inputRef = useRef<HTMLInputElement>(null)
   const chooseButtonRef = useRef<HTMLButtonElement>(null)
   const [selectionError, setSelectionError] = useState<string | null>(null)
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
-  const runtime = useOnboardingStore((state) => state.runtime)
-  const setImage = useOnboardingStore((state) => state.setImage)
+  const runtime = useContextOnboardingStore((state) => state.runtime)
+  const setImage = useContextOnboardingStore((state) => state.setImage)
   const isLogo = kind === 'logo'
   const file = isLogo ? runtime.logoFile : runtime.bannerFile
   const url = isLogo ? runtime.logoUrl : runtime.bannerUrl
@@ -39,7 +43,7 @@ export function StoreImageInput({ kind, issues, live, loadState = 'loaded', onRe
     if (!chosen) return
     const invalid = imageSelectionError(chosen)
     if (invalid) {
-      setSelectionError(invalid)
+      setSelectionError(copy.imageProblem(invalid))
       return
     }
     try {
@@ -94,7 +98,7 @@ export function StoreImageInput({ kind, issues, live, loadState = 'loaded', onRe
       </Button>
       <p id={`${id}-formats`} className="mt-2 text-xs text-[var(--ob-ink-soft)]">PNG, JPEG, or GIF · 5 MB max</p>
       <p className="mt-1 text-xs leading-5 text-[var(--ob-ink-soft)]">{isLogo ? 'Your whole logo fits inside the square.' : 'Banner edges may be cropped. Keep important content in the centre.'}</p>
-      {file ? <p className="mt-2 break-all text-xs font-medium">{file.name} · {live ? 'Not saved yet' : 'Preview only'}</p>
+      {file ? <p className="mt-2 break-all text-xs font-medium">{file.name} · {savesReachStore ? 'Not saved yet' : 'Preview only'}</p>
         : url ? <p className="mt-2 text-xs font-medium text-[var(--ob-brand)]">Saved image</p> : null}
       {!file && (loadState === 'idle' || loadState === 'loading') ? <span className="mt-2 inline-flex"><Spinner label={`Loading saved ${kind}`} /></span> : null}
       {!file && loadState === 'failed' && onRetry ? <div className="mt-3"><StoreImageLoadNotice kind={kind} onRetry={onRetry} /></div> : null}

@@ -740,6 +740,7 @@ function RadioCard({
 const SCHEDULE_GROUP_FIELDS = ['fixed-window', 'customer-date-range', 'predefined-days', 'prep-range'] as const
 
 export function DeliveryStep({ issues }: { issues: ValidationIssue[] }) {
+  const copy = useSetupCopy()
   const draft = useContextOnboardingStore((state) => state.draft)
   const updateDraft = useContextOnboardingStore((state) => state.updateDraft)
   const delivery = draft.delivery
@@ -777,7 +778,7 @@ export function DeliveryStep({ issues }: { issues: ValidationIssue[] }) {
           className="grid gap-3 @min-[38rem]:grid-cols-3"
         >
           <RadioCard name="fulfillment" value="HOME_DELIVERY" checked={delivery.fulfillmentType === 'HOME_DELIVERY'} title="Home delivery" description="Deliver orders to customers." onChange={() => setFulfillment('HOME_DELIVERY')} />
-          <RadioCard name="fulfillment" value="STORE_PICKUP" checked={delivery.fulfillmentType === 'STORE_PICKUP'} title="Store pickup" description="Customers collect from your store." onChange={() => setFulfillment('STORE_PICKUP')} />
+          <RadioCard name="fulfillment" value="STORE_PICKUP" checked={delivery.fulfillmentType === 'STORE_PICKUP'} title="Store pickup" description={copy.storePickup} onChange={() => setFulfillment('STORE_PICKUP')} />
           <RadioCard name="fulfillment" value="BOTH" checked={delivery.fulfillmentType === 'BOTH'} title="Both" description="Let customers choose at checkout." onChange={() => setFulfillment('BOTH')} />
         </div>
         <FieldError issues={issues} field="fulfillment" />
@@ -883,6 +884,7 @@ export function DeliveryStep({ issues }: { issues: ValidationIssue[] }) {
 }
 
 export function PaymentStep({ issues }: { issues: ValidationIssue[] }) {
+  const copy = useSetupCopy()
   const draft = useContextOnboardingStore((state) => state.draft)
   const runtime = useContextOnboardingStore((state) => state.runtime)
   const updateDraft = useContextOnboardingStore((state) => state.updateDraft)
@@ -985,7 +987,7 @@ export function PaymentStep({ issues }: { issues: ValidationIssue[] }) {
       {issues.some((item) => item.field === 'payments') ? (
         <div id="payments" aria-describedby="payments-error"><FieldError issues={issues} field="payments" /></div>
       ) : null}
-      <p className="text-xs leading-5 text-[var(--ob-ink-soft)]">Payment details stay only in this tab during prototype mode.</p>
+      {copy.paymentDetailsNote ? <p className="text-xs leading-5 text-[var(--ob-ink-soft)]">{copy.paymentDetailsNote}</p> : null}
     </div>
   )
 }

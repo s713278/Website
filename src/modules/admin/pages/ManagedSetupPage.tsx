@@ -5,6 +5,7 @@ import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { useManagedSetup } from '@/modules/admin/hooks/use-managed-setup'
 import { opensElsewhere, useUnsavedChangesGuard } from '@/modules/admin/hooks/use-unsaved-changes-guard'
+import { ADMINISTRATOR_COPY } from '@/modules/admin/lib/managed-setup-copy'
 import {
   MANAGED_SETUP_SECTIONS,
   managedSetupSection,
@@ -16,7 +17,7 @@ import { CategoryStep, ProductStep } from '@/modules/vendor/components/onboardin
 import { useOnboardingFeedback } from '@/modules/vendor/components/onboarding/onboarding-feedback'
 import { OnboardingFeedbackProvider } from '@/modules/vendor/components/onboarding/OnboardingFeedbackProvider'
 import { SkuStep } from '@/modules/vendor/components/onboarding/OperationsSteps'
-import { SetupCopyContext, type SetupCopy } from '@/modules/vendor/components/onboarding/setup-copy'
+import { SetupCopyContext } from '@/modules/vendor/components/onboarding/setup-copy'
 import type { RequestConfirmation } from '@/modules/vendor/components/onboarding/StepPrimitives'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import { catalogDependencyGaps, stepsNeedingAttention } from '@/modules/vendor/lib/onboarding-catalog-dependencies'
@@ -40,15 +41,6 @@ const SECTION_SCREENS: Record<ManagedSetupSectionId, ComponentType<ManagedSetupS
   categories: ({ issues, confirm }) => <CategoryStep issues={issues} confirm={confirm} requiresBusinessType={false} />,
   products: ProductStep,
   sizes: SkuStep,
-}
-
-/** Setup's shared steps, worded for an administrator, who sees sections instead of step numbers. */
-const ADMINISTRATOR_COPY: SetupCopy = {
-  chooseCategoriesFirst: 'Save at least one category in Categories, then choose its products here.',
-  chooseProductsFirst: 'Save at least one product in Products, then set its sizes here.',
-  productSaved: (name) => `${name} is saved and can’t be removed here.`,
-  productLimitReached: (limit) => `This store has reached its plan’s limit of ${limit} products, counting those already saved.`,
-  sizeLimitReached: 'This store has reached its plan’s limit, counting sizes already saved.',
 }
 
 // The toast sits just above the save bar, pinned or in flow; the fixed lifts apply only while the
