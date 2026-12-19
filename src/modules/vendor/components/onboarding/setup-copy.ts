@@ -12,6 +12,8 @@ export type SetupCopy = {
   storePickup: string
   /** What happens to typed payment details, or `null` to say nothing. */
   paymentDetailsNote: string | null
+  /** A saved bank transfer, which setup does not offer but a managed save keeps. A vendor's setup never holds one. */
+  bankTransferKept: ((isDefault: boolean) => string) | null
   taglineInUse: (tagline: string) => string
   logoFit: string
   savedImageLoadFailed: (kind: VendorImageKind) => string
@@ -29,6 +31,7 @@ const VENDOR_COPY: SetupCopy = {
   sizeLimitReached: 'You’ve reached your plan’s limit, counting sizes already saved to your store.',
   storePickup: 'Customers collect from your store.',
   paymentDetailsNote: 'Payment details stay only in this tab during prototype mode.',
+  bankTransferKept: null,
   taglineInUse: (tagline) => `“${tagline}” is your tagline`,
   logoFit: 'Your whole logo fits inside the square.',
   savedImageLoadFailed: (kind) => `Could not load your saved ${kind}. You can continue without its preview.`,

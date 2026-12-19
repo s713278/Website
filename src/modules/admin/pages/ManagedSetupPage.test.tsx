@@ -526,6 +526,63 @@ describe('Managed Setup Delivery and Payments', () => {
     expect({ ...delivery, payments: before.payments }).toEqual(before)
   })
 
+  describe('with a saved bank transfer, which setup does not offer', () => {
+    const BANK = { account_holder_name: 'Ravi', account_number: '000111222', ifsc_code: 'TEST0000001', bank_name: 'Test Bank' }
+    const note = () => screen.queryByText(/^This store’s bank transfer/)?.textContent
+    /** Saves bank transfer as the store's default method, with cash on delivery beside it when `cash`. */
+    async function openPayments(cash: boolean) {
+      const { schedulingConfig: _config, shippingConfig: _shipping, payments: _payments, ...saved } = (await setup.getCheckoutOptions(OPEN))!
+      await setup.saveCheckoutOptions(OPEN, {
+        ...saved, fulfillmentType: 'BOTH', schedulingStrategy: 'FIXED_WINDOW', fixedWindow: { minDeliveryDays: 1, maxDeliveryDays: 2 },
+        customerSelectDate: { minAdvanceBookingDays: 1, maxAdvanceBookingDays: 14, cutoffTime: '18:00' },
+        predefinedDays: { days: [], maxOrdersPerDay: 25 },
+        instant: { minPrepTimeMinutes: 30, maxPrepTimeMinutes: 60, operatingUntil: '22:00', orderCutoffTime: '21:00' },
+        shippingStrategy: 'FLAT', shipping: { charge: 40, freeDeliveryThreshold: 0 },
+      }, {
+        options: [{ type: 'ONLINE', enabled: true, isDefault: true }, { type: 'CASH_ON_DELIVERY', enabled: cash, isDefault: false }],
+        details: {
+          upiId: '', upiAccountHolderName: '', bankAccountHolderName: BANK.account_holder_name,
+          bankAccountNumber: BANK.account_number, bankIfscCode: BANK.ifsc_code, bankName: BANK.bank_name,
+        },
+      })
+      open(OPEN, '?section=payments')
+      await paymentsLoaded()
+    }
+    const methods = async () => (await setup.getCheckoutOptions(OPEN))!.payments.map(({ type, isDefault }) => [type, isDefault])
+
+    it('says it is kept, offering no control for it and showing none of its details', async () => {
+      await openPayments(true)
+      expect(note()).toBe('This store’s bank transfer is kept as its default and can’t be changed here.')
+      expect(within(screen.getByRole('main')).getAllByRole('checkbox')).toHaveLength(2)
+      for (const detail of Object.values(BANK)) expect(screen.getByRole('main').textContent).not.toContain(detail)
+      expect(saveButton('payments').disabled).toBe(true)
+      expect(warnsOnUnload()).toBe(false)
+    })
+
+    it('stays the default when a method is switched on, until that one is made the default', async () => {
+      await openPayments(false)
+      toggle('Cash on Delivery')
+      await save('payments')
+      expect(await screen.findByText('Payments saved.')).toBeTruthy()
+      expect(await methods()).toEqual([['CASH_ON_DELIVERY', false], ['ONLINE', true]])
+
+      fireEvent.click(screen.getAllByLabelText('Default')[1])
+      expect(note()).toBe('This store’s bank transfer is kept and can’t be changed here.')
+      await save('payments')
+      await waitFor(async () => expect(await methods()).toEqual([['CASH_ON_DELIVERY', true], ['ONLINE', false]]))
+    })
+
+    it('lets every other method be switched off, taking the default back', async () => {
+      await openPayments(true)
+      fireEvent.click(screen.getAllByLabelText('Default')[1])
+      toggle('Cash on Delivery')
+      expect(note()).toContain('as its default')
+      await save('payments')
+      expect(await screen.findByText('Payments saved.')).toBeTruthy()
+      expect(await methods()).toEqual([['ONLINE', true]])
+    })
+  })
+
   it('offers the defaults of a store with no checkout for saving, without counting them as unsaved', async () => {
     open(SETTING_UP, '?section=delivery')
     await deliveryLoaded()
@@ -714,31 +771,25 @@ describe('Managed Setup Store details', () => {
     URL.revokeObjectURL = vi.fn((url: string) => { revoked.push(url) })
   })
 
-  it('edits every part, saved with the storefront write alone, and shows the new name at once', async () => {
-    const before = await setup.getStorefrontSettings(OPEN)
-    const typeSave = vi.spyOn(setup, 'saveBusinessType')
+  it('opens on the saved values in the administrator\'s words, with nothing to save', async () => {
     open(OPEN, '?section=store-details')
     await loaded()
     expect(field('Store name').value).toBe('Sample Pickle House')
     expect(saveButton('store details').disabled).toBe(true)
     expect(screen.queryByText(/preview only|your (whole )?(logo|banner|store)/i)).toBeNull()
     expect(screen.queryByLabelText('Storefront preview')).toBeNull()
+  })
 
+  it('edits the name and contact details, saved with the storefront write alone', async () => {
+    const typeSave = vi.spyOn(setup, 'saveBusinessType')
+    open(OPEN, '?section=store-details')
+    await loaded()
     enter('Store name', 'Renamed Pickles')
     enter('Tagline (optional)', 'Fresh daily')
     enter('Business location', 'Hyderabad')
     enter('Order WhatsApp', '9123456780')
     enter('Support WhatsApp (optional)', '9123456781')
     enter('Instagram (optional)', 'renamed_pickles')
-    pick('Minimal')
-    pick('Lora')
-    enter('Primary', '#123456')
-    press('square')
-    press('flat')
-    enter('Welcome message (optional)', 'Hello')
-    enter('Announcement bar (optional)', 'Closed on Monday')
-    enter('Hero badge 1', 'Small batch')
-    fireEvent.click(screen.getByLabelText(/Hygienic & safe/))
     await save('store details')
 
     expect(await screen.findByText('Store details saved.')).toBeTruthy()
@@ -750,15 +801,50 @@ describe('Managed Setup Store details', () => {
     expect(after).toMatchObject({
       storeName: 'Renamed Pickles', tagline: 'Fresh daily', businessLocation: 'Hyderabad',
       orderWhatsapp: '+919123456780', supportWhatsapp: '+919123456781',
-      welcomeMessage: 'Hello', announcementBar: 'Closed on Monday', heroBadges: ['Small batch', 'Order direct'],
-      theme: { primaryColor: '#123456', fontFamily: 'Lora', buttonShape: 'SQUARE', cardStyle: 'FLAT' },
     })
     expect(after.instagram).toContain('renamed_pickles')
-    expect(after.theme.backgroundColor).not.toBe(before.theme.backgroundColor)
-    expect(after.trustStrip.map((badge) => badge.title)).toEqual(['Local business'])
+  })
 
+  it('edits the look', async () => {
+    const before = await setup.getStorefrontSettings(OPEN)
+    open(OPEN, '?section=store-details')
+    await loaded()
+    pick('Minimal')
+    pick('Lora')
+    enter('Primary', '#123456')
+    press('square')
+    press('flat')
+    await save('store details')
+    expect(await screen.findByText('Store details saved.')).toBeTruthy()
+    const { theme } = await setup.getStorefrontSettings(OPEN)
+    expect(theme).toMatchObject({ primaryColor: '#123456', fontFamily: 'Lora', buttonShape: 'SQUARE', cardStyle: 'FLAT' })
+    expect(theme.backgroundColor).not.toBe(before.theme.backgroundColor)
+  })
+
+  it('edits the messages, badges and trust strip', async () => {
+    open(OPEN, '?section=store-details')
+    await loaded()
+    enter('Welcome message (optional)', 'Hello')
+    enter('Announcement bar (optional)', 'Closed on Monday')
+    enter('Hero badge 1', 'Small batch')
+    fireEvent.click(screen.getByLabelText(/Hygienic & safe/))
+    await save('store details')
+    expect(await screen.findByText('Store details saved.')).toBeTruthy()
+    const after = await setup.getStorefrontSettings(OPEN)
+    expect(after).toMatchObject({
+      welcomeMessage: 'Hello', announcementBar: 'Closed on Monday', heroBadges: ['Small batch', 'Order direct'],
+    })
+    expect(after.trustStrip.map((badge) => badge.title)).toEqual(['Local business'])
+  })
+
+  it('shows a saved store name at once in the shell and on Settings', async () => {
+    open(OPEN, '?section=store-details')
+    await loaded()
+    enter('Store name', 'Renamed Pickles')
+    await save('store details')
     // The banner and the page's subtitle.
-    await waitFor(() => expect(screen.getByRole('status', { name: 'Managed store' }).textContent).toContain('Renamed Pickles'))
+    await waitFor(() => expect(screen.getByText(/Editing this store/).textContent).toContain('Renamed Pickles'))
+    expect(screen.getByRole('status', { name: 'Managed store' }).textContent).toContain('Renamed Pickles')
     expect(screen.queryByText('Sample Pickle House')).toBeNull()
     await act(async () => here.navigate!(`/admin/stores/${OPEN}/settings`))
     await screen.findByText('What you sell')
@@ -800,6 +886,7 @@ describe('Managed Setup Store details', () => {
     expect(screen.queryByLabelText('Store name')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Save store details' })).toBeNull()
     expect(screen.queryByText(/Loading store details/)).toBeNull()
+    expect(screen.getByText(/You can still change this store’s logo and banner in/)).toBeTruthy()
     for (const read of reads) expect(read).not.toHaveBeenCalled()
 
     fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Settings' }))
@@ -1088,6 +1175,29 @@ describe('Managed Setup unsaved changes', () => {
     expect(sections().queryByRole('link', { name: /unsaved changes/ })).toBeNull()
   })
 
+  it('drops a failed save\'s error with the edit when the discard stays on the section', async () => {
+    vi.spyOn(setup, 'saveCategories').mockRejectedValueOnce(new Error('The server is busy.'))
+    open(OPEN)
+    fireEvent.click(await card('Dairy'))
+    await save('categories')
+    expect((await screen.findAllByText('The server is busy.')).length).toBeGreaterThan(0)
+    fireEvent.click(rail().getByRole('link', { name: 'Store setup' }))
+    leave()
+    await waitFor(() => expect(asked()).toBe(false))
+    expect((await card('Dairy')).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.queryByText('The server is busy.')).toBeNull()
+  })
+
+  it('closes the phone menu when its Store setup link only switches section', async () => {
+    open(OPEN, '?section=delivery')
+    await screen.findByLabelText('Delivery charge (₹)')
+    const menu = screen.getByRole('button', { name: 'Open menu' })
+    fireEvent.click(menu)
+    fireEvent.click(rail().getByRole('link', { name: 'Store setup' }))
+    await card('Dairy')
+    expect(menu.getAttribute('aria-expanded')).toBe('false')
+  })
+
   it('returns the vendors list state through the question', async () => {
     open(OPEN, '', { vendorsList })
     fireEvent.click(await card('Dairy'))
@@ -1199,6 +1309,25 @@ describe('Managed Setup unsaved changes', () => {
       fireEvent.click(products)
       expect(asked()).toBe(false)
       expect(here.location!.search).toBe('?section=products')
+    })
+
+    it('holds the sidebar link to the page already open, which otherwise asks and discards', async () => {
+      const late = await startSave()
+      const setupLink = rail().getByRole('link', { name: 'Store setup' })
+      const { key } = here.location!
+      fireEvent.click(setupLink)
+      expect(asked()).toBe(false)
+      expect(here.location!.key).toBe(key)
+
+      await act(async () => late.resolve())
+      await screen.findByText('Categories saved.')
+      fireEvent.click(await card('Spices & Masalas'))
+      fireEvent.click(setupLink)
+      expect(asked()).toBe(true)
+      leave()
+      await waitFor(() => expect(here.location!.key).not.toBe(key))
+      expect((await card('Spices & Masalas')).getAttribute('aria-pressed')).toBe('false')
+      expect(warnsOnUnload()).toBe(false)
     })
 
     it('asks before leaving, and leaves without reporting the save', async () => {

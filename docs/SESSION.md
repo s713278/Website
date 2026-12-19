@@ -228,12 +228,13 @@ more is applied or written. Reads, saves and caches are in
 **Unsaved changes.** While any section holds unsaved edits, or a save is running, the managed shell
 asks **Leave without saving?** (**Keep editing** / **Discard and leave**) before following its links:
 the rail, the phone's bottom bar and brand link, **Back to all stores**, **View storefront**,
-the Settings link in a locked Store details section and the section tabs (which do nothing while a
-save runs). Discarding puts every section back to its saved copy, drops a logo or banner chosen but
-not saved and revokes its preview (one already uploaded stays stored, as from Settings); leaving
-during a save stops what it has not yet written. A
-link opened in a new tab or window is not held. The browser warns before a reload or close at the same times. Browser Back is **not** guarded,
-and text typed into an "Add your own" form but not yet added does not count as unsaved.
+the Settings link in a locked Store details section and the section tabs. While a save runs, the
+section tabs and the rail's own **Store setup** link do nothing, since they stay on the page that is
+saving. Discarding puts every section back to its saved copy, drops a logo or banner chosen but
+not saved and revokes its preview (one already uploaded stays stored, as from Settings), and clears
+the last save's error; leaving during a save stops what it has not yet written. A
+link opened in a new tab or window is not held. The browser warns before a reload or close at the
+same times. Browser Back is **not** guarded, and text typed into an "Add your own" form but not yet added does not count as unsaved.
 
 ## Swapping identity in place
 

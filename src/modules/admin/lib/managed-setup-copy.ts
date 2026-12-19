@@ -17,6 +17,7 @@ export const ADMINISTRATOR_COPY: SetupCopy = {
   sizeLimitReached: 'This store has reached its plan’s limit, counting sizes already saved.',
   storePickup: 'Customers collect from this store.',
   paymentDetailsNote: null,
+  bankTransferKept: (isDefault) => `This store’s bank transfer is kept${isDefault ? ' as its default' : ''} and can’t be changed here.`,
   taglineInUse: (tagline) => `“${tagline}” is this store’s tagline`,
   logoFit: 'The whole logo fits inside the square.',
   savedImageLoadFailed: (kind) => `Could not load this store’s saved ${kind}. You can continue without its preview.`,

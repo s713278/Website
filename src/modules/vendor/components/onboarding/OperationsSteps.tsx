@@ -918,6 +918,7 @@ export function PaymentStep({ issues }: { issues: ValidationIssue[] }) {
     8,
   )
 
+  const bankTransfer = draft.payments.find((payment) => payment.type === 'ONLINE')
   const paymentOptionsError = issues.some((item) => item.field === 'payment-options')
   const paymentDefaultError = issues.some((item) => item.field === 'payment-default')
 
@@ -928,7 +929,7 @@ export function PaymentStep({ issues }: { issues: ValidationIssue[] }) {
   return (
     <div className="space-y-5">
       <div id="payment-options" aria-describedby={paymentOptionsError ? 'payment-options-error' : undefined} className="space-y-3">
-        {draft.payments.map((payment) => {
+        {draft.payments.filter((payment) => payment !== bankTransfer).map((payment) => {
           const label = PAYMENT_LABELS[payment.type]
           return (
             <section key={payment.type} className={cn(
@@ -978,6 +979,9 @@ export function PaymentStep({ issues }: { issues: ValidationIssue[] }) {
           )
         })}
       </div>
+      {bankTransfer && copy.bankTransferKept ? (
+        <p className="text-sm leading-6 text-[var(--ob-ink-soft)]">{copy.bankTransferKept(bankTransfer.isDefault)}</p>
+      ) : null}
       <FieldError issues={issues} field="payment-options" />
       {/* The default radios sit one per method, so this container is the focus target. */}
       <div id="payment-default" aria-describedby={paymentDefaultError ? 'payment-default-error' : undefined}>

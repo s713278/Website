@@ -385,19 +385,26 @@ function resumeDelivery(
   }
 }
 
+/** `keepUnoffered` adds saved methods setup does not offer, after those it does. */
 function resumePayments(
   checkout: CheckoutOptionsSnapshot,
   base: VendorOnboardingDraftV1['payments'],
+  keepUnoffered = false,
 ): VendorOnboardingDraftV1['payments'] {
   const saved = new Map<PaymentType, CheckoutOptionsSnapshot['payments'][number]>(
     checkout.payments.map((option) => [option.type, option]),
   )
-  return base.map((option) => {
+  const offered = base.map((option) => {
     const match = saved.get(option.type)
     return match
       ? { type: option.type, enabled: true, isDefault: match.isDefault }
       : { type: option.type, enabled: false, isDefault: false }
   })
+  if (!keepUnoffered) return offered
+  const hasDefault = offered.some((option) => option.isDefault)
+  return [...offered, ...[...saved.values()]
+    .filter(({ type }) => !base.some((option) => option.type === type))
+    .map(({ type, isDefault }) => ({ type, enabled: true, isDefault: isDefault && !hasDefault }))]
 }
 
 /**
@@ -448,6 +455,8 @@ function toNationalMobile(contactNumber: string | null | undefined): string {
 export type ResumeApplyOptions = {
   edited: ReadonlySet<OnboardingStep>
   submitted: boolean
+  /** Keep saved payment methods setup does not offer, so a checkout save does not drop them. */
+  keepUnofferedPayments?: boolean
 }
 
 function keepsLocal(step: OnboardingStep, options: ResumeApplyOptions): boolean {
@@ -595,7 +604,7 @@ export function applyCheckout(
       : checkout ? resumeDelivery(checkout, base.delivery) : base.delivery,
     payments: keepsLocal(8, options)
       ? draft.payments
-      : checkout ? resumePayments(checkout, base.payments) : base.payments,
+      : checkout ? resumePayments(checkout, base.payments, options.keepUnofferedPayments) : base.payments,
   }
 }
 
@@ -603,8 +612,11 @@ export function applyCheckout(
  * Steps 7 and 8's saved values from one checkout read, as save baselines. Payment details
  * are included because they are part of what Step 8 saves; baselines live in memory only.
  */
-export function checkoutBaselines(checkout: CheckoutOptionsSnapshot | null): Pick<SavedBaselines, 7 | 8> {
-  const none: ResumeApplyOptions = { edited: new Set(), submitted: false }
+export function checkoutBaselines(
+  checkout: CheckoutOptionsSnapshot | null,
+  { keepUnofferedPayments }: Pick<ResumeApplyOptions, 'keepUnofferedPayments'> = {},
+): Pick<SavedBaselines, 7 | 8> {
+  const none: ResumeApplyOptions = { edited: new Set(), submitted: false, keepUnofferedPayments }
   const saved = applyCheckout(createEmptyOnboardingDraft(), checkout, none)
   return {
     7: { delivery: saved.delivery },

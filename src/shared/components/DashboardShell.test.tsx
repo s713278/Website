@@ -72,6 +72,18 @@ describe('DashboardShell', () => {
     expect(open.getAttribute('aria-controls')).toBe('admin-rail')
   })
 
+  it.each([
+    ['another page', 'Categories'],
+    ['the page already open', 'Products'],
+  ])('closes the drawer when a link opens %s', (_name, label) => {
+    renderShell('/admin/products')
+    const open = screen.getByRole('button', { name: 'Open menu' })
+    fireEvent.click(open)
+    const rail = within(screen.getByRole('complementary', { name: 'Admin navigation' }))
+    fireEvent.click(rail.getByRole('link', { name: label }))
+    expect(open.getAttribute('aria-expanded')).toBe('false')
+  })
+
   it('follows its links when the caller does not watch them', () => {
     renderShell('/admin/products')
     const rail = within(screen.getByRole('complementary', { name: 'Admin navigation' }))

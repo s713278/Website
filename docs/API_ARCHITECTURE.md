@@ -1048,9 +1048,9 @@ components, in Live and Demo alike.
   reads, validation, dirty check and lock. Sizes, Delivery and Payments are read-only while a
   submitted store awaits approval, whether under review or suspended (`awaitingApproval`); for Sizes
   the session then also gives the store a submission, so `SkuStep` shows its read-only state, and a
-  save re-checks the lock. Store details are locked unless `deriveStoreState(store, { coercePendingApproval: false })`
-  is `OPEN`, and while locked read nothing (`hiddenWhileLocked`): the storefront read answers `404`
-  before approval. `ManagedSetupPage` maps each section id to its component.
+  save re-checks the lock. Store details are locked unless `managedStoreState`, which never takes a
+  pending approval for one given, is `OPEN`, and while locked read nothing (`hiddenWhileLocked`): the
+  storefront read answers `404` before approval. `ManagedSetupPage` maps each section id to its component.
 - **Delivery and Payments.** Both read `GET /checkout_options` and send the one shared
   `PUT /checkout_options`, built with `checkoutWriteInput`: the section being saved sends its own
   edits and the other section's saved values (its server baseline, never its unsaved edits), so
@@ -1058,15 +1058,23 @@ components, in Live and Demo alike.
   with no checkout (`404`, read as `null`) shows the default delivery settings, which Delivery can
   save untouched and which are not unsaved work until edited; Payments saves without visiting
   Delivery first, says in its save bar that the default delivery settings are saved too, and
-  records Delivery's saved copy on success. After a failed save the checkout is read again before
-  either section saves.
+  records Delivery's saved copy on success. The checkout is read again after a save, since the
+  server trims text and stores only the active schedule's settings, and the read becomes both
+  sections' saved copy; after a failed save it is read again before either section saves.
+- **Saved bank transfer.** Setup offers UPI and cash on delivery only, and the `PUT` replaces every
+  payment method. So this page alone (`keepUnofferedPayments`) also holds a saved `ONLINE` method in
+  its payments, with its bank details, and both saves send it back. It counts as a method and can be
+  the default, so a store with nothing else still saves; it stays the default until the administrator
+  picks another, and takes it back when every other method is switched off. Payments only says it is
+  kept (`bankTransferKept`): it has no controls, and its details are never shown.
 - **Store details.** Reads `GET /v1/vendors/{id}` (the profile) and the storefront together, since
   the storefront's order number falls back to the profile's contact number only when the storefront
   has none; the logo and banner are read on their own, each with its own retry, and hold up neither
   the section nor its save. The save is the storefront `PUT` only: never `PUT /v1/vendors/{id}` or the
   business-type `PATCH`. Files chosen are uploaded first (recorded as each lands, so a failed save
-  can be retried without uploading again), and a saved image the administrator did not touch is left
-  out of the `PUT`, so the server keeps it. The profile and storefront are read again after each
+  can be retried without uploading again; one whose upload reported an error is read again, since it
+  may have landed), and a saved image the administrator did not touch is left out of the `PUT`, so
+  the server keeps it. The profile and storefront are read again after each
   save, since the server trims or rewrites some values, and the read becomes the saved copy.
 - **Reads.** A section's account reads (`loadAccountResource`) are merged field by field with its
   unsaved edits, as in the wizard. Sizes adds any switched-off size this visit knows by id, since the

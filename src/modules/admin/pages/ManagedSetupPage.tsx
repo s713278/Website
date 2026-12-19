@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
@@ -92,8 +92,8 @@ type ShownIssues = {
   toastOnly?: boolean
 }
 
-/** A refused image's problem stands until another file is chosen in its place, or none. */
-function refusedImages(issues: ValidationIssue[], { runtime: refused }: OnboardingStore) {
+/** The `recheck` for refused images: each problem stands until another file is chosen, or none. */
+function recheckRefusedImages(issues: ValidationIssue[], { runtime: refused }: OnboardingStore) {
   return ({ runtime }: OnboardingStore) => issues.filter((item) => item.field === 'store-logo-file'
     ? runtime.logoFile === refused.logoFile
     : runtime.bannerFile === refused.bannerFile)
@@ -140,20 +140,30 @@ function ManagedSetupWorkspace() {
     selectStoreIsApproved(state),
   ).some((step) => step === section.step))
 
+  const clearProblems = useCallback(() => {
+    feedback.clear()
+    setShown(null)
+  }, [feedback])
+
   const openSection = useRef(section)
   useEffect(() => {
     openSection.current = section
-    feedback.clear()
-    setShown(null)
-  }, [section, feedback])
+    clearProblems()
+  }, [section, clearProblems])
+
+  // The link followed next may lead back to this section, so its problems go with the edits here.
+  const discard = useCallback(() => {
+    discardAll()
+    clearProblems()
+  }, [discardAll, clearProblems])
 
   // A layout effect, so a link clicked right after the first edit is already guarded.
   const unsaved = dirtySections.length > 0 || saving
   useLayoutEffect(() => {
     if (!unsaved) return
-    hold({ saving, discard: discardAll })
+    hold({ saving, discard })
     return () => hold(null)
-  }, [unsaved, saving, discardAll, hold])
+  }, [unsaved, saving, discard, hold])
 
   const switchSection = (event: MouseEvent<HTMLAnchorElement>, sectionId: string) => {
     if (opensElsewhere(event)) return
@@ -165,15 +175,14 @@ function ManagedSetupWorkspace() {
   const confirm: RequestConfirmation = (request) => setConfirmState({ ...request, open: true })
 
   const handleSave = async () => {
-    feedback.clear()
-    setShown(null)
+    clearProblems()
     const outcome = await save()
     if (!outcome || outcome.kind === 'ended') return
     if (outcome.kind === 'saved') return feedback.show(`${section.label} saved.`, 'success')
     if (outcome.kind === 'locked') return feedback.show(outcome.message, 'warning')
     const found = outcome.kind === 'failed' ? [outcome.issue] : outcome.issues
     const recheck = outcome.kind === 'invalid' ? section.validate
-      : outcome.kind === 'images-failed' ? refusedImages(found, store.getState()) : undefined
+      : outcome.kind === 'images-failed' ? recheckRefusedImages(found, store.getState()) : undefined
     // From Sizes on, every problem is marked in the section itself.
     const marked = outcome.kind === 'invalid' && section.step >= 6
     const toastOnly = outcome.kind === 'invalid' && !marked && found.every(isMissingChoice)
@@ -223,7 +232,7 @@ function ManagedSetupWorkspace() {
               {locked ? <div className="mb-4"><StepNotice tone="info" message={locked} /></div> : null}
               {hidden ? (
                 <p className="text-sm leading-6">
-                  You can still change its logo and banner in{' '}
+                  You can still change this store’s logo and banner in{' '}
                   <Link to={`${basePath}/settings`} onClick={guardLink} className="font-semibold text-[var(--md-green-700)] underline underline-offset-4">
                     Settings
                   </Link>.

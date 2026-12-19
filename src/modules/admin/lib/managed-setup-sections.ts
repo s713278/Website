@@ -46,6 +46,8 @@ export type ManagedSetupSection = {
   step: AccountStep
   resources: readonly ManagedSetupResource[]
   usesMeasurements: boolean
+  /** One write stores everything it saves or nothing, in the server's own form, so it is read again after any save. */
+  storedWhole?: boolean
   /** Shows the logo and banner, each read on its own: neither holds up the section. */
   usesImages?: boolean
   validate: (state: OnboardingStore) => ValidationIssue[]
@@ -57,18 +59,21 @@ export type ManagedSetupSection = {
   hiddenWhileLocked?: boolean
 }
 
+/** The store's state as it is: a pending approval is never taken for one given. */
+export const managedStoreState = (store: StoreStateInput): StoreState =>
+  deriveStoreState(store, { coercePendingApproval: false })
+
 /**
  * Whether a submitted store still awaits approval, so live refuses a new size and what approval
  * waits on stays as submitted: `UNDER_REVIEW`, or
  * `SUSPENDED` for a store that would be under review were it not suspended. `null` for a store
- * setting up, rejected or approved. Approval is never assumed here.
+ * setting up, rejected or approved.
  */
 export function awaitingApproval(store: StoreStateInput): 'UNDER_REVIEW' | 'SUSPENDED' | null {
-  const stateOf = (input: StoreStateInput) => deriveStoreState(input, { coercePendingApproval: false })
-  const state = stateOf(store)
+  const state = managedStoreState(store)
   if (state === 'UNDER_REVIEW') return state
   // Suspension outranks review in the store's state, so ask what it would be without it.
-  return state === 'SUSPENDED' && stateOf({ ...store, vendorStatus: 'ACTIVE' }) === 'UNDER_REVIEW' ? state : null
+  return state === 'SUSPENDED' && managedStoreState({ ...store, vendorStatus: 'ACTIVE' }) === 'UNDER_REVIEW' ? state : null
 }
 
 function forAdministrator(issues: ValidationIssue[]): ValidationIssue[] {
@@ -122,9 +127,9 @@ const NOT_OPEN: Record<Exclude<StoreState, 'OPEN'>, string> = {
   SUSPENDED: 'while this store is suspended',
 }
 
-/** Locked unless the store is open. Approval is never assumed, as in `awaitingApproval`. */
+/** Locked unless the store is open. */
 function lockedUntilOpen(store: StoreStateInput): string | null {
-  const state = deriveStoreState(store, { coercePendingApproval: false })
+  const state = managedStoreState(store)
   return state === 'OPEN' ? null : `Store details are locked ${NOT_OPEN[state]}. They unlock once it is open.`
 }
 
@@ -173,6 +178,7 @@ export const MANAGED_SETUP_SECTIONS: readonly ManagedSetupSection[] = [
     step: 7,
     resources: ['checkout'],
     usesMeasurements: false,
+    storedWhole: true,
     validate: (state) => forAdministrator(validateStep(7, state.draft, state.runtime)),
     isDirty: (state) => pendingSteps(state).includes(7),
     lock: lockedUntilApproved('Delivery settings'),
@@ -185,6 +191,7 @@ export const MANAGED_SETUP_SECTIONS: readonly ManagedSetupSection[] = [
     step: 8,
     resources: ['checkout'],
     usesMeasurements: false,
+    storedWhole: true,
     validate: (state) => forAdministrator(validateStep(8, state.draft, state.runtime)),
     isDirty: (state) => pendingSteps(state).includes(8),
     lock: lockedUntilApproved('Payment methods'),
@@ -196,6 +203,7 @@ export const MANAGED_SETUP_SECTIONS: readonly ManagedSetupSection[] = [
     step: 9,
     resources: ['profile', 'storefront'],
     usesMeasurements: false,
+    storedWhole: true,
     usesImages: true,
     validate: (state) => forAdministrator(validateStep(9, state.draft, state.runtime)),
     isDirty: (state) => pendingSteps(state).includes(9),

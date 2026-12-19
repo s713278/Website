@@ -269,6 +269,10 @@ describe('managed setup session: Delivery and Payments', () => {
     ...current,
     payments: current.payments.map((payment) => ({ ...payment, enabled: types.includes(payment.type), isDefault: payment.type === types[0] })),
   }), 8)
+  /** Makes an offered method the default, as its radio does. */
+  const offerDefault = (session: Session, type: string) => session.store.getState().updateDraft((current) => ({
+    ...current, payments: current.payments.map((payment) => ({ ...payment, isDefault: payment.enabled && payment.type === type })),
+  }), 8)
   const typeUpi = (session: Session, upiId: string) => {
     const { runtime, updateRuntime } = session.store.getState()
     updateRuntime({ paymentDetails: { ...runtime.paymentDetails, upiId } }, 8)
@@ -409,6 +413,128 @@ describe('managed setup session: Delivery and Payments', () => {
     session.end()
     await expect(session.save(DELIVERY)).resolves.toEqual({ kind: 'ended' })
     expect(write).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a newer schedule edit when a save fails after another schedule was saved', async () => {
+    const session = await beginCheckout()
+    const schedule = (patch: Partial<ReturnType<typeof draft>['delivery']>) =>
+      session.store.getState().updateDraft((current) => ({ ...current, delivery: { ...current.delivery, ...patch } }), 7)
+    schedule({ fixedWindow: { minDeliveryDays: 2, maxDeliveryDays: 6 } })
+    await expect(session.save(DELIVERY)).resolves.toEqual({ kind: 'saved' })
+    schedule({ schedulingStrategy: 'INSTANT' })
+    offer(session, 'PRE_PAID')
+    typeUpi(session, 'typed@bank')
+    // Stored with the instant settings alone; the unsaved payments outlive reading that back.
+    await expect(session.save(DELIVERY)).resolves.toEqual({ kind: 'saved' })
+    expect(unsaved(session)).toEqual(['payments'])
+    expect(upiId(session)).toBe('typed@bank')
+
+    schedule({ schedulingStrategy: 'FIXED_WINDOW', fixedWindow: { minDeliveryDays: 2, maxDeliveryDays: 5 } })
+    vi.spyOn(setup, 'saveCheckoutOptions').mockRejectedValueOnce(new Error('The server is busy.'))
+    await expect(session.save(DELIVERY)).resolves.toMatchObject({ kind: 'failed' })
+    await expect(session.save(DELIVERY)).resolves.toEqual({ kind: 'saved' })
+    expect(await setup.getCheckoutOptions(STORE)).toMatchObject({
+      schedulingStrategy: 'FIXED_WINDOW', schedulingConfig: { min_delivery_days: 2, max_delivery_days: 5 },
+    })
+    expect(unsaved(session)).toEqual(['payments'])
+  })
+
+  it('keeps a newer payment detail when a save fails after one the server trimmed', async () => {
+    const session = await beginCheckout()
+    const typeHolder = (upiAccountHolderName: string) => {
+      const { runtime, updateRuntime } = session.store.getState()
+      updateRuntime({ paymentDetails: { ...runtime.paymentDetails, upiAccountHolderName } }, 8)
+    }
+    typeHolder('Ravi ')
+    setCharge(session, 65)
+    await expect(session.save(PAYMENTS)).resolves.toEqual({ kind: 'saved' })
+    expect(unsaved(session)).toEqual(['delivery'])
+    expect(draft(session).delivery.shipping.charge).toBe(65)
+
+    typeHolder('Ravi Kumar')
+    vi.spyOn(setup, 'saveCheckoutOptions').mockRejectedValueOnce(new Error('The server is busy.'))
+    await expect(session.save(PAYMENTS)).resolves.toMatchObject({ kind: 'failed' })
+    await expect(session.save(PAYMENTS)).resolves.toEqual({ kind: 'saved' })
+    const checkout = await setup.getCheckoutOptions(STORE)
+    expect(checkout!.payments[0]).toMatchObject({ type: 'PRE_PAID', details: { account_holder_name: 'Ravi Kumar' } })
+    expect(unsaved(session)).toEqual(['delivery'])
+  })
+
+  it('still reports a save whose result could not be read back, leaving nothing unsaved', async () => {
+    const session = await beginCheckout()
+    setCharge(session, 65)
+    vi.spyOn(setup, 'getCheckoutOptions').mockRejectedValueOnce(new Error('Busy.'))
+    await expect(session.save(DELIVERY)).resolves.toEqual({ kind: 'saved' })
+    expect(unsaved(session)).toEqual([])
+    expect(await stored()).toMatchObject({ charge: 65 })
+  })
+
+  describe('with a saved bank transfer, which setup does not offer', () => {
+    const BANK = { account_holder_name: 'Ravi', account_number: '000111222', ifsc_code: 'TEST0000001', bank_name: 'Test Bank' }
+    /** Saves these methods to the store, the first as the default. */
+    async function saveMethods(...types: ('PRE_PAID' | 'ONLINE' | 'CASH_ON_DELIVERY')[]) {
+      const { delivery } = draft(await beginCheckout())
+      await setup.saveCheckoutOptions(STORE, delivery, {
+        options: types.map((type, index) => ({ type, enabled: true, isDefault: index === 0 })),
+        details: {
+          upiId: 'saved@bank', upiAccountHolderName: 'Ravi',
+          bankAccountHolderName: BANK.account_holder_name, bankAccountNumber: BANK.account_number,
+          bankIfscCode: BANK.ifsc_code, bankName: BANK.bank_name,
+        },
+      })
+    }
+    const methods = async () => (await setup.getCheckoutOptions(STORE))!.payments
+      .map(({ type, isDefault, details }) => ({ type, isDefault, ...(type === 'ONLINE' ? { details } : {}) }))
+
+    it('keeps it, its details and its default flag through both saves, never as an edit', async () => {
+      await saveMethods('ONLINE', 'CASH_ON_DELIVERY')
+      const session = await beginCheckout()
+      expect(unsaved(session)).toEqual([])
+      const kept = [
+        { type: 'CASH_ON_DELIVERY', isDefault: false },
+        { type: 'ONLINE', isDefault: true, details: BANK },
+      ]
+      setCharge(session, 65)
+      await expect(session.save(DELIVERY)).resolves.toEqual({ kind: 'saved' })
+      expect(await methods()).toEqual(kept)
+
+      typeUpi(session, 'typed@bank')
+      await expect(session.save(PAYMENTS)).resolves.toEqual({ kind: 'saved' })
+      expect(await methods()).toEqual(kept)
+      expect(unsaved(session)).toEqual([])
+    })
+
+    it('gives up the default once another method is chosen as it', async () => {
+      await saveMethods('ONLINE', 'CASH_ON_DELIVERY')
+      const session = await beginCheckout()
+      offerDefault(session, 'CASH_ON_DELIVERY')
+      await expect(session.save(PAYMENTS)).resolves.toEqual({ kind: 'saved' })
+      expect(await methods()).toEqual([
+        { type: 'CASH_ON_DELIVERY', isDefault: true },
+        { type: 'ONLINE', isDefault: false, details: BANK },
+      ])
+    })
+
+    it('never lets a store save two defaults', async () => {
+      await saveMethods('PRE_PAID', 'ONLINE')
+      const read = (await setup.getCheckoutOptions(STORE))!
+      vi.spyOn(setup, 'getCheckoutOptions').mockResolvedValueOnce({
+        ...read, payments: read.payments.map((payment) => ({ ...payment, isDefault: true })),
+      })
+      const session = await beginCheckout()
+      setCharge(session, 65)
+      await session.save(DELIVERY)
+      expect((await methods()).map(({ type, isDefault }) => [type, isDefault])).toEqual([['PRE_PAID', true], ['ONLINE', false]])
+    })
+
+    it('saves a store whose only method it is', async () => {
+      await saveMethods('ONLINE')
+      const session = await beginCheckout()
+      setCharge(session, 65)
+      await expect(session.save(DELIVERY)).resolves.toEqual({ kind: 'saved' })
+      await expect(session.save(PAYMENTS)).resolves.toEqual({ kind: 'saved' })
+      expect(await methods()).toEqual([{ type: 'ONLINE', isDefault: true, details: BANK }])
+    })
   })
 
   it('reads checkout again on each visit', async () => {
@@ -686,6 +812,27 @@ describe('managed setup session: Store details', () => {
     expect(write).toHaveBeenCalledTimes(1)
     expect(write.mock.calls[0][1]).toMatchObject({ uploadedLogoUrl: LOGO_URL, uploadedBannerUrl: BANNER_URL })
     expect(isDirty(session)).toBe(false)
+  })
+
+  it('reads an image again after its upload reported an error, since it may have landed', async () => {
+    const session = await beginDetails()
+    await settled()
+    expect(runtime(session).logoUrl).toBeNull()
+    choose(session, 'logo', LOGO)
+    const real = images.uploadImage
+    vi.spyOn(images, 'uploadImage').mockImplementationOnce(async (...input) => {
+      await real(...input)
+      throw new Error('The connection dropped.')
+    })
+    const read = vi.spyOn(images, 'getImage')
+    await expect(session.save(STORE_DETAILS)).resolves.toMatchObject({ kind: 'images-failed' })
+    await settled()
+    // The chosen file stays for a retry; without it, what did land shows.
+    expect(runtime(session)).toMatchObject({ logoFile: LOGO, logoUrl: 'blob:logo.png' })
+    session.discard(STORE_DETAILS)
+    expect(read.mock.calls.map(([, kind]) => kind)).toEqual(['logo'])
+    expect(runtime(session).logoUrl).toMatch(/^blob:/)
+    expect(runtime(session).logoUrl).toBe(await images.getImage(STORE, 'logo'))
   })
 
   it('discards only what was not stored after a partial upload, revoking the dropped preview', async () => {

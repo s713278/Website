@@ -10,7 +10,7 @@ import {
 } from '@/modules/vendor/lib/onboarding-draft-merge'
 import { mergeRuntimeRecord, mergeRuntimeValue } from '@/modules/vendor/lib/onboarding-freshness'
 import { ImageSaveError } from '@/modules/vendor/lib/onboarding-images'
-import { checkoutWriteInput, completedBefore, stepSnapshot, type SavedBaselines } from '@/modules/vendor/lib/onboarding-progress'
+import { checkoutWriteInput, completedBefore, stepSnapshot, type AccountStep, type SavedBaselines } from '@/modules/vendor/lib/onboarding-progress'
 import { invalidateOnboardingResources, setOnboardingResource } from '@/modules/vendor/lib/onboarding-resource-cache'
 import {
   accountBusinessType,
@@ -32,7 +32,6 @@ import { savedCatalog, stepSaveDraft } from '@/modules/vendor/lib/onboarding-sav
 import { isAccountSkuId, serverSkuIdOf } from '@/modules/vendor/lib/onboarding-sku-id'
 import { persistStep, savedResources, stepErrorField } from '@/modules/vendor/lib/onboarding-sync'
 import { announceAccountWrite, pageAwayEpoch } from '@/modules/vendor/lib/page-away'
-import { deriveStoreState } from '@/modules/vendor/lib/store-state'
 import { invalidateVendorContext, vendorContextIsCurrent } from '@/modules/vendor/lib/vendor-context-cache'
 import { createOnboardingStore } from '@/modules/vendor/store/onboarding-store'
 import type {
@@ -57,6 +56,7 @@ import { useAuthStore } from '@/shared/auth/store/auth-store'
 import {
   awaitingApproval,
   isUntouchedSize,
+  managedStoreState,
   type ManagedSetupResource,
   type ManagedSetupSection,
 } from './managed-setup-sections'
@@ -97,7 +97,10 @@ const UNREAD_IMAGES: Record<VendorImageKind, ResourceStatus> = { logo: 'idle', b
 type RuntimeInput = Pick<OnboardingRuntimeState, 'paymentDetails' | 'orderWhatsapp' | 'supportWhatsapp'>
 
 /** The account's own copy, whatever is edited here. */
-const ACCOUNT_COPY = { edited: new Set<OnboardingStep>(), submitted: false }
+const ACCOUNT_COPY = { edited: new Set<OnboardingStep>(), submitted: false, keepUnofferedPayments: true }
+
+/** Delivery and Payments share one write, which replaces the whole checkout. */
+const savesCheckout = (step: AccountStep): step is 7 | 8 => step === 7 || step === 8
 
 /**
  * One visit to a managed store's setup: its in-memory draft, the account reads behind it and the
@@ -154,8 +157,7 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
     state.setAccountCatalog({ skuUsage: usage.skus })
     // Only these follow a submitted store's rules: sizes locked while approval is awaited, even
     // when suspended, then edited in place once open. Any other store is edited as one setting up.
-    const open = deriveStoreState(next, { coercePendingApproval: false }) === 'OPEN'
-    state.setStoreSubmission(awaitingApproval(next) || open
+    state.setStoreSubmission(awaitingApproval(next) || managedStoreState(next) === 'OPEN'
       ? { storeIdentifier: next.storeIdentifier, approvalStatus: next.approvalStatus, vendorStatus: next.vendorStatus }
       : null)
     const completedSteps = completedBefore(backendResumeStep(next) ?? 3)
@@ -211,10 +213,10 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
     }
     if (reads.checkout !== undefined) {
       merge(applyCheckout(draft, reads.checkout, ACCOUNT_COPY), RESOURCE_FIELDS.checkout)
-      const saved = checkoutBaselines(reads.checkout)
+      const saved = checkoutBaselines(reads.checkout, ACCOUNT_COPY)
       // Before the first read nothing can have been typed, so what is there counts as saved.
-      const known = state.savedBaselines[8]?.paymentDetails ?? paymentDetails
-      paymentDetails = mergeRuntimeRecord(paymentDetails, known, saved[8]!.paymentDetails)
+      const savedDetails = state.savedBaselines[8]?.paymentDetails ?? paymentDetails
+      paymentDetails = mergeRuntimeRecord(paymentDetails, savedDetails, saved[8]!.paymentDetails)
       Object.assign(baselines, saved)
       account.setState({ checkoutSaved: reads.checkout !== null })
     }
@@ -226,9 +228,9 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
       const numbers = resumeStorefrontWhatsapp(settings)
       if (!settings.orderWhatsapp.trim()) numbers.orderWhatsapp = resumeOrderWhatsapp(profile)
       // As for payment details: before the first read nothing can have been typed.
-      const known = state.savedBaselines[9] ?? { orderWhatsapp, supportWhatsapp }
-      orderWhatsapp = mergeRuntimeValue(orderWhatsapp, known.orderWhatsapp, numbers.orderWhatsapp)
-      supportWhatsapp = mergeRuntimeValue(supportWhatsapp, known.supportWhatsapp, numbers.supportWhatsapp)
+      const savedNumbers = state.savedBaselines[9] ?? { orderWhatsapp, supportWhatsapp }
+      orderWhatsapp = mergeRuntimeValue(orderWhatsapp, savedNumbers.orderWhatsapp, numbers.orderWhatsapp)
+      supportWhatsapp = mergeRuntimeValue(supportWhatsapp, savedNumbers.supportWhatsapp, numbers.supportWhatsapp)
       baselines[9] = stepSnapshot(9, applyStorefront(empty, settings), { paymentDetails, ...numbers })
     }
     state.recordSavedBaselines(baselines)
@@ -355,13 +357,23 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
     if (fieldEdits.skus) writeDraft(draft, { ...fieldEdits, skus: { ...fieldEdits.skus, saved } })
   }
 
+  const forgetReads = (section: ManagedSetupSection) => {
+    for (const resource of section.resources) delete readAt[resource]
+  }
+
+  /** An upload that reported an error may still have landed, so read what the store holds now. */
+  const rereadFailedImages = ({ issues }: ImageSaveError) => {
+    for (const kind of IMAGE_KINDS) {
+      if (!issues.some((item) => item.field === `store-${kind}-file`)) continue
+      invalidateOnboardingResources(vendorId, [kind])
+      readImage(kind)
+    }
+  }
+
   /** Keep what a failed save did store out of reach of a discard, and off a retry. */
   const keepStoredPart = async (section: ManagedSetupSection) => {
-    if (section.step >= 7) {
-      // Stored whole or not at all, and Delivery or Payments may write next: read it again first.
-      for (const resource of section.resources) delete readAt[resource]
-      return
-    }
+    // Stored whole or not at all, and Delivery or Payments may write next: read it again first.
+    if (section.storedWhole) return forgetReads(section)
     for (const resource of savedResources(section.step)) unsettled.add(resource as ManagedSetupResource)
     const { categories, products } = savedCatalog(store.getState())
     const { recordSavedBaselines } = store.getState()
@@ -413,10 +425,10 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
 
     const { step } = section
     const state = store.getState()
-    // Delivery and Payments share one write, and loading the section recorded the other's saved values.
-    const sent = step === 7 || step === 8
+    // Loading the section recorded the other checkout section's saved values.
+    const sent = savesCheckout(step)
       ? checkoutWriteInput(step, state.draft, state.runtime, state.savedBaselines)!
-      : { draft: stepSaveDraft(step, state), runtime: step === 9 ? withImagesToSend(state.runtime) : state.runtime }
+      : { draft: stepSaveDraft(step, state), runtime: section.usesImages ? withImagesToSend(state.runtime) : state.runtime }
     let authored = false
     const assertCurrent = () => {
       if (!isCurrent()) throw new Error('This store is no longer open here, so saving stopped.')
@@ -436,18 +448,21 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
     } catch (error) {
       accountWritten(section, authored)
       if (!isCurrent()) return { kind: 'ended' }
-      if (error instanceof ImageSaveError) return { kind: 'images-failed', issues: error.issues }
+      if (error instanceof ImageSaveError) {
+        rereadFailedImages(error)
+        return { kind: 'images-failed', issues: error.issues }
+      }
       await keepStoredPart(section)
       if (!isCurrent()) return { kind: 'ended' }
       // Store details also stop when the store stops being open part way.
-      const lockedNow = step === 9 && lockOf(section)
+      const lockedNow = section.usesImages && lockOf(section)
       return lockedNow ? { kind: 'locked', message: lockedNow } : failure(section, error)
     }
     accountWritten(section, authored)
     if (!isCurrent()) return { kind: 'ended' }
     for (const resource of savedResources(step)) unsettled.delete(resource as ManagedSetupResource)
     const latest = store.getState()
-    if (step === 7 || step === 8) {
+    if (savesCheckout(step)) {
       latest.recordSavedBaselines({ 7: stepSnapshot(7, sent.draft, sent.runtime), 8: stepSnapshot(8, sent.draft, sent.runtime) })
       account.setState({ checkoutSaved: true })
     } else {
@@ -455,11 +470,11 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
       latest.recordSavedBaselines({ [step]: stepSnapshot(step, stepSaveDraft(step, latest), latest.runtime) })
     }
     latest.completeStep(step, latest.draft.currentStep)
-    if (step === 9) {
-      account.setState({ unsentImages: [] })
+    if (section.usesImages) account.setState({ unsentImages: [] })
+    if (section.storedWhole) {
       // The server trims, rewrites and drops some details, so what it holds is the saved copy that
       // later edits start from. Unread, what was sent stands until the next load.
-      for (const resource of section.resources) delete readAt[resource]
+      forgetReads(section)
       await load(section).catch(() => undefined)
       if (!isCurrent()) return { kind: 'ended' }
     }
