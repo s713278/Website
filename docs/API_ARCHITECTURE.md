@@ -1054,7 +1054,8 @@ components, in Live and Demo alike.
 - **Delivery and Payments.** Both read `GET /checkout_options` and send the one shared
   `PUT /checkout_options`, built with `checkoutWriteInput`: the section being saved sends its own
   edits and the other section's saved values (its server baseline, never its unsaved edits), so
-  neither overwrites the other. Payment details are kept outside the draft, as in setup. A store
+  neither overwrites the other. Blank consent text is sent as empty, as in setup: the `PUT` keeps what
+  it is not sent. Payment details are kept outside the draft, as in setup. A store
   with no checkout (`404`, read as `null`) shows the default delivery settings, which Delivery can
   save untouched and which are not unsaved work until edited; Payments saves without visiting
   Delivery first, says in its save bar that the default delivery settings are saved too, and

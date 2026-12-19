@@ -487,6 +487,11 @@ describe('checkout options — order acceptance is not a vendor choice', () => {
     },
   }
 
+  it('sends blank consent text, which the backend otherwise keeps as saved', () => {
+    expect(mapCheckoutOptionsRequest({ ...deliveryInput(), consentTitle: ' ', consentText: '' }, payments))
+      .toMatchObject({ customer_consent_title: '', customer_consent_text: '' })
+  })
+
   it('sends AUTO_ACCEPT on every save, whatever else the delivery config says', () => {
     expect(mapCheckoutOptionsRequest(deliveryInput(), payments).order_acceptance_policy)
       .toBe('AUTO_ACCEPT')
