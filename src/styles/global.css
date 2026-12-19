@@ -434,7 +434,10 @@
    Scoped to `.onboarding-shell` on purpose — these are not app-wide tokens, and
    the storefront preview inside the shell still owns its own vendor theming via
    [data-store-mode]. */
-.onboarding-shell {
+/* `.setup-step-scope` carries the same tokens to setup steps shown outside the wizard, such as an
+   administrator's managed setup. Tokens only: no ground or container. */
+.onboarding-shell,
+.setup-step-scope {
   /* One plane. The stepper and the form are transparent and sit on this single tinted
      ground, as in design-reference/onboarding.html; only the phone carries a shadow.
      Departure from the reference: on desktop a hairline sets off the preview bay
@@ -450,7 +453,9 @@
   --ob-brand: var(--md-green-600);
   --ob-brand-soft: rgba(5, 150, 105, 0.09);
   --ob-pending: #b6c6bf;
+}
 
+.onboarding-shell {
   /* Lets the preview bay measure how far it is from the shell's edge (`cqw`). */
   container-type: inline-size;
 
@@ -1228,10 +1233,7 @@
 
 .store-offer-banner {
   width: 100%;
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.06),
-    0 8px 24px -6px rgba(15, 23, 42, 0.18),
-    0 20px 48px -12px rgba(15, 23, 42, 0.14);
+  box-shadow: 0 6px 20px -8px rgba(15, 23, 42, 0.22);
 }
 
 .store-offer-banner__image {

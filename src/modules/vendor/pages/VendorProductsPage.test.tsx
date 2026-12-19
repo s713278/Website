@@ -259,7 +259,7 @@ describe('VendorProductsPage', () => {
 
   it('drops an abandoned price draft on Escape and moves focus with the editor', async () => {
     vi.spyOn(vendorProductsService, 'listSizes').mockResolvedValue([size('Rice')])
-    const update = vi.spyOn(vendorProductsService, 'updatePrice')
+    const update = vi.spyOn(vendorProductsService, 'updatePrice').mockRejectedValue(new Error('No price save expected.'))
 
     renderFor('vendor-1')
     await act(async () => {
@@ -318,7 +318,7 @@ describe('VendorProductsPage', () => {
   }
 
   it('keeps Save price off until a price changes, and sends nothing for an unchanged one', async () => {
-    const update = vi.spyOn(vendorProductsService, 'updatePrice')
+    const update = vi.spyOn(vendorProductsService, 'updatePrice').mockRejectedValue(new Error('No price save expected.'))
     const { sale, save } = await openPriceForm()
 
     expect(save.disabled).toBe(true)
@@ -717,7 +717,7 @@ describe('vendor product details editor', () => {
 
   it('saves a photo alone without sending the description', async () => {
     vi.mocked(vendorImagesService.uploadProductImage).mockResolvedValue(NEW_PHOTO)
-    const update = vi.spyOn(vendorProductsService, 'updateProductDetails')
+    const update = vi.spyOn(vendorProductsService, 'updateProductDetails').mockRejectedValue(new Error('No details save expected.'))
     await openEditorFor('Rice', { description: 'Old.', features: [] })
     pickPhoto(png())
 
@@ -733,7 +733,7 @@ describe('vendor product details editor', () => {
   it('keeps the picked photo and the editor open when the upload fails, sending no description', async () => {
     vi.mocked(vendorImagesService.getProductImage).mockResolvedValue(RICE_PHOTO)
     vi.mocked(vendorImagesService.uploadProductImage).mockRejectedValue(new Error('Upload refused'))
-    const update = vi.spyOn(vendorProductsService, 'updateProductDetails')
+    const update = vi.spyOn(vendorProductsService, 'updateProductDetails').mockRejectedValue(new Error('No details save expected.'))
     await openEditorFor('Rice', { description: '', features: [] })
     pickPhoto(png())
     fireEvent.change(screen.getByLabelText('Product description'), { target: { value: 'New.' } })
@@ -1387,13 +1387,14 @@ describe('VendorProductsPage in managed mode', () => {
     )
   }
 
-  it('hides Edit in setup while loading and once loaded', async () => {
+  it('offers Edit catalog in place of Edit in setup, while loading and once loaded', async () => {
     const pending = deferred<VendorSize[]>()
     vi.spyOn(vendorProductsService, 'listSizes').mockReturnValueOnce(pending.promise)
 
     renderManaged('managed-42')
 
     expect(screen.getByText('Your catalog')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Edit catalog' }).getAttribute('href')).toBe('/admin/stores/managed-42/setup')
     expect(screen.queryByRole('link', { name: 'Edit in setup' })).toBeNull()
 
     await act(async () => {
@@ -1402,6 +1403,7 @@ describe('VendorProductsPage in managed mode', () => {
     })
 
     expect(screen.getByText('Rice')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Edit catalog' })).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Edit in setup' })).toBeNull()
   })
 

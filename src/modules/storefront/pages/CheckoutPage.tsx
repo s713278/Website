@@ -29,7 +29,7 @@ function CheckoutForStore({ storeId }: { storeId: string }) {
   const user = useAuthStore((s) => s.user)
   const lines = useCartStore((s) => s.lines)
   const itemCount = useCartStore((s) => s.itemCount(storeId))
-  const { store, loading, error, wrapperRef } = useStorePage(storeId, { network: 'cache-first' })
+  const { store, loading, error, availability, reload, wrapperRef } = useStorePage(storeId, { network: 'cache-first' })
   const cartHydrated = useRef(false)
   const storeClosed = store ? isStoreClosedForSubscription(store.subscriptionStatus) : false
   const shopper = canShopAsCustomer(user)
@@ -82,19 +82,23 @@ function CheckoutForStore({ storeId }: { storeId: string }) {
   }
 }, [storeId, reloadKey])
 
-  if (!loading && !optionsLoading && cartReady && storeLines.length === 0) {
+  if (!loading && store && !optionsLoading && cartReady && storeLines.length === 0) {
     return <Navigate to={storeCartPath(storeId)} replace />
   }
 
-  const pageLoading = loading || optionsLoading || !cartReady
+  const pageLoading = loading || (Boolean(store) && (optionsLoading || !cartReady))
 
   return (
     <StorePageStates
        storeId={storeId}
-       onRetry={() => setReloadKey((k) => k + 1)}
+       onRetry={() => {
+         reload()
+         setReloadKey((k) => k + 1)
+       }}
        wrapperRef={wrapperRef}
        loading={pageLoading}
        error={optionsFailed ? 'Check your internet connection and try again.' : error}
+       availability={store ? null : availability}
        ready={Boolean(store) && !optionsFailed}
       loadingLabel="Loading checkout…"
       emptyTitle="Store not found"

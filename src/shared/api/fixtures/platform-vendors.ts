@@ -161,3 +161,9 @@ export const DEMO_PLATFORM_VENDORS: PlatformVendorWire[] = [
     zip_codes: ['560095'],
   },
 ]
+
+/** The sample vendor with this id, or `null`. Only its exact numeric id matches. */
+export function findDemoPlatformVendor(vendorId: string | number): PlatformVendorWire | null {
+  const id = String(vendorId).trim()
+  return DEMO_PLATFORM_VENDORS.find((vendor) => String(vendor.vendor_id) === id) ?? null
+}

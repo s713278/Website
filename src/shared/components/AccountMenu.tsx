@@ -19,15 +19,23 @@ import { accountLabel } from '@/shared/lib/account-label'
  * mobile menu, which would otherwise stay open showing the signed-out actions. A vendor's
  * `storeHref` replaces Dashboard once the header shows Dashboard in its bar instead; it opens in a
  * new tab, so the vendor's own page stays put.
+ *
+ * `onStorefront` marks a storefront that knows its store, and `ordersHref` is that store's orders
+ * page. An administrator is offered My orders only there; elsewhere they get Dashboard, unless
+ * `dashboardInBar` says the header already shows it.
  */
 export function AccountMenu({
-  ordersHref = '/orders',
+  onStorefront,
+  ordersHref,
   storeHref,
+  dashboardInBar = false,
   onSignOut,
   className,
 }: {
+  onStorefront: boolean
   ordersHref?: string
   storeHref?: string | null
+  dashboardInBar?: boolean
   onSignOut?: () => void
   className?: string
 }) {
@@ -37,6 +45,8 @@ export function AccountMenu({
 
   const label = accountLabel(user)
   const vendor = user.role === 'vendor'
+  const adminOutsideStorefront = user.role === 'admin' && !onStorefront
+  const showsDestination = !(adminOutsideStorefront && dashboardInBar)
 
   return (
     <DropdownMenu>
@@ -59,25 +69,29 @@ export function AccountMenu({
             <DropdownMenuSeparator />
           </>
         ) : null}
-        <DropdownMenuItem asChild>
-          {vendor && storeHref ? (
-            <Link to={storeHref} target="_blank" rel="noopener noreferrer">
-              <Store />
-              Store
-            </Link>
-          ) : vendor ? (
-            <Link to={homePathForRole('vendor')}>
-              <LayoutDashboard />
-              Dashboard
-            </Link>
-          ) : (
-            <Link to={ordersHref}>
-              <ClipboardList />
-              My orders
-            </Link>
-          )}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
+        {showsDestination ? (
+          <>
+            <DropdownMenuItem asChild>
+              {vendor && storeHref ? (
+                <Link to={storeHref} target="_blank" rel="noopener noreferrer">
+                  <Store />
+                  Store
+                </Link>
+              ) : vendor || adminOutsideStorefront ? (
+                <Link to={homePathForRole(user.role)}>
+                  <LayoutDashboard />
+                  Dashboard
+                </Link>
+              ) : (
+                <Link to={ordersHref ?? '/orders'}>
+                  <ClipboardList />
+                  My orders
+                </Link>
+              )}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <DropdownMenuItem
           variant="destructive"
           onClick={() => {

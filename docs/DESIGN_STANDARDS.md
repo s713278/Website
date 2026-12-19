@@ -69,6 +69,24 @@ design reference.
 - Successful Continue advances without a toast. Persistent guidance, limits, retryable read errors,
   submission outcomes, and destructive confirmation dialogs keep their contextual presentation.
 
+## Dashboard editing pages
+
+Managed Setup (`ManagedSetupPage`) sets these; when the guard asks is in
+[SESSION.md](./SESSION.md#managed-setup-adminstoresvendoridsetup).
+
+- **Unsaved dot.** A section tab holding unsaved edits shows a small amber dot (`bg-amber-500`)
+  after its label. The dot is `aria-hidden`; screen-reader text ", unsaved changes" carries it.
+- **Leave without saving?** The guard is a `ConfirmDialog` with `tone="danger"`: **Keep editing**
+  cancels, **Discard and leave** is the destructive action. Closing it returns focus to the link
+  that asked.
+- **Sticky save bar.** Under the section, a translucent white bar with a backdrop blur and the lift
+  shadow sticks to the bottom of the viewport (above the bottom navigation below `lg`). It holds
+  the section's save note and **Save <section>**, off until the section has loaded and changed. A
+  read-only section shows an info notice instead and no bar.
+- **Toast above the bar.** The bar publishes how far its top sits above the viewport's bottom edge,
+  plus a 12px gap, as `--managed-setup-save-bar-lift`; the page's toast viewport lifts by it, so
+  feedback never covers the save button.
+
 ## Overlays: drawers and dialogs
 
 - **Portalled vendor UI needs the token scope.** Radix and vaul portal their content to `<body>`,

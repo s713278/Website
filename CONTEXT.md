@@ -40,8 +40,8 @@ catalog default for each of these until the vendor gives it their own.
 _Avoid_: shared text, platform text, fallback
 
 **Assignment**:
-The act of a vendor taking on a platform category or product. Assignment is currently
-one-way: nothing the vendor assigns can be given back.
+The act of a store taking on a platform category or product. Assignment is currently
+one-way: nothing assigned to a store can be given back.
 _Avoid_: selection, linking, subscribing
 
 **Size**:
@@ -94,16 +94,15 @@ _Avoid_: custom product, private product, vendor product
 **Administrator**:
 A person who maintains **platform categories** and **platform products** for the whole marketplace
 (their edits to a platform product are its **catalog default**) and can open any vendor's store as
-a **managed store** to inspect or edit it while remaining an administrator. A person may also hold
-a vendor role incidentally; switching to their own vendor role is separate from managing another
-vendor's store.
+a **managed store** to inspect or edit it while remaining an administrator. An administrator always
+operates in the administrator role across store management and never switches into a vendor session.
 _Avoid_: admin (in prose), superuser, staff, operator
 
 **Managed store**:
 A vendor's store opened by an **administrator** from the platform vendor list to inspect orders,
-customers and settings or edit catalog and storefront assets on the vendor's behalf, while keeping
-the administrator's own identity. **Platform membership** and billing stay on the vendor's own
-sign-in.
+customers and settings or edit catalog, store setup and storefront assets on the vendor's behalf,
+while keeping the administrator's own identity. **Platform membership** and billing stay on the
+vendor's own sign-in.
 _Avoid_: impersonation, mimic, act-as, spoofed vendor
 
 ### Modes

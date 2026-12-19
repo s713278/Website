@@ -8,7 +8,6 @@ import { liveBillingWording } from '@/modules/vendor/lib/live-billing-wording'
 import { buildVendorNav, vendorPageTitle } from '@/modules/vendor/lib/vendor-shell-nav'
 import { useStartedLiveBilling } from '@/modules/vendor/store/live-billing'
 import { usesLiveBilling } from '@/shared/api'
-import { SideSwitch } from '@/shared/auth/components/SideSwitch'
 import { Button, DashboardShell, HeaderButton, type DashboardNavItem } from '@/shared/components'
 import { cn } from '@/shared/lib/utils'
 
@@ -153,7 +152,6 @@ function VendorChrome() {
       mobileNav={MOBILE_NAV}
       title={vendorPageTitle(pathname)}
       subtitle={context.businessName ?? 'Your store'}
-      railHead={<SideSwitch current="vendor" />}
       railFoot={<RailFoot />}
       headerActions={
         <>

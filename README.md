@@ -22,7 +22,7 @@ through an OpenAPI/Axios integration.
 | Customer storefront | `src/modules/storefront` | `/stores`, `/cart`, `/checkout`, `/orders` |
 | Vendor tools | `src/modules/vendor` | `/vendor`, `/vendor/plan`, `/vendor/orders`, `/vendor/products`, `/vendor/storefront`, `/vendor/settings` |
 | Vendor onboarding | `src/modules/vendor` | `/onboarding`, `/onboarding/preview/:draftSlug` |
-| Admin dashboard | `src/modules/admin` | `/admin`, `/admin/overview`, `/admin/products`, `/admin/categories`, `/admin/vendors` |
+| Admin dashboard | `src/modules/admin` | `/admin`, `/admin/overview`, `/admin/products`, `/admin/categories`, `/admin/vendors`, `/admin/stores/:vendorId/*` |
 | Authentication | `src/shared/auth` | `/login`, `/vendor/login`, `/register` (redirect) |
 | Development billing preview | `src/modules/vendor` | `/dev/vendor-billing` (development only) |
 
@@ -270,7 +270,7 @@ lifecycle, authorization limits, and target model.
 
 With `VITE_USE_API=false`, use a synthetic, valid-format 10-digit mobile number and OTP `1234` on
 either login screen; no WhatsApp message is sent. The reserved number `5550000000` on
-`/vendor/login` signs in a demo administrator (roles vendor and admin) who lands in `/admin`; it
+either screen signs in a demo administrator (role admin only, no store) who lands in `/admin`; it
 starts with 5, so it is no real Indian mobile number, and the live API refuses it. The email/password service actions remain for
 demo-only tooling and are not the login UI. Their demo credentials are:
 
@@ -296,11 +296,13 @@ demo-only tooling and are not the login UI. Their demo credentials are:
 | `/vendor` | Protected vendor dashboard |
 | `/vendor/plan` | Vendor platform billing; the Live API reads the backend billing API, and demo mode is simulated |
 | `/vendor/orders`, `/vendor/orders/subscriptions`, `/vendor/orders/:orderId`, `/vendor/products`, `/vendor/storefront`, `/vendor/settings` | Protected vendor dashboard, in its own shell outside the customer chrome |
-| `/admin` | Admin dashboard (ADMIN role only); redirects to `/admin/overview`. A note banner under the top bar on every admin page says whose work this side is |
+| `/admin` | Admin dashboard (ADMIN role only); redirects to `/admin/overview`. Its rail holds Overview, Vendors, Categories and Products; a note banner under the top bar on every admin page says whose work this side is. Administrators have no vendor side: vendor routes, `/onboarding` and the sign-in screens send them here, and the site headers offer **Dashboard** ([SESSION.md](./docs/SESSION.md#administrators-have-no-vendor-side)) |
 | `/admin/overview` | Platform counts with a backing read, one read each: vendors, categories, products; a failed count shows as unavailable. Vendor counts by store state and orders today wait on the backend (API_GAPS) |
 | `/admin/products` | Platform products of one platform category: search and category select under the category's counts (products, need a photo, need features; each need count is also its filter), paging; a row opens the product editor (photo, description and features; a chosen photo is previewed, can be undone or chosen again, and uploads with Save before the text) |
 | `/admin/categories` | Platform categories, read once: search by name, counts (categories, need an image, need a description; each need count is also its filter), paging in the browser; edit a category's image and description |
-| `/admin/vendors` | Every vendor on the platform, read-only, as store, area and store state: search by business name, paging; no vendor total (Overview has it). No plan column yet (API_GAPS) |
+| `/admin/vendors` | Every vendor on the platform, read-only, as store, area and store state: search by business name, paging; no vendor total (Overview has it). No plan column yet (API_GAPS). A store row opens that managed store |
+| `/admin/stores/:vendorId/*` | Managed store (ADMIN role only): the vendor dashboard's overview, orders, customers, products, storefront and settings pages for any store, under an amber banner with **Back to all stores**; no Plan |
+| `/admin/stores/:vendorId/setup` | Managed store **Catalog setup**, opened by **Edit catalog** on its Products page: categories, products and sizes, one section at a time (`?section=`), each saved in place; asks before a link leaves unsaved edits |
 
 ## Documentation
 

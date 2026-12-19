@@ -99,12 +99,23 @@ describe('StoreContactPage', () => {
 
   it('returns to the shop when contact-us has nothing to show', async () => {
     vi.spyOn(catalogService, 'getStoreContact').mockResolvedValue(null)
-    vi.spyOn(catalogService, 'getStore').mockResolvedValue(null)
+    vi.spyOn(catalogService, 'getStore').mockResolvedValue(shop)
 
     renderContact()
 
     await waitFor(() => {
       expect(screen.getByText('Shop home')).toBeTruthy()
     })
+  })
+
+  it('shows the store-not-found card when the shop itself cannot open', async () => {
+    vi.spyOn(catalogService, 'getStore').mockResolvedValue(null)
+    const getStoreContact = vi.spyOn(catalogService, 'getStoreContact').mockResolvedValue(contact)
+
+    renderContact('missing-shop')
+
+    expect(await screen.findByRole('heading', { name: 'Store not found' })).toBeTruthy()
+    expect(screen.queryByText('Shop home')).toBeNull()
+    expect(getStoreContact).not.toHaveBeenCalled()
   })
 })

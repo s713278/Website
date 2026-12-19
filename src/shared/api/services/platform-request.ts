@@ -7,5 +7,6 @@ export function demoPage<T>(matches: readonly T[], query: { page: number; pageSi
     page_size: query.pageSize,
     total_elements: matches.length,
     total_pages: Math.max(1, Math.ceil(matches.length / query.pageSize)),
+    last_page: start + query.pageSize >= matches.length,
   }
 }

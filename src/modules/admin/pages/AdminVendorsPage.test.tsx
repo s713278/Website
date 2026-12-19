@@ -59,7 +59,6 @@ let listVendors: MockInstance<typeof platformVendorsService.list>
 
 beforeEach(() => {
   listVendors = vi.spyOn(platformVendorsService, 'list').mockResolvedValue(pageOf([PICKLES, BARE], { totalElements: 14, totalPages: 2 }))
-  vi.spyOn(platformVendorsService, 'supportsStateFilters').mockReturnValue(true)
 })
 
 function lastQuery() {
@@ -88,23 +87,6 @@ function renderPage(initialEntry: string | { pathname: string; state?: unknown }
 }
 
 describe('AdminVendorsPage', () => {
-  it('withholds the store and billing state filters, and drops remembered ones, when the Live list cannot filter by them', async () => {
-    vi.spyOn(platformVendorsService, 'supportsStateFilters').mockReturnValue(false)
-
-    renderPage({
-      pathname: '/admin/vendors',
-      state: {
-        vendorsList: { searchKey: 'Pickle', status: 'OPEN', subscriptionStatus: 'ACTIVE', page: 0, pageSize: 10 },
-      },
-    })
-
-    expect(await screen.findByRole('table')).toBeTruthy()
-    expect(screen.queryByLabelText('Store state')).toBeNull()
-    expect(screen.getByRole('columnheader', { name: 'Billing state' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy()
-    expect(lastQuery()).toEqual({ page: 0, pageSize: 10, searchKey: 'Pickle', status: '', subscriptionStatus: '' })
-  })
-
   it('lists vendors in 6 columns with formatted phone and quiet dashes for omitted fields', async () => {
     renderPage()
 
@@ -113,8 +95,8 @@ describe('AdminVendorsPage', () => {
       'Store',
       'Owner',
       'Type',
-      'Store state',
-      'Billing state',
+      'Store status',
+      'Subscription status',
       'Joined',
     ])
     expect(cellsOf(await vendorRow('Sample Pickle House'))).toEqual([
@@ -177,12 +159,12 @@ describe('AdminVendorsPage', () => {
     await vendorRow('Sample Pickle House')
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search vendors' }), { target: { value: 'Pickle' } })
-    fireEvent.change(screen.getByLabelText('Store state'), { target: { value: 'OPEN' } })
-    fireEvent.change(screen.getByLabelText('Billing state'), { target: { value: 'ACTIVE' } })
+    fireEvent.change(screen.getByLabelText('Store status'), { target: { value: 'ACTIVE' } })
+    fireEvent.change(screen.getByLabelText('Subscription status'), { target: { value: 'ACTIVE' } })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(lastQuery()).toMatchObject({
       searchKey: 'Pickle',
-      status: 'OPEN',
+      status: 'ACTIVE',
       subscriptionStatus: 'ACTIVE',
       page: 0,
       pageSize: 10,
@@ -200,7 +182,7 @@ describe('AdminVendorsPage', () => {
     expect(JSON.parse(screen.getByLabelText('Target state').textContent ?? 'null')).toEqual({
       vendorsList: {
         searchKey: 'Pickle',
-        status: 'OPEN',
+        status: 'ACTIVE',
         subscriptionStatus: 'ACTIVE',
         page: 1,
         pageSize: 20,
@@ -214,7 +196,7 @@ describe('AdminVendorsPage', () => {
       state: {
         vendorsList: {
           searchKey: 'Dairy',
-          status: 'UNDER_REVIEW',
+          status: 'INACTIVE',
           subscriptionStatus: 'TRIAL_ACTIVE',
           page: 1,
           pageSize: 20,
@@ -228,12 +210,12 @@ describe('AdminVendorsPage', () => {
       page: 1,
       pageSize: 20,
       searchKey: 'Dairy',
-      status: 'UNDER_REVIEW',
+      status: 'INACTIVE',
       subscriptionStatus: 'TRIAL_ACTIVE',
     })
     expect((screen.getByRole('searchbox', { name: 'Search vendors' }) as HTMLInputElement).value).toBe('Dairy')
-    expect((screen.getByLabelText('Store state') as HTMLSelectElement).value).toBe('UNDER_REVIEW')
-    expect((screen.getByLabelText('Billing state') as HTMLSelectElement).value).toBe('TRIAL_ACTIVE')
+    expect((screen.getByLabelText('Store status') as HTMLSelectElement).value).toBe('INACTIVE')
+    expect((screen.getByLabelText('Subscription status') as HTMLSelectElement).value).toBe('TRIAL_ACTIVE')
     expect((screen.getByLabelText('Rows per page') as HTMLSelectElement).value).toBe('20')
     expect(screen.getByRole('button', { name: 'Clear filters' })).toBeTruthy()
   })
@@ -248,12 +230,12 @@ describe('AdminVendorsPage', () => {
     const callsBeforeEdits = listVendors.mock.calls.length
 
     const search = screen.getByRole('searchbox', { name: 'Search vendors' }) as HTMLInputElement
-    const storeState = screen.getByLabelText('Store state') as HTMLSelectElement
-    const billingState = screen.getByLabelText('Billing state') as HTMLSelectElement
+    const storeState = screen.getByLabelText('Store status') as HTMLSelectElement
+    const billingState = screen.getByLabelText('Subscription status') as HTMLSelectElement
 
     // Typing or changing dropdowns must not refetch until Search is submitted.
     fireEvent.change(search, { target: { value: ' Pickle ' } })
-    fireEvent.change(storeState, { target: { value: 'OPEN' } })
+    fireEvent.change(storeState, { target: { value: 'ACTIVE' } })
     fireEvent.change(billingState, { target: { value: 'ACTIVE' } })
     expect(listVendors).toHaveBeenCalledTimes(callsBeforeEdits)
 
@@ -263,7 +245,7 @@ describe('AdminVendorsPage', () => {
       page: 0,
       pageSize: 10,
       searchKey: 'Pickle',
-      status: 'OPEN',
+      status: 'ACTIVE',
       subscriptionStatus: 'ACTIVE',
     }))
 

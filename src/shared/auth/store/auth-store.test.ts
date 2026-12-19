@@ -135,4 +135,25 @@ describe('session restoration', () => {
     await api.apiGet('/v1/vendors/test-vendor/context')
     expect(refreshRequests()).toHaveLength(0)
   })
+
+  it.each(['vendor', 'customer'] as const)('restores an administrator saved as the %s as the administrator', async (role) => {
+    useAuthStore.getState().applySession({
+      token: refreshedToken, refreshToken: 'synthetic-refresh',
+      user: {
+        id: 'test-user', name: 'Test Admin', email: 'admin@example.test',
+        role, roles: ['vendor', 'admin'], vendors: [{ vendorId: 'test-vendor' }], vendorId: 'test-vendor',
+      },
+    })
+
+    await reload()
+
+    expect(useAuthStore.getState().user).toMatchObject({ role: 'admin', roles: ['vendor', 'admin'] })
+    expect(JSON.parse(localStorage.getItem('md-auth') ?? '{}').state.user.role).toBe('admin')
+  })
+
+  it('keeps a vendor without the administrator role a vendor', async () => {
+    login(refreshedToken)
+    await reload()
+    expect(useAuthStore.getState().user).toMatchObject({ role: 'vendor', vendorId: 'test-vendor' })
+  })
 })

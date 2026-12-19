@@ -45,20 +45,26 @@ export function readAdminVendorsListState(state: unknown): AdminVendorsListState
   return { searchKey, status, subscriptionStatus, page, pageSize }
 }
 
+/** Values match `GET /v1/vendors/` `status` (ACTIVE, INACTIVE, SUSPENDED). */
 export const STORE_STATE_FILTER_OPTIONS = [
-  { value: '', label: 'All store states' },
-  { value: 'OPEN', label: 'Open' },
-  { value: 'SETTING_UP', label: 'Setting up' },
-  { value: 'UNDER_REVIEW', label: 'Under review' },
-  { value: 'REJECTED', label: 'Rejected' },
+  { value: '', label: 'All store status' },
+  { value: 'ACTIVE', label: 'Open' },
+  { value: 'INACTIVE', label: 'Inactive' },
   { value: 'SUSPENDED', label: 'Suspended' },
 ] as const
 
+/** Values match `GET /v1/vendors/` `subscription_status`. */
 export const BILLING_STATE_FILTER_OPTIONS = [
-  { value: '', label: 'All billing states' },
+  { value: '', label: 'All subscription status' },
   { value: 'ACTIVE', label: 'Paid' },
   { value: 'TRIAL_ACTIVE', label: 'Trialling' },
-  { value: 'LAPSED', label: 'Lapsed' },
+  { value: 'PAYMENT_PENDING', label: 'Confirming' },
+  { value: 'PAST_DUE', label: 'Retrying' },
+  { value: 'TRIAL_EXPIRED', label: 'Trial expired' },
+  { value: 'EXPIRED', label: 'Expired' },
+  { value: 'HALTED', label: 'Halted' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+  { value: 'NONE', label: 'None' },
 ] as const
 
 const STORE_STATE_PRESENTATION: Record<PlatformVendorStoreState, VendorBadgePresentation> = {

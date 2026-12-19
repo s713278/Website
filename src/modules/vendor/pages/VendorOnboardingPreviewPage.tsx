@@ -3,11 +3,16 @@ import { Link, useParams } from 'react-router-dom'
 import { PageLoaderScreen } from '@/shared/components'
 import { Button } from '@/shared/components/ui'
 import { StorefrontPreview } from '../components/onboarding/StorefrontPreview'
+import { VendorSetupGate } from '../components/onboarding/VendorSetupGate'
 import { useOnboardingDraftSession } from '../hooks/use-onboarding-draft-session'
 import { hydratePersistedDraft } from '../lib/onboarding-persistence'
 import { useOnboardingStore } from '../store/onboarding-store'
 
 export function VendorOnboardingPreviewPage() {
+  return <VendorSetupGate><OnboardingPreview /></VendorSetupGate>
+}
+
+function OnboardingPreview() {
   const { draftSlug } = useParams()
   const previewSnapshot = useOnboardingStore((state) => state.previewSnapshot)
   const previewRestored = useOnboardingStore((state) => state.previewRestored)

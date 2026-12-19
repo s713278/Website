@@ -8,6 +8,7 @@ const PAGES = [
 afterEach(() => {
   vi.doUnmock('@/modules/vendor/components/VendorShell')
   for (const page of PAGES) vi.doUnmock(`@/modules/vendor/pages/${page}`)
+  vi.doUnmock('@/modules/admin/pages/ManagedSetupPage')
   vi.resetModules()
 })
 
@@ -82,6 +83,9 @@ describe('preloadVendorPage', () => {
     ['/admin/stores/9001/products', ['VendorProductsPage']],
     ['/admin/stores/9001/storefront', ['VendorStorefrontPage']],
     ['/admin/stores/9001/settings', ['VendorSettingsPage']],
+    ['/admin/stores/9001/setup', ['ManagedSetupPage']],
+    ['/admin/stores/9001/setup/extra', []],
+    ['/vendor/setup', []],
     ['/admin/stores/9001/plan', []],
     ['/admin/stores/9001/unknown', []],
     ['/admin/stores/9001/orders/ord-42/extra', []],
@@ -96,6 +100,10 @@ describe('preloadVendorPage', () => {
         return { [page]: () => null }
       })
     }
+    vi.doMock('@/modules/admin/pages/ManagedSetupPage', () => {
+      requested.push('ManagedSetupPage')
+      return { ManagedSetupPage: () => null }
+    })
     const { preloadVendorPage } = await import('./vendor-dashboard-chunks')
 
     preloadVendorPage(pathname)

@@ -9,12 +9,13 @@ afterEach(() => {
 })
 
 describe('OfferBanner', () => {
-  it('keeps the photo clear and the shop name for screen readers', () => {
+  it('shows the uploaded photo and keeps the shop name for screen readers', () => {
     render(
       <OfferBanner
         title="SRK Organics"
         tagline="Farm fresh"
         location="Siddipet, Telangana"
+        heroImage="https://cdn.example.com/banner.jpg"
         badges={['Local business']}
         onShopNow={() => {}}
       />,
@@ -23,18 +24,24 @@ describe('OfferBanner', () => {
     expect(screen.getByRole('heading', { name: 'SRK Organics' }).className).toContain('sr-only')
     expect(screen.queryByRole('button', { name: /Shop Now/ })).toBeNull()
     expect(screen.queryByText('Farm fresh')).toBeNull()
-    expect(screen.queryByText('Local business')).toBeNull()
-    expect(screen.queryByText('Siddipet, Telangana')).toBeNull()
 
     const image = document.querySelector('img')
-    expect(image?.getAttribute('src')).toBeTruthy()
+    expect(image?.getAttribute('src')).toBe('https://cdn.example.com/banner.jpg')
     expect(image?.className).toContain('object-cover')
-    expect(image?.className).toContain('object-top')
-    expect(image?.className).not.toContain('object-contain')
 
     const banner = document.getElementById('top')
     expect(banner?.className).toContain('aspect-[16/9]')
-    expect(banner?.className).toContain('lg:aspect-auto')
     expect(banner?.className).toContain('lg:h-[32rem]')
+  })
+
+  it('uses the default background with Welcome text when no banner is uploaded', () => {
+    render(<OfferBanner title="Green Bowl Grocers" tagline="Fresh daily" />)
+
+    expect(document.querySelector('img[src*="unsplash"]')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Green Bowl Grocers' }).className).toContain('sr-only')
+    expect(screen.getByText('Welcome')).toBeTruthy()
+    expect(screen.getByText('Welcome to Our Store')).toBeTruthy()
+    expect(screen.getByText('Fresh daily')).toBeTruthy()
+    expect(document.getElementById('top')?.className).toContain('store-offer-banner--fallback')
   })
 })

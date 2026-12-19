@@ -18,6 +18,9 @@ export type OnboardingAccess =
 export function resolveOnboardingAccess(user: User | null): OnboardingAccess {
   if (!user) return { state: 'anonymous' }
 
+  // An administrator has no vendor side, even when the phone also holds a vendor role.
+  if (user.roles.includes('admin')) return { state: 'not-a-vendor' }
+
   // Verified roles only. `user.role` is the active audience, not proof of authority.
   if (!user.roles.includes('vendor')) return { state: 'not-a-vendor' }
 

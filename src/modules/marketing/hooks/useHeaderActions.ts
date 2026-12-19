@@ -28,8 +28,9 @@ export function useHeaderActions(): { actions: HeaderAction[]; storeHref: string
   const { pathname } = useLocation()
   const live = isLiveApi()
   const isVendor = user?.role === 'vendor'
-  const vendorId = user?.vendorId ?? null
-  const readsAccount = live && isVendor && vendorId !== null
+  // Only a vendor session has an account to read here: an administrator's memberships are ignored.
+  const vendorId = isVendor ? (user.vendorId ?? null) : null
+  const readsAccount = live && vendorId !== null
   const onWizard = isOnboardingPath(pathname)
 
   const [read, setRead] = useState<{ vendorId: string; result: HeaderAccountRead } | null>(null)

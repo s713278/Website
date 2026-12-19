@@ -1,0 +1,87 @@
+import { useCallback, useLayoutEffect, useState } from 'react'
+import { useStore } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
+import { MANAGED_SETUP_SECTIONS, type ManagedSetupSection } from '@/modules/admin/lib/managed-setup-sections'
+import { createManagedSetupSession, type ManagedSetupSaveOutcome } from '@/modules/admin/lib/managed-setup-session'
+import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
+import { getErrorMessage } from '@/shared/api'
+
+type LoadView = { sectionId: string; status: 'loading' | 'ready' } | { sectionId: string; status: 'failed'; error: string }
+
+/**
+ * Managed Setup for the store in the managed shell: one session per mount, loading each section as
+ * it opens. The caller must be keyed by store and administrator.
+ */
+export function useManagedSetup(section: ManagedSetupSection) {
+  const { vendorId, context, refreshContext } = useVendorAccount()
+  const [session] = useState(() => createManagedSetupSession(vendorId, refreshContext))
+  const [view, setView] = useState<LoadView>({ sectionId: section.id, status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  const [saving, setSaving] = useState(false)
+
+  useLayoutEffect(() => {
+    session.start()
+    return () => session.end()
+  }, [session])
+
+  useLayoutEffect(() => session.applyContext(context), [session, context])
+
+  // A layout effect, so a section already read this visit paints without a loader frame.
+  useLayoutEffect(() => {
+    if (session.open(section)) {
+      setView({ sectionId: section.id, status: 'ready' })
+      return
+    }
+    let cancelled = false
+    setView({ sectionId: section.id, status: 'loading' })
+    session.load(section).then(
+      () => {
+        if (!cancelled) setView({ sectionId: section.id, status: 'ready' })
+      },
+      (error: unknown) => {
+        if (cancelled) return
+        const message = getErrorMessage(error, `Could not load ${section.label.toLowerCase()}.`)
+        setView({ sectionId: section.id, status: 'failed', error: message })
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [session, section, attempt])
+
+  const dirtySections = useStore(session.store, useShallow((state) =>
+    MANAGED_SETUP_SECTIONS.filter((item) => item.isDirty(state)).map((item) => item.id)))
+
+  const retry = useCallback(() => setAttempt((current) => current + 1), [])
+
+  const save = async (): Promise<ManagedSetupSaveOutcome | null> => {
+    if (saving) return null
+    setSaving(true)
+    try {
+      return await session.save(section)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /**
+   * Put every section with unsaved edits back to its saved copy, on the way out of the open one.
+   * A section whose saved copy is uncertain is read again when it next opens.
+   */
+  const discardAll = useCallback(() => {
+    const state = session.store.getState()
+    for (const item of MANAGED_SETUP_SECTIONS.filter((each) => each.isDirty(state))) session.discard(item)
+  }, [session])
+
+  return {
+    store: session.store,
+    // The effect above has not seen a newly opened section yet on its first render.
+    load: view.sectionId === section.id ? view : { sectionId: section.id, status: 'loading' as const },
+    retry,
+    /** Ids of the sections holding unsaved edits; a starter row nobody filled in is not one. */
+    dirtySections,
+    saving,
+    save,
+    discardAll,
+  }
+}

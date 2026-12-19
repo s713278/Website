@@ -4,6 +4,7 @@ import { RootLayout } from '@/app/layouts'
 import { ProtectedRoute } from '@/app/router/ProtectedRoute'
 import { RouteErrorBoundary } from '@/app/router/RouteErrorBoundary'
 import {
+  loadManagedSetupPage,
   loadManagedStoreShell,
   loadVendorCustomersPage,
   loadVendorOrderDetailPage,
@@ -96,6 +97,7 @@ const VendorBillingPreviewPage = import.meta.env.DEV
   : null
 const VendorStorefrontPage = shellPage(loadVendorStorefrontPage, (module) => module.VendorStorefrontPage)
 const VendorSettingsPage = shellPage(loadVendorSettingsPage, (module) => module.VendorSettingsPage)
+const ManagedSetupPage = shellPage(loadManagedSetupPage, (module) => module.ManagedSetupPage)
 const VendorOnboardingPage = lazy(() =>
   import('@/modules/vendor/pages/VendorOnboardingPage').then((module) => ({
     default: module.VendorOnboardingPage,
@@ -174,6 +176,7 @@ export function AppRouter() {
               <Route path="products" element={<VendorProductsPage />} />
               <Route path="storefront" element={<VendorStorefrontPage />} />
               <Route path="settings" element={<VendorSettingsPage />} />
+              <Route path="setup" element={<ManagedSetupPage />} />
               <Route path="*" element={<Navigate to="../overview" relative="route" replace />} />
             </Route>
           </Route>

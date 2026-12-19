@@ -1,0 +1,694 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom'
+import { ManagedStoreShell } from '@/modules/admin/components/ManagedStoreShell'
+import { resetFirstPageReadsForTests } from '@/modules/vendor/hooks/use-onboarding-catalog'
+import { invalidateMeasurementCatalog } from '@/modules/vendor/lib/measurement-catalog-cache'
+import { ONBOARDING_DRAFT_STORAGE_KEY } from '@/modules/vendor/lib/onboarding-draft-keys'
+import { invalidateOnboardingResources } from '@/modules/vendor/lib/onboarding-resource-cache'
+import { ACCOUNT_WRITE_SIGNAL_KEY } from '@/modules/vendor/lib/page-away'
+import { invalidateVendorContext } from '@/modules/vendor/lib/vendor-context-cache'
+import { VendorProductsPage } from '@/modules/vendor/pages/VendorProductsPage'
+import { clearVendorHeaderHint, readVendorHeaderHint } from '@/modules/vendor/store/vendor-header-hint-store'
+import { ApiError, configureApiClient, isApiEnabled, vendorImagesService, vendorOnboardingService as setup } from '@/shared/api'
+import { resetDemoState } from '@/shared/api/fixtures/demo-state'
+import { DEMO_PLATFORM_VENDORS } from '@/shared/api/fixtures/platform-vendors'
+import { useAuthStore } from '@/shared/auth/store/auth-store'
+import { ManagedSetupPage } from './ManagedSetupPage'
+
+vi.mock('@/shared/api/services/demo-delay', () => ({ demoDelay: () => Promise.resolve() }))
+
+/** The first demo store answering to a vendor status and approval, and the next one. */
+function demoStores(status: string, approval: string): string[] {
+  return DEMO_PLATFORM_VENDORS
+    .filter((vendor) => vendor.status === status && vendor.approval_status === approval)
+    .map((vendor) => String(vendor.vendor_id))
+}
+const [OPEN, OTHER_OPEN] = demoStores('ACTIVE', 'APPROVED')
+const [UNDER_REVIEW] = demoStores('ACTIVE', 'PENDING')
+const [SETTING_UP] = demoStores('INACTIVE', 'PENDING')
+
+function signIn() {
+  useAuthStore.getState().applySession({
+    token: 'admin-token',
+    refreshToken: null,
+    user: {
+      id: 'admin-1', name: 'Platform Admin', email: 'admin@example.test', role: 'admin', roles: ['admin'], vendors: [],
+    },
+  })
+}
+
+const here: { location?: Location; navigate?: NavigateFunction } = {}
+function Probe() {
+  here.location = useLocation()
+  here.navigate = useNavigate()
+  return null
+}
+
+function open(vendorId: string, search = '', state?: unknown) {
+  render(
+    <MemoryRouter initialEntries={[{ pathname: `/admin/stores/${vendorId}/setup`, search, state }]}>
+      <Probe />
+      <Routes>
+        <Route path="/admin/stores/:vendorId" element={<ManagedStoreShell />}>
+          <Route path="setup" element={<ManagedSetupPage />} />
+          <Route path="products" element={<VendorProductsPage />} />
+          <Route path="*" element={<p>Another managed page</p>} />
+        </Route>
+        <Route path="*" element={<p>Outside the store</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+/** Moves to another store's setup without leaving the managed shell, as browser history can. */
+const moveTo = (vendorId: string) => act(async () => here.navigate!(`/admin/stores/${vendorId}/setup`))
+
+/** Opens another section as browser Back and Forward do, which nothing guards. */
+const browseTo = (section: string) => act(async () => here.navigate!(`?section=${section}`))
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
+
+const sections = () => within(screen.getByRole('navigation', { name: 'Catalog setup sections' }))
+const goTo = (name: RegExp) => fireEvent.click(sections().getByRole('link', { name }))
+// jsdom's first computed styles cost a role query over the shell about half a second, more under
+// load. So wait on text or labels, which need none, and only then query by role, outside the wait.
+async function card(name: RegExp | string) {
+  await screen.findAllByText(typeof name === 'string' ? name : name.source.slice(1))
+  return screen.getByRole('button', { name })
+}
+const saveButton = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name: `Save ${name}` })
+async function save(name: string) {
+  const button = saveButton(name)
+  await waitFor(() => expect(button.disabled).toBe(false))
+  fireEvent.click(button)
+}
+const size = (name: RegExp) => within(screen.getByRole('group', { name }))
+async function loadedSize(name: RegExp | string) {
+  await screen.findAllByLabelText('Quantity')
+  return within(screen.getByRole('group', { name }))
+}
+const type = (label: string, value: string, scope: ReturnType<typeof within>) =>
+  fireEvent.change(scope.getByLabelText(label), { target: { value } })
+
+let storageWrites: string[]
+
+beforeEach(() => {
+  vi.stubEnv('VITE_USE_API', 'false')
+  configureApiClient({ useApi: false })
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  Element.prototype.scrollIntoView = vi.fn()
+  resetDemoState()
+  invalidateVendorContext()
+  invalidateOnboardingResources()
+  invalidateMeasurementCatalog()
+  resetFirstPageReadsForTests()
+  clearVendorHeaderHint()
+  signIn()
+  vi.spyOn(vendorImagesService, 'getProductImage').mockResolvedValue(null)
+  storageWrites = []
+  const setItem = Storage.prototype.setItem
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+    storageWrites.push(key)
+    setItem.call(this, key, value)
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  // Managed Setup is no vendor's browser draft, and no vendor's header.
+  expect(storageWrites).not.toContain(ONBOARDING_DRAFT_STORAGE_KEY)
+  for (const vendorId of [OPEN, OTHER_OPEN, UNDER_REVIEW, SETTING_UP]) expect(readVendorHeaderHint(vendorId)).toBeNull()
+  useAuthStore.getState().clearSession()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  configureApiClient({ useApi: isApiEnabled() })
+})
+
+describe('Managed Setup sections', () => {
+  it('opens Categories with the store\'s saved categories, leaving the browser draft unread', async () => {
+    const getItem = vi.spyOn(Storage.prototype, 'getItem')
+    open(OPEN)
+
+    expect((await card('Pickles')).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('heading', { level: 1, name: 'Catalog setup' })).toBeTruthy()
+    expect(screen.getByRole('status', { name: 'Managed store' })).toBeTruthy()
+    expect(sections().getByRole('link', { name: 'Categories' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('link', { name: 'Back to Products' }).getAttribute('href')).toBe(`/admin/stores/${OPEN}/products`)
+    expect(saveButton('categories').disabled).toBe(true)
+    expect(getItem.mock.calls.map(([key]) => key)).not.toContain(ONBOARDING_DRAFT_STORAGE_KEY)
+  })
+
+  it.each([
+    ['?section=products', 'Products'],
+    ['?section=sizes', 'Sizes'],
+    ['?section=delivery', 'Categories'],
+    ['', 'Categories'],
+  ])('opens the section %s names, or Categories', async (search, heading) => {
+    open(OPEN, search)
+    await screen.findByText(/Editing this store/)
+    expect(screen.getByRole('heading', { level: 2, name: heading })).toBeTruthy()
+    expect(sections().getByRole('link', { current: 'page' }).textContent).toBe(heading)
+  })
+
+  it('keeps the open section in the address and unsaved picks across a switch, saving none of them', async () => {
+    const saveCategories = vi.spyOn(setup, 'saveCategories')
+    const assignProducts = vi.spyOn(setup, 'assignProducts')
+    open(OPEN)
+    fireEvent.click(await card('Dairy'))
+
+    await browseTo('products')
+    expect(here.location!.search).toBe('?section=products')
+    // Only saved categories take products.
+    expect(here.location!.pathname).toBe(`/admin/stores/${OPEN}/setup`)
+    fireEvent.click(await card(/^Amla Pickle/))
+    expect(screen.queryByText('Dairy')).toBeNull()
+    await save('products')
+    expect(await screen.findByText('Products saved.')).toBeTruthy()
+    expect(assignProducts).toHaveBeenCalledTimes(1)
+    expect(saveCategories).not.toHaveBeenCalled()
+
+    expect(sections().getByRole('link', { name: 'Categories, unsaved changes' })).toBeTruthy()
+    await browseTo('categories')
+    expect((await card(/^Dairy/)).getAttribute('aria-pressed')).toBe('true')
+    expect(saveButton('categories').disabled).toBe(false)
+  })
+
+  it('starts clean when the address moves to another store', async () => {
+    open(OPEN)
+    fireEvent.click(await card('Dairy'))
+    await moveTo(OTHER_OPEN)
+
+    expect((await card('Spices & Masalas')).getAttribute('aria-pressed')).toBe('true')
+    expect((await card('Dairy')).getAttribute('aria-pressed')).toBe('false')
+    expect(saveButton('categories').disabled).toBe(true)
+  })
+})
+
+describe('Managed Setup saving', () => {
+  it('authors a category, a product and its size, each saved in place, and shows them on Products', async () => {
+    const readContext = vi.spyOn(setup, 'getVendorContext')
+    open(SETTING_UP)
+    // A store with no business type is asked for none.
+    fireEvent.change(await screen.findByLabelText(/Create your own category/), { target: { value: 'Bakery' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add Category' }))
+    await save('categories')
+    expect(await screen.findByText('Categories saved.')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: 'Categories' })).toBeTruthy()
+    expect(storageWrites).toContain(ACCOUNT_WRITE_SIGNAL_KEY)
+    // The shell's account, and with it plan usage, is read again.
+    await waitFor(() => expect(readContext).toHaveBeenCalledTimes(2))
+
+    goTo(/^Products/)
+    fireEvent.change(await screen.findByLabelText(/Can’t find it/), { target: { value: 'Milk Bread' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add Product' }))
+    await save('products')
+    expect(await screen.findByText('Products saved.')).toBeTruthy()
+
+    goTo(/^Sizes/)
+    const row = await loadedSize('Milk Bread, Size 1 size')
+    // The starter row is not an edit.
+    expect(saveButton('sizes').disabled).toBe(true)
+    expect(sections().getByRole('link', { name: 'Sizes' })).toBeTruthy()
+    type('Quantity', '400', row)
+    type('MRP (₹)', '60', row)
+    type('Discounted price (₹)', '55', row)
+    await save('sizes')
+    expect(await screen.findByText('Sizes saved.')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('link', { name: 'Back to Products' }))
+    expect(await screen.findByText('Milk Bread')).toBeTruthy()
+    expect(screen.getByText('From ₹55')).toBeTruthy()
+    expect(here.location!.pathname).toBe(`/admin/stores/${SETTING_UP}/products`)
+  })
+
+  it('never offers to remove a saved category or product', async () => {
+    open(OPEN)
+    fireEvent.click(await card('Pickles'))
+    expect(await screen.findByText('Pickles is saved and can’t be removed here.')).toBeTruthy()
+    goTo(/^Products/)
+    fireEvent.click(await card(/^Mango Pickle/))
+    expect(await screen.findByText('Mango Pickle is saved and can’t be removed here.')).toBeTruthy()
+    expect((await card(/^Mango Pickle/)).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('holds the store to its plan limits', async () => {
+    const context = await setup.getVendorContext(OPEN)
+    vi.spyOn(setup, 'getVendorContext').mockResolvedValue({
+      ...context,
+      subscription: { ...context.subscription, limits: { ...context.subscription.limits, maxCategories: 1, maxProducts: 3, maxSkus: 4 } },
+    })
+    open(OPEN)
+    const dairy = await card('Dairy')
+    expect(dairy.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(dairy)
+    expect(saveButton('categories').disabled).toBe(true)
+
+    goTo(/^Products/)
+    expect(await screen.findByText(/This store has reached its plan’s limit of 3 products/)).toBeTruthy()
+    expect((await card(/^Amla Pickle/)).getAttribute('aria-disabled')).toBe('true')
+
+    goTo(/^Sizes/)
+    expect(await screen.findByText(/4 of 4 sizes used/)).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Add another size to Mango Pickle' }).disabled).toBe(true)
+  })
+
+  it('keeps Sizes read-only under review, while Categories still saves', async () => {
+    const createSkus = vi.spyOn(setup, 'createSkus')
+    open(UNDER_REVIEW, '?section=sizes')
+    expect(await screen.findByText(/read-only while this store is under review/)).toBeTruthy()
+    await screen.findAllByText('+ Size')
+    const add = screen.getAllByRole<HTMLButtonElement>('button', { name: /Add another size/ })[0]
+    expect(add.matches(':disabled')).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Save sizes' })).toBeNull()
+    expect(screen.queryByLabelText('Quantity')).toBeNull()
+
+    goTo(/^Categories/)
+    fireEvent.click(await card('Pickles'))
+    await save('categories')
+    expect(await screen.findByText('Categories saved.')).toBeTruthy()
+    expect(createSkus).not.toHaveBeenCalled()
+  })
+
+  it('refuses a size save once the store turns out to be under review', async () => {
+    const context = await setup.getVendorContext(OPEN)
+    open(OPEN, '?section=sizes')
+    type('MRP (₹)', '99', await loadedSize(/Mango Pickle, 250 gr/))
+
+    // Another tab wrote to this store, so the account is read again before the save.
+    const update = vi.spyOn(setup, 'updateSkuPrice')
+    vi.spyOn(setup, 'getVendorContext').mockResolvedValue({ ...context, approvalStatus: 'PENDING' })
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: ACCOUNT_WRITE_SIGNAL_KEY, newValue: JSON.stringify({ vendorId: OPEN, at: 1 }),
+      }))
+    })
+    await save('sizes')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save sizes' })).toBeNull())
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('needs one switched-on size per product, and can switch a saved-off size on again', async () => {
+    const updateStatus = vi.spyOn(setup, 'updateSkuStatus')
+    open(OPEN, '?section=sizes')
+    const lemon = /Lemon Pickle, 250 gr/
+    fireEvent.click((await loadedSize(lemon)).getByRole('switch'))
+    await save('sizes')
+    expect((await screen.findAllByText('Turn on at least one size for Lemon Pickle.')).length).toBeGreaterThan(0)
+    expect(updateStatus).not.toHaveBeenCalled()
+    fireEvent.click(size(lemon).getByRole('switch'))
+
+    const mango = /Mango Pickle, 500 gr/
+    fireEvent.click(size(mango).getByRole('switch'))
+    await save('sizes')
+    expect(await screen.findByText('Sizes saved.')).toBeTruthy()
+    expect((await setup.getVendorSkus(OPEN)).map((sku) => sku.size)).toEqual(['250 gr', '250 gr', '250 gr'])
+
+    goTo(/^Products/)
+    await card(/^Mango Pickle/)
+    goTo(/^Sizes/)
+    expect((await loadedSize(mango)).getByRole('switch').getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText(/^4 of 25 sizes used/)).toBeTruthy()
+    fireEvent.click(size(mango).getByRole('switch'))
+    await save('sizes')
+    await waitFor(async () => expect(await setup.getVendorSkus(OPEN)).toHaveLength(4))
+  })
+
+  it('edits, adds and removes sizes', async () => {
+    open(OPEN, '?section=sizes')
+    const row = await loadedSize(/Mango Pickle, 250 gr/)
+    type('Discounted price (₹)', '50', row)
+    fireEvent.click(size(/Mango Pickle, 500 gr/).getByRole('button', { name: 'Remove 500 gr' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add another size to Mango Pickle' }))
+    const added = size(/Mango Pickle, Size 2 size/)
+    type('Quantity', '2', added)
+    type('Unit', 'kg', size(/Mango Pickle, 2 /))
+    type('MRP (₹)', '500', size(/Mango Pickle, 2 kg/))
+    type('Discounted price (₹)', '450', size(/Mango Pickle, 2 kg/))
+    await save('sizes')
+    expect(await screen.findByText('Sizes saved.')).toBeTruthy()
+
+    const saved = (await setup.getVendorSkus(OPEN)).filter((sku) => sku.displayName === 'Mango Pickle')
+    expect(saved.map((sku) => [sku.size, sku.salePrice])).toEqual([['250 gr', 50], ['2 kg', 450]])
+    expect(saveButton('sizes').disabled).toBe(true)
+  })
+})
+
+describe('Managed Setup failures', () => {
+  it('shows a failed load with a retry, and keeps the administrator signed in', async () => {
+    vi.spyOn(setup, 'getVendorCategories').mockRejectedValueOnce(new ApiError('Not allowed here.', 403, null, undefined, 'forbidden'))
+    open(OPEN)
+    await screen.findByText('Not allowed here.')
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain('Not allowed here.')
+    expect(saveButton('categories').disabled).toBe(true)
+    expect(useAuthStore.getState().user?.role).toBe('admin')
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    expect(await card('Pickles')).toBeTruthy()
+  })
+
+  it('shows the inline store error for a store that does not exist', async () => {
+    open('123456')
+    await screen.findByText('Store not found')
+    const alert = screen.getByRole('alert')
+    expect(within(alert).getByRole('link', { name: 'Back to all stores' })).toBeTruthy()
+    expect(useAuthStore.getState().user?.role).toBe('admin')
+  })
+
+  it('keeps an authored category after its assignment fails, and creates it once', async () => {
+    const create = vi.spyOn(setup, 'createCategory')
+    const assign = vi.spyOn(setup, 'saveCategories').mockRejectedValueOnce(new Error('The server is busy.'))
+    open(OPEN)
+    fireEvent.change(await screen.findByLabelText(/Create your own category/), { target: { value: 'Bakery' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add Category' }))
+    await save('categories')
+    expect((await screen.findAllByText('The server is busy.')).length).toBeGreaterThan(0)
+    expect((await card(/^Bakery/)).getAttribute('aria-pressed')).toBe('true')
+
+    await save('categories')
+    expect(await screen.findByText('Categories saved.')).toBeTruthy()
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(assign).toHaveBeenCalledTimes(2)
+    expect((await setup.getVendorCategories(OPEN)).map((item) => item.name)).toEqual(['Pickles', 'Bakery'])
+  })
+
+  it('ignores a section read that lands after the administrator moved to another store', async () => {
+    const late = deferred<Awaited<ReturnType<typeof setup.getVendorCategories>>>()
+    const read = vi.spyOn(setup, 'getVendorCategories').mockReturnValueOnce(late.promise)
+    open(OPEN)
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+    await moveTo(OTHER_OPEN)
+    expect((await card('Spices & Masalas')).getAttribute('aria-pressed')).toBe('true')
+    await act(async () => late.resolve([{ platformCategoryId: 3, name: 'Dairy', imageUrl: null } as never]))
+    expect((await card('Dairy')).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('lets a save that finishes after a move to another store neither block nor mark that store', async () => {
+    const late = deferred<void>()
+    vi.spyOn(setup, 'saveCategories').mockReturnValueOnce(late.promise)
+    open(OPEN)
+    fireEvent.click(await card('Dairy'))
+    await save('categories')
+
+    const other = await setup.getVendorContext(OTHER_OPEN)
+    const context = deferred<typeof other>()
+    vi.spyOn(setup, 'getVendorContext').mockReturnValue(context.promise)
+    await moveTo(OTHER_OPEN)
+    await act(async () => late.resolve())
+    await act(async () => context.resolve(other))
+
+    expect((await card('Spices & Masalas')).getAttribute('aria-pressed')).toBe('true')
+    expect((await card('Dairy')).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.queryByText('Categories saved.')).toBeNull()
+  })
+
+  it('says which section failed when the administrator has moved to another one', async () => {
+    const late = deferred<void>()
+    vi.spyOn(setup, 'saveCategories').mockReturnValueOnce(late.promise)
+    open(OPEN)
+    fireEvent.click(await card('Dairy'))
+    await save('categories')
+    await browseTo('products')
+    await card(/^Mango Pickle/)
+    await act(async () => late.reject(new Error('The server is busy.')))
+    expect(await screen.findByText('Categories not saved. The server is busy.')).toBeTruthy()
+    expect(sections().getByRole('link', { name: 'Categories, unsaved changes' })).toBeTruthy()
+  })
+})
+
+describe('Managed Setup unsaved changes', () => {
+  const QUESTION = 'Leave without saving?'
+  const asked = () => screen.queryByText(QUESTION) !== null
+  const stay = () => fireEvent.click(screen.getByText('Keep editing'))
+  const leave = () => fireEvent.click(screen.getByText('Discard and leave'))
+  /** Whether the browser would warn before the tab reloads or closes. */
+  const warnsOnUnload = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  const rail = () => within(screen.getByRole('complementary', { name: 'Admin navigation' }))
+  const bottomBar = () => within(screen.getByRole('navigation', { name: 'Admin sections' }))
+  const vendorsList = { searchKey: 'Pickle', status: 'ACTIVE', subscriptionStatus: 'ACTIVE', page: 1, pageSize: 20 }
+
+  /** Every way off the page: its link, and where it goes. */
+  const exits: [string, () => HTMLElement, string][] = [
+    ['Back to Products', () => screen.getByRole('link', { name: 'Back to Products' }), `/admin/stores/${OPEN}/products`],
+    ['a sidebar link', () => rail().getByRole('link', { name: 'Orders' }), `/admin/stores/${OPEN}/orders`],
+    ['a bottom bar link', () => bottomBar().getByRole('link', { name: 'Customers' }), `/admin/stores/${OPEN}/customers`],
+    ['the brand link', () => screen.getByRole('link', { name: 'Mithra Direct home' }), '/'],
+    ['Back to all stores', () => screen.getByRole('link', { name: 'Back to all stores' }), '/admin/vendors'],
+    ['View storefront', () => rail().getByRole('link', { name: 'View storefront' }), '/stores/'],
+  ]
+
+  it.each(exits)('asks before %s drops an edit, and stays or leaves as told', async (_name, find, destination) => {
+    open(OPEN)
+    const dairy = await card('Dairy')
+    fireEvent.click(dairy)
+    const link = find()
+
+    fireEvent.click(link)
+    expect(asked()).toBe(true)
+    stay()
+    await waitFor(() => expect(asked()).toBe(false))
+    expect(here.location!.pathname).toBe(`/admin/stores/${OPEN}/setup`)
+    expect(dairy.isConnected && dairy.getAttribute('aria-pressed')).toBe('true')
+    await waitFor(() => expect(document.activeElement).toBe(link))
+
+    fireEvent.click(link)
+    leave()
+    await waitFor(() => expect(here.location!.pathname.startsWith(destination)).toBe(true))
+    expect(here.location!.pathname).not.toContain('/setup')
+    await waitFor(() => expect(asked()).toBe(false))
+    expect(warnsOnUnload()).toBe(false)
+  })
+
+  it.each(exits)('follows %s at once when nothing is unsaved', async (_name, find, destination) => {
+    open(OPEN)
+    await card('Dairy')
+    fireEvent.click(find())
+    expect(asked()).toBe(false)
+    expect(here.location!.pathname.startsWith(destination)).toBe(true)
+    expect(here.location!.pathname).not.toContain('/setup')
+  })
+
+  it('asks before a section switch, keeping the edit or discarding it', async () => {
+    open(OPEN)
+    fireEvent.click(await card('Dairy'))
+    const products = sections().getByRole('link', { name: 'Products' })
+    fireEvent.click(products)
+    expect(asked()).toBe(true)
+    stay()
+    await waitFor(() => expect(asked()).toBe(false))
+    expect(here.location!.search).toBe('')
+    expect((await card(/^Dairy/)).getAttribute('aria-pressed')).toBe('true')
+
+    fireEvent.click(products)
+    leave()
+    await waitFor(() => expect(here.location!.search).toBe('?section=products'))
+    await card(/^Mango Pickle/)
+    expect(warnsOnUnload()).toBe(false)
+    goTo(/^Categories/)
+    expect(asked()).toBe(false)
+    expect((await card('Dairy')).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('switches a clean section at once, and never asks on the section already open', async () => {
+    open(OPEN)
+    await card('Dairy')
+    goTo(/^Products/)
+    expect(asked()).toBe(false)
+    expect(here.location!.search).toBe('?section=products')
+
+    fireEvent.click(await card(/^Amla Pickle/))
+    const { key } = here.location!
+    goTo(/^Products/)
+    expect(asked()).toBe(false)
+    expect(here.location!.key).toBe(key)
+    expect((await card(/^Amla Pickle/)).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('discards every section with unsaved edits, not only the open one', async () => {
+    open(OPEN)
+    fireEvent.click(await card('Dairy'))
+    await browseTo('products')
+    fireEvent.click(await card(/^Amla Pickle/))
+    goTo(/^Sizes/)
+    expect(asked()).toBe(true)
+    leave()
+    await waitFor(() => expect(here.location!.search).toBe('?section=sizes'))
+    await screen.findAllByLabelText('Quantity')
+    expect(screen.queryByText(/unsaved changes/)).toBeNull()
+
+    goTo(/^Products/)
+    expect((await card(/^Amla Pickle/)).getAttribute('aria-pressed')).toBe('false')
+    goTo(/^Categories/)
+    expect((await card('Dairy')).getAttribute('aria-pressed')).toBe('false')
+    expect(asked()).toBe(false)
+  })
+
+  it('asks about an edit left in a section that is not open', async () => {
+    open(OPEN)
+    fireEvent.click(await card('Dairy'))
+    await browseTo('products')
+    await card(/^Mango Pickle/)
+    goTo(/^Sizes/)
+    expect(asked()).toBe(true)
+  })
+
+  it('returns the vendors list state through the question', async () => {
+    open(OPEN, '', { vendorsList })
+    fireEvent.click(await card('Dairy'))
+    fireEvent.click(screen.getByText('Back to all stores'))
+    leave()
+    await screen.findByText('Outside the store')
+    expect(here.location!.state).toEqual({ vendorsList })
+  })
+
+  it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }])(
+    'lets a click that opens elsewhere through: %o',
+    async (init) => {
+      open(OPEN)
+      fireEvent.click(await card('Dairy'))
+      const prevented: boolean[] = []
+      // Last to see the click: notes whether the app stopped it, then keeps jsdom from navigating.
+      const observe = (event: Event) => {
+        prevented.push(event.defaultPrevented)
+        event.preventDefault()
+      }
+      window.addEventListener('click', observe)
+      try {
+        for (const text of ['Back to all stores', 'Back to Products', 'Sizes']) fireEvent.click(screen.getByText(text), init)
+      } finally {
+        window.removeEventListener('click', observe)
+      }
+      expect(prevented).toEqual([false, false, false])
+      expect(asked()).toBe(false)
+      expect(here.location!.pathname).toBe(`/admin/stores/${OPEN}/setup`)
+      expect(here.location!.search).toBe('')
+    },
+  )
+
+  it('has the browser warn only while something is unsaved', async () => {
+    open(OPEN)
+    const dairy = await card('Dairy')
+    expect(warnsOnUnload()).toBe(false)
+    fireEvent.click(dairy)
+    expect(warnsOnUnload()).toBe(true)
+    fireEvent.click(dairy)
+    expect(warnsOnUnload()).toBe(false)
+
+    fireEvent.click(dairy)
+    await save('categories')
+    await screen.findByText('Categories saved.')
+    expect(warnsOnUnload()).toBe(false)
+
+    fireEvent.click(await card('Spices & Masalas'))
+    expect(warnsOnUnload()).toBe(true)
+    cleanup()
+    expect(warnsOnUnload()).toBe(false)
+  })
+
+  it('drops the question, and the guard, when browser Back leaves the page under it', async () => {
+    open(OPEN)
+    fireEvent.click(await card('Dairy'))
+    fireEvent.click(screen.getByText('Back to Products'))
+    expect(asked()).toBe(true)
+    await act(async () => here.navigate!(`/admin/stores/${OPEN}/orders`))
+    await waitFor(() => expect(asked()).toBe(false))
+    expect(warnsOnUnload()).toBe(false)
+    fireEvent.click(screen.getByText('Back to all stores'))
+    expect(asked()).toBe(false)
+    expect(here.location!.pathname).toBe('/admin/vendors')
+  })
+
+  it('keeps the open phone menu under the question, and returns to it on Escape', async () => {
+    open(OPEN)
+    fireEvent.click(await card('Dairy'))
+    const menu = screen.getByRole('button', { name: 'Open menu' })
+    const orders = rail().getByRole('link', { name: 'Orders' })
+    fireEvent.click(menu)
+    fireEvent.click(orders)
+    expect(asked()).toBe(true)
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    await waitFor(() => expect(asked()).toBe(false))
+    expect(menu.getAttribute('aria-expanded')).toBe('true')
+    await waitFor(() => expect(document.activeElement).toBe(orders))
+
+    fireEvent.click(orders)
+    leave()
+    await screen.findByText('Another managed page')
+    expect(menu.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  describe('while a save runs', () => {
+    async function startSave() {
+      const late = deferred<void>()
+      vi.spyOn(setup, 'saveCategories').mockReturnValueOnce(late.promise)
+      open(OPEN)
+      fireEvent.click(await card('Dairy'))
+      await save('categories')
+      await waitFor(() => expect(setup.saveCategories).toHaveBeenCalledTimes(1))
+      return late
+    }
+
+    it('holds the section tabs until it settles', async () => {
+      const late = await startSave()
+      const products = sections().getByRole('link', { name: 'Products' })
+      expect(products.getAttribute('aria-disabled')).toBe('true')
+      fireEvent.click(products)
+      expect(asked()).toBe(false)
+      expect(here.location!.search).toBe('')
+      expect(warnsOnUnload()).toBe(true)
+
+      await act(async () => late.resolve())
+      await screen.findByText('Categories saved.')
+      expect(products.getAttribute('aria-disabled')).toBeNull()
+      fireEvent.click(products)
+      expect(asked()).toBe(false)
+      expect(here.location!.search).toBe('?section=products')
+    })
+
+    it('asks before leaving, and leaves without reporting the save', async () => {
+      const late = await startSave()
+      fireEvent.click(screen.getByText('Back to all stores'))
+      expect(asked()).toBe(true)
+      leave()
+      await screen.findByText('Outside the store')
+      await act(async () => late.resolve())
+      expect(screen.queryByText('Categories saved.')).toBeNull()
+      expect(warnsOnUnload()).toBe(false)
+    })
+
+    it('keeps what was saved when the save lands under the question', async () => {
+      const late = await startSave()
+      fireEvent.click(screen.getByText('Back to all stores'))
+      await act(async () => late.resolve())
+      await screen.findByText('Categories saved.')
+      expect(asked()).toBe(true)
+      stay()
+      await waitFor(() => expect(asked()).toBe(false))
+      expect((await card('Dairy')).getAttribute('aria-pressed')).toBe('true')
+      fireEvent.click(screen.getByText('Back to all stores'))
+      expect(asked()).toBe(false)
+      expect(here.location!.pathname).toBe('/admin/vendors')
+    })
+
+    it.each([
+      ['lands', (late: Awaited<ReturnType<typeof startSave>>) => late.resolve()],
+      ['fails', (late: Awaited<ReturnType<typeof startSave>>) => late.reject(new Error('The server is busy.'))],
+    ])('still leaves when the save %s under the question', async (_how, settle) => {
+      const late = await startSave()
+      fireEvent.click(screen.getByText('Back to all stores'))
+      await act(async () => settle(late))
+      leave()
+      await screen.findByText('Outside the store')
+      expect(here.location!.pathname).toBe('/admin/vendors')
+      expect(warnsOnUnload()).toBe(false)
+    })
+  })
+})

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useEffect } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { useUnsavedChangesGuard } from '@/modules/admin/hooks/use-unsaved-changes-guard'
 import { invalidateVendorContext, loadVendorContext } from '@/modules/vendor/lib/vendor-context-cache'
 import { clearVendorHeaderHint, readVendorHeaderHint } from '@/modules/vendor/store/vendor-header-hint-store'
 import {
@@ -66,6 +68,17 @@ function VendorsStub() {
   )
 }
 
+const discard = vi.fn()
+/** A managed page with unsaved work for as long as it is open. */
+function UnsavedSurface() {
+  const { hold } = useUnsavedChangesGuard()
+  useEffect(() => {
+    hold({ saving: false, discard })
+    return () => hold(null)
+  }, [hold])
+  return <p>Unsaved surface</p>
+}
+
 function renderManagedShell(initialEntry: string | { pathname: string; state?: unknown }) {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
@@ -80,6 +93,8 @@ function renderManagedShell(initialEntry: string | { pathname: string; state?: u
           <Route path="products" element={<p>Products surface</p>} />
           <Route path="storefront" element={<p>Storefront surface</p>} />
           <Route path="settings" element={<p>Settings surface</p>} />
+          <Route path="setup" element={<p>Setup surface</p>} />
+          <Route path="unsaved" element={<UnsavedSurface />} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -109,6 +124,7 @@ describe('ManagedStoreShell chrome and isolation', () => {
     vi.stubEnv('VITE_USE_API', 'true')
     configureApiClient({ useApi: true })
     const billingRead = vi.spyOn(liveBillingService, 'readSubscription')
+      .mockRejectedValue(new Error('No billing read expected.'))
     vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(storeContext())
 
     renderManagedShell('/admin/stores/9001/overview')
@@ -145,9 +161,7 @@ describe('ManagedStoreShell chrome and isolation', () => {
       'Products',
     ])
 
-    const sideSwitch = rail.getByRole('group', { name: 'Dashboard side' })
-    expect(within(sideSwitch).getByRole('button', { name: 'Admin' }).getAttribute('aria-pressed')).toBe('true')
-    expect(within(sideSwitch).getByRole('button', { name: 'Vendor' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.queryByRole('group', { name: 'Dashboard side' })).toBeNull()
 
     // Footer note + View storefront when open; no plan chip or Finish setup
     expect(rail.getByText("Editing Sample Pickle House. Plan stays on the vendor's own sign-in.")).toBeTruthy()
@@ -164,16 +178,6 @@ describe('ManagedStoreShell chrome and isolation', () => {
     expect(billingRead).not.toHaveBeenCalled()
   })
 
-  it('omits SideSwitch for an admin-only account', async () => {
-    signIn({ roles: ['admin'], vendors: [], vendorId: undefined })
-    vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(storeContext())
-
-    renderManagedShell('/admin/stores/9001/overview')
-
-    expect(await screen.findByText('Overview surface')).toBeTruthy()
-    expect(screen.queryByRole('group', { name: 'Dashboard side' })).toBeNull()
-  })
-
   it.each([
     ['/admin/stores/9001/overview', 'Overview'],
     ['/admin/stores/9001/orders', 'Orders'],
@@ -183,6 +187,7 @@ describe('ManagedStoreShell chrome and isolation', () => {
     ['/admin/stores/9001/products', 'Products'],
     ['/admin/stores/9001/storefront', 'Store & Share'],
     ['/admin/stores/9001/settings', 'Settings'],
+    ['/admin/stores/9001/setup', 'Catalog setup'],
   ])('announces the right top-bar title on %s', async (path, title) => {
     vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(storeContext())
 
@@ -196,7 +201,7 @@ describe('ManagedStoreShell chrome and isolation', () => {
     const savedState = {
       vendorsList: {
         searchKey: 'Pickle',
-        status: 'OPEN',
+        status: 'ACTIVE',
         subscriptionStatus: 'ACTIVE',
         page: 1,
         pageSize: 20,
@@ -296,6 +301,32 @@ describe('ManagedStoreShell chrome and isolation', () => {
       role: 'admin',
       vendorId: 'own-store',
     })
+  })
+})
+
+describe('ManagedStoreShell unsaved-changes guard', () => {
+  it('asks once for a page holding unsaved work, then guards no other page', async () => {
+    discard.mockClear()
+    vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(storeContext())
+    renderManagedShell('/admin/stores/9001/unsaved')
+    expect(await screen.findByText('Unsaved surface')).toBeTruthy()
+
+    const rail = within(screen.getByRole('complementary', { name: 'Admin navigation' }))
+    const orders = rail.getByRole('link', { name: 'Orders' })
+    fireEvent.click(orders)
+    expect(screen.getByRole('alertdialog', { name: 'Leave without saving?' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(screen.getByText('Unsaved surface')).toBeTruthy()
+    expect(discard).not.toHaveBeenCalled()
+
+    fireEvent.click(orders)
+    fireEvent.click(screen.getByRole('button', { name: 'Discard and leave' }))
+    expect(await screen.findByText('Orders surface')).toBeTruthy()
+    expect(discard).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(rail.getByRole('link', { name: 'Settings' }))
+    expect(screen.getByText('Settings surface')).toBeTruthy()
+    expect(screen.queryByText('Leave without saving?')).toBeNull()
   })
 })
 

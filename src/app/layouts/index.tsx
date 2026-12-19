@@ -38,7 +38,8 @@ export function RootLayout() {
   // Signed in, only a customer session shops here; signed out, only demo carts exist.
   const showCart = user ? canShopAsCustomer(user) : canHoldCart(user)
   // The bar offers at most one account-state action: a vendor's comes from their account, the
-  // same as on the marketing header, and a signed-in customer's My orders is in the account menu.
+  // same as on the marketing header. A signed-in customer's My orders and an administrator's
+  // Dashboard are in the account menu.
   const vendorHeader = useHeaderActions()
   const actions = !user ? SIGNED_OUT_ACTIONS : user.role === 'vendor' ? vendorHeader.actions : []
   const menuActions = [
@@ -67,7 +68,7 @@ export function RootLayout() {
                   <HeaderActionButton key={action.label} action={action} />
                 ))}
               </div>
-              <AccountMenu storeHref={vendorHeader.storeHref} onSignOut={closeMenu} />
+              <AccountMenu onStorefront={false} storeHref={vendorHeader.storeHref} onSignOut={closeMenu} />
               {showCart && <CartButton to="/cart" count={cartCount} />}
               {actions.length > 0 && (
                 <button

@@ -13,14 +13,7 @@ function envelope(data: unknown) {
 }
 
 describe('platform vendors (live)', () => {
-  it('offers the store and billing state filters in Demo only', () => {
-    live = true
-    expect(platformVendorsService.supportsStateFilters()).toBe(false)
-    live = false
-    expect(platformVendorsService.supportsStateFilters()).toBe(true)
-  })
-
-  it('asks for full vendor rows with the search key and paging only, authenticated, never sending the unshipped state filters', async () => {
+  it('asks for full vendor rows with search, status, subscription status and paging, authenticated', async () => {
     const get = vi.spyOn(getHttp(), 'get').mockResolvedValue(envelope({
       result: [{
         vendor_id: 9001,
@@ -41,7 +34,7 @@ describe('platform vendors (live)', () => {
     const controller = new AbortController()
 
     const read = await platformVendorsService.list(
-      { page: 1, pageSize: 20, searchKey: '  pickle ', status: 'OPEN', subscriptionStatus: 'ACTIVE' },
+      { page: 1, pageSize: 20, searchKey: '  pickle ', status: 'ACTIVE', subscriptionStatus: 'ACTIVE' },
       { signal: controller.signal },
     )
 
@@ -69,11 +62,11 @@ describe('platform vendors (live)', () => {
         pageSize: 20,
         name_only: false,
         search_key: 'pickle',
+        status: 'ACTIVE',
+        subscription_status: 'ACTIVE',
       },
       signal: controller.signal,
     }))
-    expect(get.mock.calls[0][1]?.params).not.toHaveProperty('status')
-    expect(get.mock.calls[0][1]?.params).not.toHaveProperty('subscription_status')
     expect(get.mock.calls[0][1]).not.toHaveProperty('skipAuth', true)
   })
 
@@ -139,24 +132,30 @@ describe('platform vendors (demo)', () => {
     expect(none).toMatchObject({ items: [], totalElements: 0 })
   })
 
-  it('filters sample vendors by store state and billing state, individually and combined', async () => {
-    for (const status of ['OPEN', 'SETTING_UP', 'UNDER_REVIEW', 'REJECTED', 'SUSPENDED']) {
+  it('filters sample vendors by status and subscription status, individually and combined', async () => {
+    for (const status of ['ACTIVE', 'INACTIVE', 'SUSPENDED']) {
       const read = await platformVendorsService.list({ page: 0, pageSize: 50, status })
-      expect(read.items.length, `expected sample vendors in store state ${status}`).toBeGreaterThan(0)
+      expect(read.items.length, `expected sample vendors with status ${status}`).toBeGreaterThan(0)
+      expect(read.items.every((v) => v.vendorStatus === status)).toBe(true)
     }
 
-    for (const subscriptionStatus of ['ACTIVE', 'TRIAL_ACTIVE', 'LAPSED']) {
+    for (const subscriptionStatus of ['ACTIVE', 'TRIAL_ACTIVE', 'EXPIRED', 'HALTED', 'CANCELLED', 'TRIAL_EXPIRED', 'NONE']) {
       const read = await platformVendorsService.list({ page: 0, pageSize: 50, subscriptionStatus })
-      expect(read.items.length, `expected sample vendors in billing state ${subscriptionStatus}`).toBeGreaterThan(0)
+      expect(read.items.length, `expected sample vendors with subscription status ${subscriptionStatus}`).toBeGreaterThan(0)
+      if (subscriptionStatus === 'NONE') {
+        expect(read.items.every((v) => v.subscriptionStatus === null)).toBe(true)
+      } else {
+        expect(read.items.every((v) => v.subscriptionStatus === subscriptionStatus)).toBe(true)
+      }
     }
 
     const openPaid = await platformVendorsService.list({
       page: 0,
       pageSize: 50,
-      status: 'OPEN',
+      status: 'ACTIVE',
       subscriptionStatus: 'ACTIVE',
     })
     expect(openPaid.items.length).toBeGreaterThan(0)
-    expect(openPaid.items.every((v) => v.vendorStatus === 'ACTIVE' && v.approvalStatus === 'APPROVED' && v.subscriptionStatus === 'ACTIVE')).toBe(true)
+    expect(openPaid.items.every((v) => v.vendorStatus === 'ACTIVE' && v.subscriptionStatus === 'ACTIVE')).toBe(true)
   })
 })
