@@ -139,7 +139,7 @@ describe('ManagedStoreShell chrome and isolation', () => {
     const backLink = within(banner).getByRole('link', { name: 'Back to all stores' })
     expect(backLink.getAttribute('href')).toBe('/admin/vendors')
 
-    // Sidebar nav: 6 items with Customers in slot 3 (no Plan), pinned to Admin side switch
+    // Sidebar nav: 7 items with Customers in slot 3 and Store setup after Products (no Plan), pinned to Admin side switch
     const rail = within(screen.getByRole('complementary', { name: 'Admin navigation' }))
     const navLinks = rail.getAllByRole('link').filter((link) => link.closest('nav'))
     expect(navLinks.map((link) => link.textContent)).toEqual([
@@ -147,6 +147,7 @@ describe('ManagedStoreShell chrome and isolation', () => {
       'Orders',
       'Customers',
       'Products',
+      'Store setup',
       'Store & Share',
       'Settings',
     ])
@@ -187,13 +188,31 @@ describe('ManagedStoreShell chrome and isolation', () => {
     ['/admin/stores/9001/products', 'Products'],
     ['/admin/stores/9001/storefront', 'Store & Share'],
     ['/admin/stores/9001/settings', 'Settings'],
-    ['/admin/stores/9001/setup', 'Catalog setup'],
+    ['/admin/stores/9001/setup', 'Store setup'],
   ])('announces the right top-bar title on %s', async (path, title) => {
     vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(storeContext())
 
     renderManagedShell(path)
 
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeTruthy()
+  })
+
+  it('opens Store setup from the phone menu, which closes, while the bottom bar marks nothing', async () => {
+    vi.spyOn(vendorOnboardingService, 'getVendorContext').mockResolvedValue(storeContext())
+    renderManagedShell('/admin/stores/9001/products')
+    expect(await screen.findByText('Products surface')).toBeTruthy()
+
+    const menu = screen.getByRole('button', { name: 'Open menu' })
+    fireEvent.click(menu)
+    const link = within(screen.getByRole('complementary', { name: 'Admin navigation' })).getByRole('link', { name: 'Store setup' })
+    expect(link.getAttribute('href')).toBe('/admin/stores/9001/setup')
+    fireEvent.click(link)
+
+    expect(await screen.findByText('Setup surface')).toBeTruthy()
+    expect(link.getAttribute('aria-current')).toBe('page')
+    expect(menu.getAttribute('aria-expanded')).toBe('false')
+    const bottomBar = within(screen.getByRole('navigation', { name: 'Admin sections' }))
+    expect(bottomBar.queryByRole('link', { current: 'page' })).toBeNull()
   })
 
   it('preserves Admin Vendors list state across tab switches and restores it on Back to all stores', async () => {

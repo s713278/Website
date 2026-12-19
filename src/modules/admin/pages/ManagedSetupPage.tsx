@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent } from 'react'
-import { ArrowLeftIcon } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
@@ -192,38 +191,31 @@ function ManagedSetupWorkspace() {
     <OnboardingStoreContext value={store}>
       <SetupCopyContext value={ADMINISTRATOR_COPY}>
         <div className="grid gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <nav aria-label="Catalog setup sections" className="flex w-full gap-1 rounded-full border border-[var(--vc-edge)] bg-white p-1 sm:w-auto">
-              {MANAGED_SETUP_SECTIONS.map((item) => (
-                <Link
-                  key={item.id}
-                  to={{ search: `?section=${item.id}` }}
-                  onClick={(event) => switchSection(event, item.id)}
-                  aria-disabled={(saving && item.id !== section.id) || undefined}
-                  aria-current={item.id === section.id ? 'page' : undefined}
-                  className={cn(
-                    'inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold whitespace-nowrap outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--md-green-500)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 motion-reduce:transition-none sm:px-5',
-                    item.id === section.id
-                      ? 'bg-[var(--vc-tint)] text-[var(--vc-tint-ink)]'
-                      : 'text-slate-600 hover:bg-[var(--vc-tint)] hover:text-[var(--vc-tint-ink)]',
-                  )}
-                >
-                  {item.label}
-                  {dirtySections.includes(item.id) ? (
-                    <>
-                      <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
-                      <span className="sr-only">, unsaved changes</span>
-                    </>
-                  ) : null}
-                </Link>
-              ))}
-            </nav>
-            <Button asChild size="sm" variant="outline" className="rounded-full bg-white max-sm:h-11">
-              <Link to={`${basePath}/products`} onClick={guardLink}>
-                <ArrowLeftIcon aria-hidden /> Back to Products
+          <nav aria-label="Store setup sections" className="flex flex-wrap gap-1 rounded-3xl border border-[var(--vc-edge)] bg-white p-1 sm:justify-self-start">
+            {MANAGED_SETUP_SECTIONS.map((item) => (
+              <Link
+                key={item.id}
+                to={{ search: `?section=${item.id}` }}
+                onClick={(event) => switchSection(event, item.id)}
+                aria-disabled={(saving && item.id !== section.id) || undefined}
+                aria-current={item.id === section.id ? 'page' : undefined}
+                className={cn(
+                  'inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold whitespace-nowrap outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--md-green-500)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 motion-reduce:transition-none sm:flex-none sm:px-5',
+                  item.id === section.id
+                    ? 'bg-[var(--vc-tint)] text-[var(--vc-tint-ink)]'
+                    : 'text-slate-600 hover:bg-[var(--vc-tint)] hover:text-[var(--vc-tint-ink)]',
+                )}
+              >
+                {item.label}
+                {dirtySections.includes(item.id) ? (
+                  <>
+                    <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
+                    <span className="sr-only">, unsaved changes</span>
+                  </>
+                ) : null}
               </Link>
-            </Button>
-          </div>
+            ))}
+          </nav>
 
           <DashboardPanel title={section.label}>
             <div className="setup-step-scope @container">

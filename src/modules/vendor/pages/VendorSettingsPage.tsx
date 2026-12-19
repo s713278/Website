@@ -30,10 +30,14 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
 
 /** The store panel's one control. It needs no data, so it is there while the details load. */
 function EditSetupLink() {
+  const { mode, basePath, storeState } = useVendorAccount()
+  const managed = mode === 'managed'
+  // Store details is locked until the store is open, so any other store starts at Delivery.
+  const section = storeState === 'OPEN' ? 'store-details' : 'delivery'
   return (
-    <Link to="/onboarding">
+    <Link to={managed ? `${basePath}/setup?section=${section}` : '/onboarding'}>
       <Button size="sm" variant="outline" className="rounded-full">
-        Edit setup
+        {managed ? 'Edit store setup' : 'Edit setup'}
       </Button>
     </Link>
   )
@@ -51,7 +55,7 @@ function EditSetupLink() {
  * not be echoed despite being declared required.
  *
  * Until then the panel's one control sends the vendor to the wizard that *can* change these
- * — the same "Edit setup" the shared design puts here.
+ * — the same "Edit setup" the shared design puts here — and an administrator to Store setup.
  */
 function StoreSettings({
   profile,
@@ -63,7 +67,7 @@ function StoreSettings({
   managed: boolean
 }) {
   return (
-    <DashboardPanel title="Store settings" action={managed ? undefined : <EditSetupLink />}>
+    <DashboardPanel title="Store settings" action={<EditSetupLink />}>
       <dl className="grid gap-2.5">
         <Row label="Store name" value={profile.businessName} />
         <Row label="What you sell" value={profile.businessType} />
@@ -92,7 +96,7 @@ function StoreSettings({
 function StoreSettingsSkeleton({ managed }: { managed: boolean }) {
   const label = managed ? 'Loading store details' : 'Loading your details'
   return (
-    <DashboardPanel title="Store settings" action={managed ? undefined : <EditSetupLink />}>
+    <DashboardPanel title="Store settings" action={<EditSetupLink />}>
       <span role="status" aria-label={label} className="sr-only">
         {label}
       </span>

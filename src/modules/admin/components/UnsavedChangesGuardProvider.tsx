@@ -57,7 +57,7 @@ export function UnsavedChangesGuardProvider({ children }: { children: ReactNode 
       <ConfirmDialog
         open={asking}
         title="Leave without saving?"
-        description="Changes you haven’t saved in Catalog setup will be lost, in every section."
+        description="Changes you haven’t saved in Store setup will be lost, in every section."
         confirmLabel="Discard and leave"
         cancelLabel="Keep editing"
         tone="danger"

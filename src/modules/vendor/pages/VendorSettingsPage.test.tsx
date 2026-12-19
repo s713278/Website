@@ -147,6 +147,14 @@ describe('VendorSettingsPage', () => {
     expect(screen.queryByText('Loading…')).toBeNull()
   })
 
+  it('offers Edit setup, never Edit store setup, to a vendor', async () => {
+    vi.spyOn(vendorService, 'getStoreProfile').mockResolvedValue(profile)
+    renderPage()
+    await settle()
+    expect(screen.getByRole('link', { name: 'Edit setup' }).getAttribute('href')).toBe('/onboarding')
+    expect(screen.queryByRole('link', { name: 'Edit store setup' })).toBeNull()
+  })
+
   it('shows the store name from the vendor record', async () => {
     vi.spyOn(vendorService, 'getStoreProfile').mockResolvedValue({ ...profile, businessName: 'Saved Store' })
 
@@ -488,6 +496,25 @@ describe('VendorSettingsPage in managed mode', () => {
     expect(screen.queryByText('Account')).toBeNull()
     expect(screen.getByRole('region', { name: 'Store logo' })).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Home banner' })).toBeTruthy()
+  })
+
+  it.each<[StoreState, string]>([
+    ['OPEN', 'store-details'],
+    ['SETTING_UP', 'delivery'],
+    ['UNDER_REVIEW', 'delivery'],
+    ['REJECTED', 'delivery'],
+    ['SUSPENDED', 'delivery'],
+  ])('offers Edit store setup on a store that is %s, opening %s, while loading and once loaded', async (storeState, section) => {
+    signInAdminOnly()
+    const profileRead = deferred<VendorStoreProfile>()
+    vi.spyOn(vendorService, 'getStoreProfile').mockReturnValueOnce(profileRead.promise)
+    renderPage({ ...managedAccount, storeState })
+
+    const target = () => screen.getByRole('link', { name: 'Edit store setup' }).getAttribute('href')
+    expect(target()).toBe(`/admin/stores/managed-42/setup?section=${section}`)
+    await act(async () => profileRead.resolve(managedProfile))
+    expect(screen.getByText('Managed Spice House')).toBeTruthy()
+    expect(target()).toBe(`/admin/stores/managed-42/setup?section=${section}`)
   })
 
   it('shows the managed fallback copy when loading the managed store profile fails without a message', async () => {

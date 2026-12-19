@@ -80,7 +80,8 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-const sections = () => within(screen.getByRole('navigation', { name: 'Catalog setup sections' }))
+const sections = () => within(screen.getByRole('navigation', { name: 'Store setup sections' }))
+const rail = () => within(screen.getByRole('complementary', { name: 'Admin navigation' }))
 const goTo = (name: RegExp) => fireEvent.click(sections().getByRole('link', { name }))
 // jsdom's first computed styles cost a role query over the shell about half a second, more under
 // load. So wait on text or labels, which need none, and only then query by role, outside the wait.
@@ -143,10 +144,12 @@ describe('Managed Setup sections', () => {
     open(OPEN)
 
     expect((await card('Pickles')).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('heading', { level: 1, name: 'Catalog setup' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Store setup' })).toBeTruthy()
     expect(screen.getByRole('status', { name: 'Managed store' })).toBeTruthy()
     expect(sections().getByRole('link', { name: 'Categories' }).getAttribute('aria-current')).toBe('page')
-    expect(screen.getByRole('link', { name: 'Back to Products' }).getAttribute('href')).toBe(`/admin/stores/${OPEN}/products`)
+    expect(sections().getAllByRole('link').map((link) => link.textContent))
+      .toEqual(['Categories', 'Products', 'Sizes', 'Delivery', 'Payments', 'Store details'])
+    expect(screen.queryByText('Back to Products')).toBeNull()
     expect(saveButton('categories').disabled).toBe(true)
     expect(getItem.mock.calls.map(([key]) => key)).not.toContain(ONBOARDING_DRAFT_STORAGE_KEY)
   })
@@ -164,6 +167,22 @@ describe('Managed Setup sections', () => {
     await screen.findByText(/Editing this store/)
     expect(screen.getByRole('heading', { level: 2, name: heading })).toBeTruthy()
     expect(sections().getByRole('link', { current: 'page' }).textContent).toBe(heading)
+    expect(rail().getByRole('link', { current: 'page' }).textContent).toBe('Store setup')
+  })
+
+  it.each([
+    ['an open store', OPEN, 'Store details'],
+    ['a store under review', UNDER_REVIEW, 'Delivery'],
+    ['a store setting up', SETTING_UP, 'Delivery'],
+  ])('opens from Settings of %s', async (_name, vendorId, heading) => {
+    open(vendorId)
+    await card('Dairy')
+    fireEvent.click(rail().getByRole('link', { name: 'Settings' }))
+    // The loading panel's own copy of the button goes once the details land.
+    await screen.findByText('What you sell')
+    fireEvent.click(screen.getByRole('link', { name: 'Edit store setup' }))
+    expect(await screen.findByRole('heading', { level: 2, name: heading })).toBeTruthy()
+    expect(here.location!.pathname).toBe(`/admin/stores/${vendorId}/setup`)
   })
 
   it('keeps the open section in the address and unsaved picks across a switch, saving none of them', async () => {
@@ -231,7 +250,7 @@ describe('Managed Setup saving', () => {
     await save('sizes')
     expect(await screen.findByText('Sizes saved.')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('link', { name: 'Back to Products' }))
+    fireEvent.click(rail().getByRole('link', { name: 'Products' }))
     expect(await screen.findByText('Milk Bread')).toBeTruthy()
     expect(screen.getByText('From ₹55')).toBeTruthy()
     expect(here.location!.pathname).toBe(`/admin/stores/${SETTING_UP}/products`)
@@ -951,13 +970,11 @@ describe('Managed Setup Store details', () => {
 })
 
 describe('Managed Setup unsaved changes', () => {
-  const rail = () => within(screen.getByRole('complementary', { name: 'Admin navigation' }))
   const bottomBar = () => within(screen.getByRole('navigation', { name: 'Admin sections' }))
   const vendorsList = { searchKey: 'Pickle', status: 'ACTIVE', subscriptionStatus: 'ACTIVE', page: 1, pageSize: 20 }
 
   /** Every way off the page: its link, and where it goes. */
   const exits: [string, () => HTMLElement, string][] = [
-    ['Back to Products', () => screen.getByRole('link', { name: 'Back to Products' }), `/admin/stores/${OPEN}/products`],
     ['a sidebar link', () => rail().getByRole('link', { name: 'Orders' }), `/admin/stores/${OPEN}/orders`],
     ['a bottom bar link', () => bottomBar().getByRole('link', { name: 'Customers' }), `/admin/stores/${OPEN}/customers`],
     ['the brand link', () => screen.getByRole('link', { name: 'Mithra Direct home' }), '/'],
@@ -1060,6 +1077,17 @@ describe('Managed Setup unsaved changes', () => {
     expect(asked()).toBe(true)
   })
 
+  it('asks in Store setup\'s name before its own sidebar link drops an edit, then opens Categories clean', async () => {
+    open(OPEN, '?section=delivery')
+    fireEvent.change(await screen.findByLabelText('Delivery charge (₹)'), { target: { value: '77' } })
+    fireEvent.click(rail().getByRole('link', { name: 'Store setup' }))
+    expect(screen.getByRole('alertdialog').textContent).toContain('Changes you haven’t saved in Store setup will be lost')
+    leave()
+    expect((await card('Dairy')).getAttribute('aria-pressed')).toBe('false')
+    expect(here.location!.search).toBe('')
+    expect(sections().queryByRole('link', { name: /unsaved changes/ })).toBeNull()
+  })
+
   it('returns the vendors list state through the question', async () => {
     open(OPEN, '', { vendorsList })
     fireEvent.click(await card('Dairy'))
@@ -1082,7 +1110,7 @@ describe('Managed Setup unsaved changes', () => {
       }
       window.addEventListener('click', observe)
       try {
-        for (const text of ['Back to all stores', 'Back to Products', 'Sizes']) fireEvent.click(screen.getByText(text), init)
+        for (const text of ['Back to all stores', 'Store & Share', 'Sizes']) fireEvent.click(screen.getByText(text), init)
       } finally {
         window.removeEventListener('click', observe)
       }
@@ -1116,7 +1144,7 @@ describe('Managed Setup unsaved changes', () => {
   it('drops the question, and the guard, when browser Back leaves the page under it', async () => {
     open(OPEN)
     fireEvent.click(await card('Dairy'))
-    fireEvent.click(screen.getByText('Back to Products'))
+    fireEvent.click(rail().getByRole('link', { name: 'Orders' }))
     expect(asked()).toBe(true)
     await act(async () => here.navigate!(`/admin/stores/${OPEN}/orders`))
     await waitFor(() => expect(asked()).toBe(false))
