@@ -293,8 +293,19 @@ collects no owner name or contact person. Step 9 sends neither the business-type
 [general vendor update](#general-vendor-update-ignores-the-type-and-changes-progress), because both
 change setup progress, and it never invokes go-live to recover from an edit failure.
 
-Still to verify with an approved test vendor: image replacement, partial failures, and clearing
-optional text. The storefront mapper omits blank optional text, so no clearing is promised.
+The storefront mapper omits blank optional text, and the PUT replaces what it is not sent. QA,
+19 December 2026, approved throwaway store: the tagline, welcome message, announcement and badges
+cleared this way; a replaced logo and banner, and a retry after one upload failed, also worked. Two
+fields do not clear by omission:
+
+- **Instagram.** `instagram_url` clears, but the store's `INSTAGRAM` entry in `social_links` stays, and
+  the customer contact page shows it. An empty `instagram_url` answers `400`. So a save without
+  Instagram also deletes that entry (`DELETE /v1/vendors/{vendor_id}/social-links/{social_link_id}`),
+  and an entry the settings no longer name is shown in the Instagram field, where it can be cleared.
+  **Required:** the PUT removes the entry with the setting; the extra delete can then go.
+- **Support WhatsApp.** The read answers the vendor's contact number when none is saved, with nothing
+  to tell the two apart, so a cleared number shows the contact number again and the next save stores
+  it. **Required:** omit `support_whatsapp_number` when none is saved.
 
 ### Business type changes during setup
 
@@ -314,6 +325,9 @@ Production was not tested.
   sizes and checkout unchanged. A later save then moved `next_step` to just after its own step
   (product 6, size 7, checkout 9, store details 10). Go-live worked while `next_step` was 4. On an
   approved store the PATCH was accepted too, and the store then read as unsubmitted.
+- **Also when a step is skipped** (QA, 19 December 2026): an administrator saving Payments for a store
+  still on sizes (`next_step: 6`) moved it to 9, so the vendor resumes on store details with sizes
+  shown as done. Review readiness still asks for the missing size.
 - **Required:** keep the vendor's existing progress when the type changes.
 
 **Workaround, `TEMP(onboarding-progress-reset)`:** the wizard notices a position that moved back,

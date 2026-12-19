@@ -3,6 +3,7 @@ import {
   isApiError,
   platformService as apiPlatformService,
   pricesService as apiPricesService,
+  socialService as apiSocialService,
   storefrontService as apiStorefrontService,
   vendorsService as apiVendorsService,
   type BusinessTypeQuery,
@@ -82,7 +83,7 @@ import {
 import { isLiveApi } from '../mode'
 import { demoDelay } from './demo-delay'
 import { demoPage } from './platform-request'
-import { mapVendorStorefrontSettings } from '../mappers/vendor-storefront-settings'
+import { findInstagramLink, mapVendorStorefrontSettings } from '../mappers/vendor-storefront-settings'
 import type { RequestOptions } from '../types'
 
 /** One demo reference page, with the contract's default page size. */
@@ -214,6 +215,18 @@ async function saveStorefront(
     return
   }
   await apiVendorsService.saveStorefront(vendorId, mapStorefrontConfigRequest(input))
+  if (!input.instagram.trim()) await removeInstagramLink(vendorId)
+}
+
+/** The storefront save keeps the store's Instagram link when sent none, and refuses an empty one. */
+async function removeInstagramLink(vendorId: number | string): Promise<void> {
+  const link = findInstagramLink((await apiSocialService.listLinks(vendorId)).data)
+  if (link?.id == null) return
+  try {
+    await apiSocialService.deleteLink(vendorId, link.id)
+  } catch (error) {
+    if (!isApiError(error) || error.status !== 404) throw error
+  }
 }
 
 /** Approved-store settings; a failed read must never become a new-store/default config. */

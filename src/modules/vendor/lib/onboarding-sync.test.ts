@@ -1093,7 +1093,7 @@ describe('persistStep Step 9 writes', () => {
     return {
       ...empty,
       business: { ...empty.business, businessType: { id: 7, name: 'Beverages', icon: null, displayOrder: null } },
-      storefront: { ...empty.storefront, storeName: 'Test Store' },
+      storefront: { ...empty.storefront, storeName: 'Test Store', instagram: 'teststore' },
     }
   }
 

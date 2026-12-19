@@ -336,16 +336,16 @@ A failed settings read blocks the form/save and offers Retry; image-read failure
 separate visible-details behavior described above.
 
 **Save changes** saves in place without go-live or another review submission. Pending image uploads
-run first, followed by the storefront PUT, which carries the store name, as in setup. Nothing else is
-sent: the business-type PATCH and the general vendor update both change setup progress
-([gaps](./API_GAPS.md#approved-store-profile-updates)).
+run first, followed by the storefront PUT, which carries the store name, as in setup. When Instagram is
+blank, `saveStorefront` then deletes the store's Instagram social link, which the PUT leaves
+([gaps](./API_GAPS.md#approved-store-profile-updates)). Nothing else is sent: the business-type PATCH
+and the general vendor update both change setup progress.
 
 Successful hydration vouches for unchanged approved Step 9 settings, so Save sends no redundant
 writes. Failed saves retain edits and uploaded-image successes; retries do not upload those images
 again. Both successful and failed Step 9 writes invalidate cached profile and storefront reads,
 since a failed save may still have landed; confirmed image uploads remain
-cached independently. Re-entry restores the account copy. Optional-text clearing retains the
-existing mapper limitations; no deletion semantics are added.
+cached independently. Re-entry restores the account copy.
 
 #### Vendor setup account hydration
 
@@ -1070,7 +1070,7 @@ components, in Live and Demo alike.
 - **Store details.** Reads `GET /v1/vendors/{id}` (the profile) and the storefront together, since
   the storefront's order number falls back to the profile's contact number only when the storefront
   has none; the logo and banner are read on their own, each with its own retry, and hold up neither
-  the section nor its save. The save is the storefront `PUT` only: never `PUT /v1/vendors/{id}` or the
+  the section nor its save. The save is `saveStorefront` only: never `PUT /v1/vendors/{id}` or the
   business-type `PATCH`. Files chosen are uploaded first (recorded as each lands, so a failed save
   can be retried without uploading again; one whose upload reported an error is read again, since it
   may have landed), and a saved image the administrator did not touch is left out of the `PUT`, so
