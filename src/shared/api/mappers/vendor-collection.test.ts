@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mapAreaCategories, mapCategories, mapShopDiscoveryStore, mapVendorToStore, vendorCollectionRows } from './vendor'
+import { mapAreaCategories, mapCategories, mapShopDiscoveryStore, mapVendorTheme, mapVendorToStore, vendorCollectionRows } from './vendor'
 
 /**
  * Vendor collection endpoints answer in two different shapes, and the dashboard read the
@@ -64,6 +64,16 @@ describe('mapVendorToStore contact fields', () => {
     expect(store.location).toBe('Hyderabad, Telangana')
     expect(store.phone).toBe('+919912149049')
     expect(store.supportWhatsapp).toBe('+919900000000')
+  })
+})
+
+describe('mapVendorTheme', () => {
+  const OLD = 'https://cdn.example/old-logo.png'
+  const NEW = 'https://cdn.example/new-logo.png'
+
+  it('shows the uploaded logo over the copy the last storefront save left in the theme', () => {
+    expect(mapVendorTheme({ thumbnail_image: NEW, theme: { logo_image: OLD } })?.logoImage).toBe(NEW)
+    expect(mapVendorTheme({ theme: { logo_image: OLD } })?.logoImage).toBe(OLD)
   })
 })
 
