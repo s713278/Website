@@ -52,6 +52,8 @@ export function useManagedSetup(section: ManagedSetupSection) {
   const dirtySections = useStore(session.store, useShallow((state) =>
     MANAGED_SETUP_SECTIONS.filter((item) => item.isDirty(state)).map((item) => item.id)))
 
+  const checkoutSaved = useStore(session.account, (state) => state.checkoutSaved)
+
   const retry = useCallback(() => setAttempt((current) => current + 1), [])
 
   const save = async (): Promise<ManagedSetupSaveOutcome | null> => {
@@ -80,6 +82,8 @@ export function useManagedSetup(section: ManagedSetupSection) {
     retry,
     /** Ids of the sections holding unsaved edits; a starter row nobody filled in is not one. */
     dirtySections,
+    /** `false` once a read finds the store has no checkout saved, until one is. */
+    checkoutSaved,
     saving,
     save,
     discardAll,

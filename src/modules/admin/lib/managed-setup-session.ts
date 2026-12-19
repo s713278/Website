@@ -1,3 +1,4 @@
+import { createStore } from 'zustand/vanilla'
 import { createEmptyOnboardingDraft } from '@/modules/vendor/data/onboarding-defaults'
 import { invalidateReferenceCache } from '@/modules/vendor/lib/onboarding-catalog-cache'
 import {
@@ -7,13 +8,16 @@ import {
   type DraftField,
   type FieldEdits,
 } from '@/modules/vendor/lib/onboarding-draft-merge'
-import { completedBefore, stepSnapshot, type SavedBaselines } from '@/modules/vendor/lib/onboarding-progress'
+import { mergeRuntimeRecord } from '@/modules/vendor/lib/onboarding-freshness'
+import { checkoutWriteInput, completedBefore, stepSnapshot, type SavedBaselines } from '@/modules/vendor/lib/onboarding-progress'
 import { invalidateOnboardingResources } from '@/modules/vendor/lib/onboarding-resource-cache'
 import {
   applyCategories,
+  applyCheckout,
   applyProducts,
   applySkus,
   backendResumeStep,
+  checkoutBaselines,
   loadAccountResource,
   loadPlatformMeasurements,
 } from '@/modules/vendor/lib/onboarding-resume'
@@ -24,10 +28,16 @@ import { announceAccountWrite, pageAwayEpoch } from '@/modules/vendor/lib/page-a
 import { deriveStoreState } from '@/modules/vendor/lib/store-state'
 import { invalidateVendorContext, vendorContextIsCurrent } from '@/modules/vendor/lib/vendor-context-cache'
 import { createOnboardingStore } from '@/modules/vendor/store/onboarding-store'
-import type { OnboardingStep, ValidationIssue, VendorOnboardingDraftV1 } from '@/modules/vendor/types/onboarding'
+import type {
+  OnboardingRuntimeState,
+  OnboardingStep,
+  ValidationIssue,
+  VendorOnboardingDraftV1,
+} from '@/modules/vendor/types/onboarding'
 import {
   getErrorMessage,
   vendorOnboardingService,
+  type CheckoutOptionsSnapshot,
   type VendorCategoryRef,
   type VendorContext,
   type VendorProductRef,
@@ -53,6 +63,14 @@ type AccountReads = {
   categories?: VendorCategoryRef[]
   products?: VendorProductRef[]
   sizes?: { skus: VendorSkuRef[]; products: VendorProductRef[] }
+  /** `null` is an answer too: no checkout is saved yet. */
+  checkout?: CheckoutOptionsSnapshot | null
+}
+
+/** What sections need to know of the account beyond the draft and its saved copy. */
+export type ManagedSetupAccount = {
+  /** Whether a checkout is saved. Taken as saved until a read says otherwise. */
+  checkoutSaved: boolean
 }
 
 /** The account's own copy, whatever is edited here. */
@@ -68,6 +86,7 @@ const ACCOUNT_COPY = { edited: new Set<OnboardingStep>(), submitted: false }
  */
 export function createManagedSetupSession(vendorId: string, refreshContext: () => Promise<VendorContext>) {
   const store = createOnboardingStore('memory')
+  const account = createStore<ManagedSetupAccount>(() => ({ checkoutSaved: true }))
   let active = false
   let ownerId: string | null = null
   let context: VendorContext | null = null
@@ -87,9 +106,13 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
 
   const isCurrent = () => active && ownerSignedIn()
 
-  const writeDraft = (draft: VendorOnboardingDraftV1, edits: FieldEdits) => {
-    const { applyResumedDraft, runtime } = store.getState()
-    applyResumedDraft(draft, 10, { paymentDetails: runtime.paymentDetails }, { frameApplied: false, edits })
+  /** Payment details live outside the draft: as typed, unless given. */
+  const writeDraft = (
+    draft: VendorOnboardingDraftV1,
+    edits: FieldEdits,
+    paymentDetails = store.getState().runtime.paymentDetails,
+  ) => {
+    store.getState().applyResumedDraft(draft, 10, { paymentDetails }, { frameApplied: false, edits })
   }
 
   const applyContext = (next: VendorContext) => {
@@ -134,8 +157,9 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
     const empty = createEmptyOnboardingDraft()
     const baselines: SavedBaselines = {}
     let { draft, fieldEdits: edits } = state
-    const merge = (account: VendorOnboardingDraftV1, fields: readonly DraftField[]) => {
-      ({ draft, edits } = mergeAccountFields({ local: draft, account, fields, edits, submitted: false }))
+    let { paymentDetails } = state.runtime
+    const merge = (accountCopy: VendorOnboardingDraftV1, fields: readonly DraftField[]) => {
+      ({ draft, edits } = mergeAccountFields({ local: draft, account: accountCopy, fields, edits, submitted: false }))
     }
     if (reads.categories) {
       merge(applyCategories(draft, reads.categories, ACCOUNT_COPY), RESOURCE_FIELDS.categories)
@@ -156,8 +180,17 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
       baselines[6] = { skus: applySkus(empty, skus, products, measurements, ACCOUNT_COPY).skus }
       state.setAccountCatalog({ skuIds: skus.map((sku) => sku.skuId) })
     }
+    if (reads.checkout !== undefined) {
+      merge(applyCheckout(draft, reads.checkout, ACCOUNT_COPY), RESOURCE_FIELDS.checkout)
+      const saved = checkoutBaselines(reads.checkout)
+      // Before the first read nothing can have been typed, so what is there counts as saved.
+      const known = state.savedBaselines[8]?.paymentDetails ?? paymentDetails
+      paymentDetails = mergeRuntimeRecord(paymentDetails, known, saved[8]!.paymentDetails)
+      Object.assign(baselines, saved)
+      account.setState({ checkoutSaved: reads.checkout !== null })
+    }
     state.recordSavedBaselines(baselines)
-    writeDraft(draft, edits)
+    writeDraft(draft, edits, paymentDetails)
   }
 
   const missingReads = (section: ManagedSetupSection) => {
@@ -180,11 +213,12 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
       const now = pageAwayEpoch(vendorId)
       const startedAt = writes
       const wants = (resource: ManagedSetupResource) => missing.includes(resource)
-      const [measurements, categories, products, sizes] = await Promise.all([
+      const [measurements, categories, products, sizes, checkout] = await Promise.all([
         section.usesMeasurements && !measurementsLoaded ? loadPlatformMeasurements() : undefined,
         wants('categories') ? loadAccountResource(vendorId, 'categories') : undefined,
         wants('products') ? loadAccountResource(vendorId, 'products') : undefined,
         wants('skus') ? readSizes() : undefined,
+        wants('checkout') ? loadAccountResource(vendorId, 'checkout') : undefined,
       ])
       if (!isCurrent()) return
       if (measurements) {
@@ -194,7 +228,7 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
       }
       // A save landed meanwhile, so these may be from before it.
       if (startedAt !== writes) continue
-      applyReads({ categories, products, sizes })
+      applyReads({ categories, products, sizes, checkout })
       for (const resource of missing) readAt[resource] = now
       return
     }
@@ -241,6 +275,11 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
 
   /** Keep what a failed save did store out of reach of a discard, and off a retry. */
   const keepStoredPart = async (section: ManagedSetupSection) => {
+    if (section.step === 7 || section.step === 8) {
+      // Stored whole or not at all, and either section may write it next: read it again first.
+      delete readAt.checkout
+      return
+    }
     for (const resource of savedResources(section.step)) unsettled.add(resource as ManagedSetupResource)
     const { categories, products } = savedCatalog(store.getState())
     const { recordSavedBaselines } = store.getState()
@@ -282,12 +321,16 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
 
     const { step } = section
     const state = store.getState()
+    // Delivery and Payments share one write, and loading the section recorded the other's saved values.
+    const sent = step === 7 || step === 8
+      ? checkoutWriteInput(step, state.draft, state.runtime, state.savedBaselines)!
+      : { draft: stepSaveDraft(step, state), runtime: state.runtime }
     let authored = false
     const assertCurrent = () => {
       if (!isCurrent()) throw new Error('This store is no longer open here, so saving stopped.')
     }
     try {
-      await persistStep(step, vendorId, stepSaveDraft(step, state), state.runtime, (assignment) => {
+      await persistStep(step, vendorId, sent.draft, sent.runtime, (assignment) => {
         if (isCurrent()) store.getState().recordAssignment(assignment)
       }, (entry) => {
         authored = true
@@ -304,9 +347,14 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
     accountWritten(section, authored)
     if (!isCurrent()) return { kind: 'ended' }
     for (const resource of savedResources(step)) unsettled.delete(resource as ManagedSetupResource)
-    // Read after the save: authored entries and new sizes have taken their stored ids.
     const latest = store.getState()
-    latest.recordSavedBaselines({ [step]: stepSnapshot(step, stepSaveDraft(step, latest), latest.runtime) })
+    if (step === 7 || step === 8) {
+      latest.recordSavedBaselines({ 7: stepSnapshot(7, sent.draft, sent.runtime), 8: stepSnapshot(8, sent.draft, sent.runtime) })
+      account.setState({ checkoutSaved: true })
+    } else {
+      // Read after the save: authored entries and new sizes have taken their stored ids.
+      latest.recordSavedBaselines({ [step]: stepSnapshot(step, stepSaveDraft(step, latest), latest.runtime) })
+    }
     latest.completeStep(step, latest.draft.currentStep)
     return { kind: 'saved' }
   }
@@ -317,15 +365,17 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
    */
   const discard = (section: ManagedSetupSection): boolean => {
     const state = store.getState()
-    const saved = state.savedBaselines[section.step] as Partial<VendorOnboardingDraftV1> | undefined
-    if (saved) {
+    const baseline = state.savedBaselines[section.step] as
+      (Partial<VendorOnboardingDraftV1> & Partial<Pick<OnboardingRuntimeState, 'paymentDetails'>>) | undefined
+    if (baseline) {
+      const { paymentDetails, ...saved } = baseline
       const draft = { ...state.draft, ...saved }
       // Unsaved picks under what just left go with it; anything saved stays, whatever it is under.
       const keep = { products: new Set(state.savedBaselines[5]?.products.map((item) => item.id)), skus: new Set(state.savedBaselines[6]?.skus.map((item) => item.id)) }
       const products = draft.products.filter((product) => keep.products.has(product.id)
         || draft.categories.some((category) => category.id === product.categoryId))
       const skus = draft.skus.filter((sku) => keep.skus.has(sku.id) || products.some((product) => product.id === sku.productId))
-      writeDraft({ ...draft, products, skus }, withoutSteps(state.fieldEdits, [section.step]))
+      writeDraft({ ...draft, products, skus }, withoutSteps(state.fieldEdits, [section.step]), paymentDetails)
     }
     for (const resource of section.resources) if (unsettled.delete(resource)) delete readAt[resource]
     return isLoaded(section)
@@ -333,11 +383,12 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
 
   return {
     store,
+    account,
     /** Begin the visit. Lists and account data from an earlier one are read again. */
     start() {
       active = true
       ownerId = useAuthStore.getState().user?.id ?? null
-      invalidateOnboardingResources(vendorId, ['categories', 'products', 'skus'])
+      invalidateOnboardingResources(vendorId, ['categories', 'products', 'skus', 'checkout'])
       invalidateReferenceCache()
     },
     end() {

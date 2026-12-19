@@ -16,7 +16,7 @@ import { StepNotice } from '@/modules/vendor/components/onboarding/AccessNotice'
 import { CategoryStep, ProductStep } from '@/modules/vendor/components/onboarding/CatalogSteps'
 import { useOnboardingFeedback } from '@/modules/vendor/components/onboarding/onboarding-feedback'
 import { OnboardingFeedbackProvider } from '@/modules/vendor/components/onboarding/OnboardingFeedbackProvider'
-import { SkuStep } from '@/modules/vendor/components/onboarding/OperationsSteps'
+import { DeliveryStep, PaymentStep, SkuStep } from '@/modules/vendor/components/onboarding/OperationsSteps'
 import { SetupCopyContext } from '@/modules/vendor/components/onboarding/setup-copy'
 import type { RequestConfirmation } from '@/modules/vendor/components/onboarding/StepPrimitives'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
@@ -41,6 +41,8 @@ const SECTION_SCREENS: Record<ManagedSetupSectionId, ComponentType<ManagedSetupS
   categories: ({ issues, confirm }) => <CategoryStep issues={issues} confirm={confirm} requiresBusinessType={false} />,
   products: ProductStep,
   sizes: SkuStep,
+  delivery: DeliveryStep,
+  payments: PaymentStep,
 }
 
 // The toast sits just above the save bar, pinned or in flow; the fixed lifts apply only while the
@@ -93,7 +95,7 @@ function ManagedSetupWorkspace() {
   const { basePath, context } = useVendorAccount()
   const [searchParams] = useSearchParams()
   const section = managedSetupSection(searchParams.get('section'))
-  const { store, load, retry, dirtySections, saving, save, discardAll } = useManagedSetup(section)
+  const { store, load, retry, dirtySections, checkoutSaved, saving, save, discardAll } = useManagedSetup(section)
   const { hold, guardLink } = useUnsavedChangesGuard()
   const feedback = useOnboardingFeedback()
   const [shown, setShown] = useState<ShownIssues | null>(null)
@@ -101,7 +103,9 @@ function ManagedSetupWorkspace() {
   const Component = SECTION_SCREENS[section.id]
   const description = useStore(store, section.description)
   const locked = section.lock(context)
-  const dirty = dirtySections.includes(section.id)
+  const withoutCheckout = checkoutSaved ? undefined : section.withoutCheckout
+  const saveNote = withoutCheckout?.saveNote ?? section.saveNote
+  const savable = dirtySections.includes(section.id) || withoutCheckout?.savesUntouched
 
   // The indexes still true of the draft, compared item by item, so typing re-renders only when one is fixed.
   const shownHere = shown?.sectionId === section.id ? shown : null
@@ -157,14 +161,16 @@ function ManagedSetupWorkspace() {
     if (outcome.kind === 'saved') return feedback.show(`${section.label} saved.`, 'success')
     if (outcome.kind === 'locked') return feedback.show(outcome.message, 'warning')
     const found = outcome.kind === 'invalid' ? outcome.issues : [outcome.issue]
-    const toastOnly = outcome.kind === 'invalid' && found.every(isMissingChoice)
+    // From Sizes on, every problem is marked in the section itself.
+    const marked = outcome.kind === 'invalid' && section.step >= 6
+    const toastOnly = outcome.kind === 'invalid' && !marked && found.every(isMissingChoice)
     if (openSection.current !== section) {
       // The administrator has moved on; the edits are still in their section.
       return feedback.show(`${section.label} not saved. ${found[0].message}`, 'error')
     }
     setShown({ sectionId: section.id, issues: found, recheck: outcome.kind === 'invalid' ? section.validate : undefined, toastOnly })
-    // Sizes marks the field itself; a problem with a whole list, or a failed save, is also announced.
-    if (section.step !== 6 || outcome.kind === 'failed') feedback.show(found[0].message, 'error')
+    // A problem with a whole list, or a failed save, is also announced.
+    if (!marked) feedback.show(found[0].message, 'error')
     if (!toastOnly || found[0].field.startsWith('category-products-')) focusSetupField(found[0].field, () => undefined)
   }
 
@@ -222,10 +228,10 @@ function ManagedSetupWorkspace() {
 
           {locked ? null : (
             <div ref={liftToastAboveSaveBar} className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-[var(--vc-radius)] border border-[var(--vc-edge)] bg-white/95 px-4 py-3 shadow-[var(--vc-shadow-lift)] backdrop-blur lg:bottom-4">
-              {section.saveNote ? <p className="min-w-0 flex-1 basis-48 text-xs leading-5 text-[var(--md-muted)]">{section.saveNote}</p> : null}
+              {saveNote ? <p className="min-w-0 flex-1 basis-48 text-xs leading-5 text-[var(--md-muted)]">{saveNote}</p> : null}
               <Button
                 className="h-11 px-6 max-sm:w-full"
-                disabled={load.status !== 'ready' || !dirty}
+                disabled={load.status !== 'ready' || !savable}
                 pending={saving}
                 onClick={() => void handleSave()}
               >
@@ -241,7 +247,8 @@ function ManagedSetupWorkspace() {
 }
 
 /**
- * An administrator's setup of a managed store: its catalog, one section at a time, saved in place.
+ * An administrator's setup of a managed store: its catalog, delivery and payments, one section at a
+ * time, saved in place.
  * Keyed by store and administrator, so neither can inherit the other's draft.
  */
 export function ManagedSetupPage() {

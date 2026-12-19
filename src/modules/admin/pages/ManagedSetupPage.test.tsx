@@ -150,7 +150,9 @@ describe('Managed Setup sections', () => {
   it.each([
     ['?section=products', 'Products'],
     ['?section=sizes', 'Sizes'],
-    ['?section=delivery', 'Categories'],
+    ['?section=delivery', 'Delivery'],
+    ['?section=payments', 'Payments'],
+    ['?section=unknown', 'Categories'],
     ['', 'Categories'],
   ])('opens the section %s names, or Categories', async (search, heading) => {
     open(OPEN, search)
@@ -424,13 +426,242 @@ describe('Managed Setup failures', () => {
   })
 })
 
+const asked = () => screen.queryByText('Leave without saving?') !== null
+const stay = () => fireEvent.click(screen.getByText('Keep editing'))
+const leave = () => fireEvent.click(screen.getByText('Discard and leave'))
+/** Whether the browser would warn before the tab reloads or closes. */
+const warnsOnUnload = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+
+describe('Managed Setup Delivery and Payments', () => {
+  const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
+  const enter = (label: string, value: string) => fireEvent.change(field(label), { target: { value } })
+  const choose = (title: string) => fireEvent.click(screen.getByText(title))
+  const deliveryLoaded = () => screen.findByLabelText('Delivery charge (₹)')
+  const paymentsLoaded = () => screen.findByText('Cash on Delivery')
+  const toggle = (type: string) => fireEvent.click(within(screen.getByText(type).closest('section')!).getByRole('checkbox'))
+  const NOTE = 'This store has no delivery settings saved yet, so saving payments also saves the default ones.'
+
+  it('edits every part of Delivery, saved in place with the store\'s saved payments', async () => {
+    const before = (await setup.getCheckoutOptions(OPEN))!
+    const readContext = vi.spyOn(setup, 'getVendorContext')
+    open(OPEN, '?section=delivery')
+    await deliveryLoaded()
+    expect(saveButton('delivery').disabled).toBe(true)
+    choose('Home delivery')
+    choose('Predefined days')
+    fireEvent.click(screen.getByRole('button', { name: 'Mon' }))
+    choose('Flat charge')
+    enter('Delivery charge (₹)', '25')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove delivery slot' })[0])
+    enter('Consent title (optional)', 'Please note')
+    enter('Consent message (optional)', 'Fresh items cannot be returned.')
+    const reads = readContext.mock.calls.length
+    await save('delivery')
+
+    expect(await screen.findByText('Delivery saved.')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: 'Delivery' })).toBeTruthy()
+    expect(saveButton('delivery').disabled).toBe(true)
+    expect(storageWrites).toContain(ACCOUNT_WRITE_SIGNAL_KEY)
+    await waitFor(() => expect(readContext.mock.calls.length).toBeGreaterThan(reads))
+    const after = (await setup.getCheckoutOptions(OPEN))!
+    expect(after).toMatchObject({
+      fulfillmentType: 'HOME_DELIVERY',
+      schedulingStrategy: 'PREDEFINED_DAYS',
+      shippingConfig: { deliveryCharge: 25, freeDeliveryThreshold: 0 },
+      slots: [{ startTime: '16:00', endTime: '19:00' }],
+      consentTitle: 'Please note',
+      consentText: 'Fresh items cannot be returned.',
+    })
+    expect(after.payments).toEqual(before.payments)
+  })
+
+  it('changes the default method and UPI details, with the store\'s saved delivery', async () => {
+    const before = (await setup.getCheckoutOptions(OPEN))!
+    open(OPEN, '?section=payments')
+    await paymentsLoaded()
+    expect(screen.queryByText(/prototype|this tab/)).toBeNull()
+    expect(screen.queryByText(NOTE)).toBeNull()
+    enter('UPI ID', 'new@bank')
+    enter('Account holder name', 'New Holder')
+    fireEvent.click(screen.getAllByLabelText('Default')[1])
+    await save('payments')
+    expect(await screen.findByText('Payments saved.')).toBeTruthy()
+
+    const { payments, ...delivery } = (await setup.getCheckoutOptions(OPEN))!
+    expect(payments).toMatchObject([
+      { type: 'PRE_PAID', isDefault: false, details: { upi_account: 'new@bank', account_holder_name: 'New Holder' } },
+      { type: 'CASH_ON_DELIVERY', isDefault: true },
+    ])
+    expect({ ...delivery, payments: before.payments }).toEqual(before)
+  })
+
+  it('offers the defaults of a store with no checkout for saving, without counting them as unsaved', async () => {
+    open(SETTING_UP, '?section=delivery')
+    await deliveryLoaded()
+    expect(saveButton('delivery').disabled).toBe(false)
+    expect(sections().getByRole('link', { name: 'Delivery' })).toBeTruthy()
+    expect(warnsOnUnload()).toBe(false)
+    goTo(/^Payments/)
+    expect(asked()).toBe(false)
+    await paymentsLoaded()
+
+    goTo(/^Delivery/)
+    await deliveryLoaded()
+    enter('Delivery charge (₹)', '45')
+    expect(warnsOnUnload()).toBe(true)
+    enter('Delivery charge (₹)', '30')
+    expect(warnsOnUnload()).toBe(false)
+    await save('delivery')
+    expect(await screen.findByText('Delivery saved.')).toBeTruthy()
+    expect(saveButton('delivery').disabled).toBe(true)
+    expect(await setup.getCheckoutOptions(SETTING_UP)).toMatchObject({ shippingConfig: { deliveryCharge: 30 }, payments: [] })
+  })
+
+  it('saves Payments first on a store with no checkout, saying the default delivery goes with it', async () => {
+    open(SETTING_UP, '?section=payments')
+    await paymentsLoaded()
+    expect(screen.getByText(NOTE)).toBeTruthy()
+    expect(saveButton('payments').disabled).toBe(true)
+    toggle('Cash on Delivery')
+    await save('payments')
+    expect(await screen.findByText('Payments saved.')).toBeTruthy()
+    expect(screen.queryByText(NOTE)).toBeNull()
+    expect(await setup.getCheckoutOptions(SETTING_UP)).toMatchObject({
+      fulfillmentType: 'HOME_DELIVERY', shippingConfig: { deliveryCharge: 30 }, payments: [{ type: 'CASH_ON_DELIVERY', isDefault: true }],
+    })
+
+    goTo(/^Delivery/)
+    expect(asked()).toBe(false)
+    await deliveryLoaded()
+    expect(saveButton('delivery').disabled).toBe(true)
+  })
+
+  it.each([
+    ['delivery', /^Delivery settings are read-only while this store is under review/, 'Delivery charge (₹)'],
+    ['payments', /^Payment methods are read-only while this store is under review/, 'UPI ID'],
+  ])('shows %s read-only under review', async (id, notice, label) => {
+    const write = vi.spyOn(setup, 'saveCheckoutOptions')
+    open(UNDER_REVIEW, `?section=${id}`)
+    expect((await screen.findByLabelText(label)).matches(':disabled')).toBe(true)
+    expect(screen.getByText(notice)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: `Save ${id}` })).toBeNull()
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('marks a Delivery problem on its field, focuses it and saves nothing', async () => {
+    const write = vi.spyOn(setup, 'saveCheckoutOptions')
+    open(OPEN, '?section=delivery')
+    await deliveryLoaded()
+    choose('Predefined days')
+    enter('Consent message (optional)', '')
+    await save('delivery')
+    // Once, beside the field: no toast repeats it.
+    expect((await screen.findAllByText('Choose at least one delivery day.'))).toHaveLength(1)
+    await waitFor(() => expect(document.activeElement?.id).toBe('predefined-days'))
+    expect(screen.getByText('Add both a consent title and consent message, or leave both blank.')).toBeTruthy()
+    expect(write).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mon' }))
+    expect(screen.queryByText('Choose at least one delivery day.')).toBeNull()
+  })
+
+  it('marks a Payments problem on its field and focuses it', async () => {
+    const write = vi.spyOn(setup, 'saveCheckoutOptions')
+    open(OPEN, '?section=payments')
+    await paymentsLoaded()
+    enter('UPI ID', 'not a upi id')
+    await save('payments')
+    expect(await screen.findByText('Enter the UPI ID in the form name@bank.')).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(field('UPI ID')))
+
+    toggle('UPI')
+    toggle('Cash on Delivery')
+    await save('payments')
+    expect(await screen.findByText('Choose at least one payment method.')).toBeTruthy()
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('asks before typed payment details are dropped, then puts the saved ones back', async () => {
+    open(OPEN, '?section=payments')
+    await paymentsLoaded()
+    const saved = field('UPI ID').value
+    enter('UPI ID', 'typed@bank')
+    expect(sections().getByRole('link', { name: 'Payments, unsaved changes' })).toBeTruthy()
+    expect(warnsOnUnload()).toBe(true)
+
+    goTo(/^Delivery/)
+    expect(asked()).toBe(true)
+    stay()
+    await waitFor(() => expect(asked()).toBe(false))
+    expect(field('UPI ID').value).toBe('typed@bank')
+    goTo(/^Delivery/)
+    leave()
+    await deliveryLoaded()
+    expect(warnsOnUnload()).toBe(false)
+    goTo(/^Payments/)
+    await paymentsLoaded()
+    expect(field('UPI ID').value).toBe(saved)
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('typed@bank')
+  })
+
+  it('saves Payments with the delivery another tab has saved since', async () => {
+    open(OPEN, '?section=payments')
+    await paymentsLoaded()
+    const upiId = field('UPI ID').value
+    enter('UPI ID', 'typed@bank')
+    await setup.saveCheckoutOptions(OPEN, {
+      fulfillmentType: 'STORE_PICKUP', schedulingStrategy: 'FIXED_WINDOW', fixedWindow: { minDeliveryDays: 2, maxDeliveryDays: 4 },
+      customerSelectDate: { minAdvanceBookingDays: 1, maxAdvanceBookingDays: 14, cutoffTime: '18:00' },
+      predefinedDays: { days: [], maxOrdersPerDay: 25 },
+      instant: { minPrepTimeMinutes: 30, maxPrepTimeMinutes: 60, operatingUntil: '22:00', orderCutoffTime: '21:00' },
+      shippingStrategy: 'FLAT', shipping: { charge: 99, freeDeliveryThreshold: 0 }, slots: [], consentTitle: '', consentText: '',
+    }, {
+      options: [{ type: 'PRE_PAID', enabled: true, isDefault: true }],
+      details: { upiId, upiAccountHolderName: field('Account holder name').value, bankAccountHolderName: '', bankAccountNumber: '', bankIfscCode: '', bankName: '' },
+    })
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: ACCOUNT_WRITE_SIGNAL_KEY, newValue: JSON.stringify({ vendorId: OPEN, at: 1 }),
+      }))
+    })
+    await save('payments')
+    expect(await screen.findByText('Payments saved.')).toBeTruthy()
+    expect(await setup.getCheckoutOptions(OPEN)).toMatchObject({
+      fulfillmentType: 'STORE_PICKUP', shippingConfig: { deliveryCharge: 99 }, payments: [{ type: 'PRE_PAID', details: { upi_account: 'typed@bank' } }],
+    })
+  })
+
+  it('shows a failed checkout read with a retry, and a failed save with the edit kept', async () => {
+    vi.spyOn(setup, 'getCheckoutOptions').mockRejectedValueOnce(new ApiError('Checkout is unavailable.', 503, null, undefined, 'server'))
+    open(OPEN, '?section=delivery')
+    await screen.findByText('Checkout is unavailable.')
+    expect(saveButton('delivery').disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await deliveryLoaded()
+
+    vi.spyOn(setup, 'saveCheckoutOptions').mockRejectedValueOnce(new Error('The server is busy.'))
+    enter('Delivery charge (₹)', '65')
+    await save('delivery')
+    expect((await screen.findAllByText('The server is busy.')).length).toBeGreaterThan(0)
+    expect(field('Delivery charge (₹)').value).toBe('65')
+    await save('delivery')
+    expect(await screen.findByText('Delivery saved.')).toBeTruthy()
+    expect(await setup.getCheckoutOptions(OPEN)).toMatchObject({ shippingConfig: { deliveryCharge: 65 } })
+  })
+
+  it('starts from the other store\'s own checkout after a move between stores', async () => {
+    open(OPEN, '?section=payments')
+    await paymentsLoaded()
+    const first = field('UPI ID').value
+    enter('UPI ID', 'typed@bank')
+    await act(async () => here.navigate!(`/admin/stores/${OTHER_OPEN}/setup?section=payments`))
+    await waitFor(() => expect(field('UPI ID').value).toMatch(/@upi$/))
+    expect(field('UPI ID').value).not.toBe(first)
+    expect(saveButton('payments').disabled).toBe(true)
+  })
+})
+
 describe('Managed Setup unsaved changes', () => {
-  const QUESTION = 'Leave without saving?'
-  const asked = () => screen.queryByText(QUESTION) !== null
-  const stay = () => fireEvent.click(screen.getByText('Keep editing'))
-  const leave = () => fireEvent.click(screen.getByText('Discard and leave'))
-  /** Whether the browser would warn before the tab reloads or closes. */
-  const warnsOnUnload = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
   const rail = () => within(screen.getByRole('complementary', { name: 'Admin navigation' }))
   const bottomBar = () => within(screen.getByRole('navigation', { name: 'Admin sections' }))
   const vendorsList = { searchKey: 'Pickle', status: 'ACTIVE', subscriptionStatus: 'ACTIVE', page: 1, pageSize: 20 }

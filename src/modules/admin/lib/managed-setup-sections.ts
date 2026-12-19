@@ -10,10 +10,10 @@ import { deriveStoreState, type StoreStateInput } from '@/modules/vendor/lib/sto
 import type { DraftSku, ValidationIssue } from '@/modules/vendor/types/onboarding'
 
 /** Every section's `?section=` value. The registry below declares each, and the page maps each to its screen. */
-export type ManagedSetupSectionId = 'categories' | 'products' | 'sizes'
+export type ManagedSetupSectionId = 'categories' | 'products' | 'sizes' | 'delivery' | 'payments'
 
 /** The account reads a section can ask for. */
-export type ManagedSetupResource = 'categories' | 'products' | 'skus'
+export type ManagedSetupResource = 'categories' | 'products' | 'skus' | 'checkout'
 
 export type ManagedSetupSectionProps = {
   issues: ValidationIssue[]
@@ -30,6 +30,12 @@ export type ManagedSetupSection = {
   description: (state: OnboardingStore) => string
   /** What saving does that cannot be undone here. */
   saveNote?: string
+  /** How saving differs while the store has no checkout saved. */
+  withoutCheckout?: {
+    saveNote?: string
+    /** The defaults shown can be saved as they are; until edited they are not unsaved work. */
+    savesUntouched?: boolean
+  }
   /** The setup step whose part of the draft it edits and saves. */
   step: AccountStep
   resources: readonly ManagedSetupResource[]
@@ -42,7 +48,8 @@ export type ManagedSetupSection = {
 }
 
 /**
- * Whether a submitted store still awaits approval, so live refuses a new size: `UNDER_REVIEW`, or
+ * Whether a submitted store still awaits approval, so live refuses a new size and what approval
+ * waits on stays as submitted: `UNDER_REVIEW`, or
  * `SUSPENDED` for a store that would be under review were it not suspended. `null` for a store
  * setting up, rejected or approved. Approval is never assumed here.
  */
@@ -89,6 +96,15 @@ function sizesAreDirty(state: OnboardingStore): boolean {
 
 const alwaysOpen = () => null
 
+/** Read-only while a submitted store awaits approval. `subject` is plural. */
+const lockedUntilApproved = (subject: string) => (store: StoreStateInput) => {
+  const waiting = awaitingApproval(store)
+  if (waiting === 'UNDER_REVIEW') return `${subject} are read-only while this store is under review. They unlock after approval.`
+  return waiting === 'SUSPENDED'
+    ? `${subject} are read-only while this suspended store awaits approval. They unlock after approval.`
+    : null
+}
+
 export const MANAGED_SETUP_SECTIONS: readonly ManagedSetupSection[] = [
   {
     id: 'categories',
@@ -124,13 +140,31 @@ export const MANAGED_SETUP_SECTIONS: readonly ManagedSetupSection[] = [
     usesMeasurements: true,
     validate: (state) => validateCatalogStep(6, state),
     isDirty: sizesAreDirty,
-    lock: (store) => {
-      const waiting = awaitingApproval(store)
-      if (waiting === 'UNDER_REVIEW') return 'Sizes and prices are read-only while this store is under review. They unlock after approval.'
-      return waiting === 'SUSPENDED'
-        ? 'Sizes and prices are read-only while this suspended store awaits approval. They unlock after approval.'
-        : null
-    },
+    lock: lockedUntilApproved('Sizes and prices'),
+  },
+  {
+    id: 'delivery',
+    label: 'Delivery',
+    description: () => 'Choose how customers receive this store’s orders.',
+    withoutCheckout: { savesUntouched: true },
+    step: 7,
+    resources: ['checkout'],
+    usesMeasurements: false,
+    validate: (state) => forAdministrator(validateStep(7, state.draft, state.runtime)),
+    isDirty: (state) => pendingSteps(state).includes(7),
+    lock: lockedUntilApproved('Delivery settings'),
+  },
+  {
+    id: 'payments',
+    label: 'Payments',
+    description: () => 'Choose how customers pay this store, and pick one default.',
+    withoutCheckout: { saveNote: 'This store has no delivery settings saved yet, so saving payments also saves the default ones.' },
+    step: 8,
+    resources: ['checkout'],
+    usesMeasurements: false,
+    validate: (state) => forAdministrator(validateStep(8, state.draft, state.runtime)),
+    isDirty: (state) => pendingSteps(state).includes(8),
+    lock: lockedUntilApproved('Payment methods'),
   },
 ]
 

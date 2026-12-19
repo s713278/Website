@@ -13,10 +13,16 @@ import { createManagedSetupSession } from './managed-setup-session'
 vi.mock('@/shared/api/mode', () => ({ isLiveApi: () => false }))
 vi.mock('@/shared/api/services/demo-delay', () => ({ demoDelay: () => Promise.resolve() }))
 
-const STORE = String(DEMO_PLATFORM_VENDORS.find((vendor) => vendor.approval_status === 'APPROVED' && vendor.status === 'ACTIVE')!.vendor_id)
+const demoStore = (status: string, approval: string) =>
+  String(DEMO_PLATFORM_VENDORS.find((vendor) => vendor.approval_status === approval && vendor.status === status)!.vendor_id)
+const STORE = demoStore('ACTIVE', 'APPROVED')
+/** Still setting up, so no checkout is saved. */
+const NO_CHECKOUT = demoStore('INACTIVE', 'PENDING')
 const CATEGORIES = managedSetupSection('categories')
 const PRODUCTS = managedSetupSection('products')
 const SIZES = managedSetupSection('sizes')
+const DELIVERY = managedSetupSection('delivery')
+const PAYMENTS = managedSetupSection('payments')
 
 function signIn(id = 'admin-1') {
   useAuthStore.getState().applySession({
@@ -26,13 +32,13 @@ function signIn(id = 'admin-1') {
   })
 }
 
-const refreshContext = () => {
-  invalidateVendorContext(STORE)
-  return loadVendorContext(STORE, (id) => setup.getVendorContext(id), { rememberHeaderHint: false })
+const refreshContext = (vendorId = STORE) => {
+  invalidateVendorContext(vendorId)
+  return loadVendorContext(vendorId, (id) => setup.getVendorContext(id), { rememberHeaderHint: false })
 }
 
 async function begin() {
-  const session = createManagedSetupSession(STORE, refreshContext)
+  const session = createManagedSetupSession(STORE, () => refreshContext())
   session.start()
   session.applyContext(await refreshContext())
   await session.load(SIZES)
@@ -240,5 +246,189 @@ describe('managed setup session', () => {
     await setup.updateSkuPrice(size.skuId, size.priceId!, { listPrice: 77, salePrice: 66 })
     const session = await begin()
     expect(draft(session).skus[0]).toMatchObject({ listPrice: 77, salePrice: 66 })
+  })
+})
+
+describe('managed setup session: Delivery and Payments', () => {
+  async function beginCheckout(vendorId = STORE) {
+    const session = createManagedSetupSession(vendorId, () => refreshContext(vendorId))
+    session.start()
+    session.applyContext(await refreshContext(vendorId))
+    await session.load(DELIVERY)
+    session.open(DELIVERY)
+    return session
+  }
+  const unsaved = (session: Session) =>
+    [DELIVERY, PAYMENTS].filter((section) => section.isDirty(session.store.getState())).map((section) => section.id)
+  const setCharge = (session: Session, charge: number) => session.store.getState().updateDraft((current) => ({
+    ...current, delivery: { ...current.delivery, shipping: { ...current.delivery.shipping, charge } },
+  }), 7)
+  /** Offers exactly these methods, the first as the default. */
+  const offer = (session: Session, ...types: string[]) => session.store.getState().updateDraft((current) => ({
+    ...current,
+    payments: current.payments.map((payment) => ({ ...payment, enabled: types.includes(payment.type), isDefault: payment.type === types[0] })),
+  }), 8)
+  const typeUpi = (session: Session, upiId: string) => {
+    const { runtime, updateRuntime } = session.store.getState()
+    updateRuntime({ paymentDetails: { ...runtime.paymentDetails, upiId } }, 8)
+  }
+  const upiId = (session: Session) => session.store.getState().runtime.paymentDetails.upiId
+  const stored = async (vendorId = STORE) => {
+    const checkout = await setup.getCheckoutOptions(vendorId)
+    return checkout && {
+      charge: checkout.shippingConfig.deliveryCharge,
+      payments: checkout.payments.map((payment) => payment.type),
+      upi: checkout.payments.find((payment) => payment.type === 'PRE_PAID')?.details.upi_account,
+    }
+  }
+
+  it('saves Delivery with the saved payments, leaving unsaved payment edits unsaved', async () => {
+    const session = await beginCheckout()
+    const before = await stored()
+    expect(before).toMatchObject({ charge: 40, payments: ['PRE_PAID', 'CASH_ON_DELIVERY'] })
+    setCharge(session, 65)
+    offer(session, 'PRE_PAID')
+    typeUpi(session, 'typed@bank')
+
+    await expect(session.save(DELIVERY)).resolves.toEqual({ kind: 'saved' })
+    expect(await stored()).toEqual({ ...before, charge: 65 })
+    expect(unsaved(session)).toEqual(['payments'])
+    expect(upiId(session)).toBe('typed@bank')
+
+    await expect(session.save(PAYMENTS)).resolves.toEqual({ kind: 'saved' })
+    expect(await stored()).toEqual({ charge: 65, payments: ['PRE_PAID'], upi: 'typed@bank' })
+    expect(unsaved(session)).toEqual([])
+  })
+
+  it('removes a payment method with the saved delivery, leaving unsaved delivery edits unsaved', async () => {
+    const session = await beginCheckout()
+    setCharge(session, 65)
+    offer(session, 'CASH_ON_DELIVERY')
+    await expect(session.save(PAYMENTS)).resolves.toEqual({ kind: 'saved' })
+    expect(await stored()).toEqual({ charge: 40, payments: ['CASH_ON_DELIVERY'], upi: undefined })
+    expect(unsaved(session)).toEqual(['delivery'])
+    expect(draft(session).delivery.shipping.charge).toBe(65)
+  })
+
+  it('counts untouched defaults of a store with no checkout as clean, and saves them', async () => {
+    const session = await beginCheckout(NO_CHECKOUT)
+    expect(session.account.getState().checkoutSaved).toBe(false)
+    expect(unsaved(session)).toEqual([])
+    await expect(session.save(DELIVERY)).resolves.toEqual({ kind: 'saved' })
+    expect(await stored(NO_CHECKOUT)).toEqual({ charge: 30, payments: [], upi: undefined })
+    expect(session.account.getState().checkoutSaved).toBe(true)
+  })
+
+  it('saves Payments first with default delivery, never Delivery\'s unsaved edits', async () => {
+    const session = await beginCheckout(NO_CHECKOUT)
+    setCharge(session, 65)
+    offer(session, 'CASH_ON_DELIVERY')
+    await expect(session.save(PAYMENTS)).resolves.toEqual({ kind: 'saved' })
+    expect(await stored(NO_CHECKOUT)).toEqual({ charge: 30, payments: ['CASH_ON_DELIVERY'], upi: undefined })
+    expect(session.account.getState().checkoutSaved).toBe(true)
+
+    expect(unsaved(session)).toEqual(['delivery'])
+    session.discard(DELIVERY)
+    expect(draft(session).delivery.shipping.charge).toBe(30)
+    expect(unsaved(session)).toEqual([])
+  })
+
+  it('keeps typed payment details when the store\'s context is read again, and discards them to the saved ones', async () => {
+    const session = await beginCheckout()
+    const saved = upiId(session)
+    expect(saved).toMatch(/@upi$/)
+    setCharge(session, 65)
+    offer(session, 'PRE_PAID')
+    typeUpi(session, 'typed@bank')
+    session.applyContext(await refreshContext())
+    expect(upiId(session)).toBe('typed@bank')
+    expect(unsaved(session)).toEqual(['delivery', 'payments'])
+
+    expect(session.discard(PAYMENTS)).toBe(true)
+    expect(upiId(session)).toBe(saved)
+    expect(draft(session).payments.every((payment) => payment.enabled)).toBe(true)
+    expect(draft(session)).not.toHaveProperty('paymentDetails')
+    expect(unsaved(session)).toEqual(['delivery'])
+  })
+
+  it('counts a changed UPI ID alone as unsaved', async () => {
+    const session = await beginCheckout()
+    const saved = upiId(session)
+    typeUpi(session, 'typed@bank')
+    expect(unsaved(session)).toEqual(['payments'])
+    typeUpi(session, saved)
+    expect(unsaved(session)).toEqual([])
+  })
+
+  it('keeps both sections\' input after a refused save, and the saved delivery when Payments is saved next', async () => {
+    const session = await beginCheckout()
+    setCharge(session, 65)
+    offer(session, 'PRE_PAID')
+    typeUpi(session, 'typed@bank')
+    vi.spyOn(setup, 'saveCheckoutOptions').mockRejectedValueOnce(new Error('The server is busy.'))
+    await expect(session.save(DELIVERY)).resolves.toMatchObject({ kind: 'failed', issue: { step: 7, field: 'fulfillment', message: 'The server is busy.' } })
+    expect(unsaved(session)).toEqual(['delivery', 'payments'])
+
+    await expect(session.save(PAYMENTS)).resolves.toEqual({ kind: 'saved' })
+    expect(await stored()).toEqual({ charge: 40, payments: ['PRE_PAID'], upi: 'typed@bank' })
+    expect(unsaved(session)).toEqual(['delivery'])
+    await expect(session.save(DELIVERY)).resolves.toEqual({ kind: 'saved' })
+    expect(await stored()).toMatchObject({ charge: 65, upi: 'typed@bank' })
+  })
+
+  it('does not undo a delivery save that landed but answered with an error', async () => {
+    const session = await beginCheckout(NO_CHECKOUT)
+    setCharge(session, 65)
+    const real = setup.saveCheckoutOptions
+    vi.spyOn(setup, 'saveCheckoutOptions').mockImplementationOnce(async (...input) => {
+      await real(...input)
+      throw new Error('The connection dropped.')
+    })
+    await expect(session.save(DELIVERY)).resolves.toMatchObject({ kind: 'failed' })
+    expect(session.open(PAYMENTS)).toBe(false)
+    await session.load(PAYMENTS)
+    offer(session, 'CASH_ON_DELIVERY')
+    await expect(session.save(PAYMENTS)).resolves.toEqual({ kind: 'saved' })
+    expect(await stored(NO_CHECKOUT)).toMatchObject({ charge: 65, payments: ['CASH_ON_DELIVERY'] })
+    expect(unsaved(session)).toEqual([])
+  })
+
+  it('writes nothing once closed, and applies nothing when another administrator takes over mid-save', async () => {
+    const session = await beginCheckout()
+    setCharge(session, 65)
+    const real = setup.saveCheckoutOptions
+    const write = vi.spyOn(setup, 'saveCheckoutOptions').mockImplementationOnce(async (...input) => {
+      await real(...input)
+      signIn('admin-2')
+    })
+    await expect(session.save(DELIVERY)).resolves.toEqual({ kind: 'ended' })
+    expect(unsaved(session)).toEqual(['delivery'])
+
+    signIn()
+    session.end()
+    await expect(session.save(DELIVERY)).resolves.toEqual({ kind: 'ended' })
+    expect(write).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads checkout again on each visit', async () => {
+    const first = await beginCheckout()
+    setCharge(first, 65)
+    await first.save(DELIVERY)
+    const second = await beginCheckout()
+    expect(draft(second).delivery.shipping.charge).toBe(65)
+  })
+
+  it.each([
+    [DELIVERY, 'Delivery settings are'],
+    [PAYMENTS, 'Payment methods are'],
+  ])('locks $id only while a submitted store awaits approval', (section, subject) => {
+    const submitted = { status: 'COMPLETED', description: null, nextStep: 11 } as const
+    const lock = (vendorStatus: string, approvalStatus: string) => section.lock({ vendorStatus, approvalStatus, onboarding: submitted })
+    expect(lock('ACTIVE', 'PENDING')).toBe(`${subject} read-only while this store is under review. They unlock after approval.`)
+    expect(lock('SUSPENDED', 'PENDING')).toBe(`${subject} read-only while this suspended store awaits approval. They unlock after approval.`)
+    for (const [status, approval] of [['ACTIVE', 'APPROVED'], ['ACTIVE', 'REJECTED'], ['SUSPENDED', 'APPROVED'], ['SUSPENDED', 'REJECTED']]) {
+      expect(lock(status, approval)).toBeNull()
+    }
+    expect(section.lock({ vendorStatus: 'INACTIVE', approvalStatus: 'PENDING', onboarding: { ...submitted, nextStep: 7 } })).toBeNull()
   })
 })
