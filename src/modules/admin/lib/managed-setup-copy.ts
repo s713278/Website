@@ -18,6 +18,7 @@ export const ADMINISTRATOR_COPY: SetupCopy = {
   storePickup: 'Customers collect from this store.',
   paymentDetailsNote: null,
   taglineInUse: (tagline) => `“${tagline}” is this store’s tagline`,
+  logoFit: 'The whole logo fits inside the square.',
   savedImageLoadFailed: (kind) => `Could not load this store’s saved ${kind}. You can continue without its preview.`,
   imageProblem: administratorMessage,
   saveStoreDetails: () => 'Save store details',

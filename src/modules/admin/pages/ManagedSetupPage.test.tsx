@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { Fragment, StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom'
@@ -11,6 +12,7 @@ import { invalidateOnboardingResources } from '@/modules/vendor/lib/onboarding-r
 import { ACCOUNT_WRITE_SIGNAL_KEY } from '@/modules/vendor/lib/page-away'
 import { invalidateVendorContext } from '@/modules/vendor/lib/vendor-context-cache'
 import { VendorProductsPage } from '@/modules/vendor/pages/VendorProductsPage'
+import { VendorSettingsPage } from '@/modules/vendor/pages/VendorSettingsPage'
 import { clearVendorHeaderHint, readVendorHeaderHint } from '@/modules/vendor/store/vendor-header-hint-store'
 import { ApiError, configureApiClient, isApiEnabled, vendorImagesService, vendorOnboardingService as setup } from '@/shared/api'
 import { resetDemoState } from '@/shared/api/fixtures/demo-state'
@@ -47,19 +49,21 @@ function Probe() {
   return null
 }
 
-function open(vendorId: string, search = '', state?: unknown) {
+function open(vendorId: string, search = '', state?: unknown, strict = false) {
+  const Mode = strict ? StrictMode : Fragment
   render(
-    <MemoryRouter initialEntries={[{ pathname: `/admin/stores/${vendorId}/setup`, search, state }]}>
+    <Mode><MemoryRouter initialEntries={[{ pathname: `/admin/stores/${vendorId}/setup`, search, state }]}>
       <Probe />
       <Routes>
         <Route path="/admin/stores/:vendorId" element={<ManagedStoreShell />}>
           <Route path="setup" element={<ManagedSetupPage />} />
           <Route path="products" element={<VendorProductsPage />} />
+          <Route path="settings" element={<VendorSettingsPage />} />
           <Route path="*" element={<p>Another managed page</p>} />
         </Route>
         <Route path="*" element={<p>Outside the store</p>} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter></Mode>,
   )
 }
 
@@ -152,6 +156,7 @@ describe('Managed Setup sections', () => {
     ['?section=sizes', 'Sizes'],
     ['?section=delivery', 'Delivery'],
     ['?section=payments', 'Payments'],
+    ['?section=store-details', 'Store details'],
     ['?section=unknown', 'Categories'],
     ['', 'Categories'],
   ])('opens the section %s names, or Categories', async (search, heading) => {
@@ -432,6 +437,13 @@ const leave = () => fireEvent.click(screen.getByText('Discard and leave'))
 /** Whether the browser would warn before the tab reloads or closes. */
 const warnsOnUnload = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
 
+/** As another tab saving to the open store does. */
+const otherTabWrote = () => act(() => {
+  window.dispatchEvent(new StorageEvent('storage', {
+    key: ACCOUNT_WRITE_SIGNAL_KEY, newValue: JSON.stringify({ vendorId: OPEN, at: 1 }),
+  }))
+})
+
 describe('Managed Setup Delivery and Payments', () => {
   const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
   const enter = (label: string, value: string) => fireEvent.change(field(label), { target: { value } })
@@ -658,6 +670,283 @@ describe('Managed Setup Delivery and Payments', () => {
     await waitFor(() => expect(field('UPI ID').value).toMatch(/@upi$/))
     expect(field('UPI ID').value).not.toBe(first)
     expect(saveButton('payments').disabled).toBe(true)
+  })
+})
+
+describe('Managed Setup Store details', () => {
+  const REJECTED = demoStores('ACTIVE', 'REJECTED')[0]
+  const SUSPENDED = demoStores('SUSPENDED', 'REJECTED')[0]
+  const LOGO = new File(['logo'], 'logo.png', { type: 'image/png' })
+  const BANNER = new File(['banner'], 'banner.png', { type: 'image/png' })
+  const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
+  const enter = (label: string, value: string) => fireEvent.change(field(label), { target: { value } })
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  const loaded = () => screen.findByLabelText('Store name')
+  const choose = (kind: 'logo' | 'banner', file: File) =>
+    fireEvent.change(screen.getByLabelText(`Choose ${kind} image`, { selector: 'input' }), { target: { files: [file] } })
+  const pick = (label: string) => fireEvent.click(screen.getByText(label).closest('button')!)
+  let revoked: string[]
+
+  beforeEach(() => {
+    let urls = 0
+    revoked = []
+    // jsdom has no object URLs.
+    URL.createObjectURL = vi.fn((file: Blob) => `blob:${(file as File).name}-${++urls}`)
+    URL.revokeObjectURL = vi.fn((url: string) => { revoked.push(url) })
+  })
+
+  it('edits every part, saved with the storefront write alone, and shows the new name at once', async () => {
+    const before = await setup.getStorefrontSettings(OPEN)
+    const typeSave = vi.spyOn(setup, 'saveBusinessType')
+    open(OPEN, '?section=store-details')
+    await loaded()
+    expect(field('Store name').value).toBe('Sample Pickle House')
+    expect(saveButton('store details').disabled).toBe(true)
+    expect(screen.queryByText(/preview only|your (whole )?(logo|banner|store)/i)).toBeNull()
+    expect(screen.queryByLabelText('Storefront preview')).toBeNull()
+
+    enter('Store name', 'Renamed Pickles')
+    enter('Tagline (optional)', 'Fresh daily')
+    enter('Business location', 'Hyderabad')
+    enter('Order WhatsApp', '9123456780')
+    enter('Support WhatsApp (optional)', '9123456781')
+    enter('Instagram (optional)', 'renamed_pickles')
+    pick('Minimal')
+    pick('Lora')
+    enter('Primary', '#123456')
+    press('square')
+    press('flat')
+    enter('Welcome message (optional)', 'Hello')
+    enter('Announcement bar (optional)', 'Closed on Monday')
+    enter('Hero badge 1', 'Small batch')
+    fireEvent.click(screen.getByLabelText(/Hygienic & safe/))
+    await save('store details')
+
+    expect(await screen.findByText('Store details saved.')).toBeTruthy()
+    expect(saveButton('store details').disabled).toBe(true)
+    expect(warnsOnUnload()).toBe(false)
+    expect(typeSave).not.toHaveBeenCalled()
+    expect(storageWrites).toContain(ACCOUNT_WRITE_SIGNAL_KEY)
+    const after = await setup.getStorefrontSettings(OPEN)
+    expect(after).toMatchObject({
+      storeName: 'Renamed Pickles', tagline: 'Fresh daily', businessLocation: 'Hyderabad',
+      orderWhatsapp: '+919123456780', supportWhatsapp: '+919123456781',
+      welcomeMessage: 'Hello', announcementBar: 'Closed on Monday', heroBadges: ['Small batch', 'Order direct'],
+      theme: { primaryColor: '#123456', fontFamily: 'Lora', buttonShape: 'SQUARE', cardStyle: 'FLAT' },
+    })
+    expect(after.instagram).toContain('renamed_pickles')
+    expect(after.theme.backgroundColor).not.toBe(before.theme.backgroundColor)
+    expect(after.trustStrip.map((badge) => badge.title)).toEqual(['Local business'])
+
+    // The banner and the page's subtitle.
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Managed store' }).textContent).toContain('Renamed Pickles'))
+    expect(screen.queryByText('Sample Pickle House')).toBeNull()
+    await act(async () => here.navigate!(`/admin/stores/${OPEN}/settings`))
+    await screen.findByText('What you sell')
+    expect(screen.getByText('Store name').closest('div')!.textContent).toContain('Renamed Pickles')
+  })
+
+  it('uploads a chosen logo and banner, which Settings then shows', async () => {
+    const write = vi.spyOn(setup, 'saveStorefront')
+    open(OPEN, '?section=store-details')
+    await loaded()
+    choose('logo', LOGO)
+    choose('banner', BANNER)
+    expect(screen.getByText('logo.png · Not saved yet')).toBeTruthy()
+    expect(sections().getByRole('link', { name: 'Store details, unsaved changes' })).toBeTruthy()
+    await save('store details')
+    expect(await screen.findByText('Store details saved.')).toBeTruthy()
+    expect(screen.getAllByText('Saved image')).toHaveLength(2)
+    expect(write).toHaveBeenCalledTimes(1)
+
+    const logo = await vendorImagesService.getImage(OPEN, 'logo')
+    await act(async () => here.navigate!(`/admin/stores/${OPEN}/settings`))
+    expect((await screen.findByAltText('Store logo')).getAttribute('src')).toBe(logo)
+    expect(revoked).not.toContain(logo)
+  })
+
+  it.each([
+    [SETTING_UP, /locked while this store is setting up/],
+    [UNDER_REVIEW, /locked while this store is under review/],
+    [REJECTED, /locked because this store was not approved/],
+    [SUSPENDED, /locked while this store is suspended/],
+  ])('reads nothing for store %s and points to Settings', async (vendorId, notice) => {
+    const reads = [
+      vi.spyOn(setup, 'getVendorProfile'), vi.spyOn(setup, 'getStorefrontSettings'), vi.spyOn(vendorImagesService, 'getImage'),
+    ]
+    open(vendorId)
+    await card('Dairy')
+    goTo(/^Store details/)
+    expect(await screen.findByText(notice)).toBeTruthy()
+    expect(screen.queryByLabelText('Store name')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save store details' })).toBeNull()
+    expect(screen.queryByText(/Loading store details/)).toBeNull()
+    for (const read of reads) expect(read).not.toHaveBeenCalled()
+
+    fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Settings' }))
+    expect(here.location!.pathname).toBe(`/admin/stores/${vendorId}/settings`)
+  })
+
+  it('guards the link to Settings while another section holds an edit', async () => {
+    open(SETTING_UP)
+    fireEvent.click(await card('Dairy'))
+    await browseTo('store-details')
+    await screen.findByText(/locked while this store is setting up/)
+    fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Settings' }))
+    expect(asked()).toBe(true)
+    stay()
+    await waitFor(() => expect(asked()).toBe(false))
+    expect(here.location!.pathname).toBe(`/admin/stores/${SETTING_UP}/setup`)
+  })
+
+  it('locks, and writes nothing, when the store turns out to have closed', async () => {
+    const context = await setup.getVendorContext(OPEN)
+    open(OPEN, '?section=store-details')
+    await loaded()
+    enter('Business location', 'Hyderabad')
+    const write = vi.spyOn(setup, 'saveStorefront')
+    const read = vi.spyOn(setup, 'getStorefrontSettings')
+    vi.spyOn(setup, 'getVendorContext').mockResolvedValue({ ...context, approvalStatus: 'PENDING' })
+    otherTabWrote()
+    await save('store details')
+    expect((await screen.findAllByText(/locked while this store is under review/)).length).toBeGreaterThan(0)
+    await waitFor(() => expect(screen.queryByLabelText('Store name')).toBeNull())
+    expect(write).not.toHaveBeenCalled()
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('opens with a retry, never default values, when the storefront cannot be read', async () => {
+    vi.spyOn(setup, 'getStorefrontSettings').mockRejectedValueOnce(new ApiError('Storefront is unavailable.', 503, null, undefined, 'server'))
+    open(OPEN, '?section=store-details')
+    await screen.findByText('Storefront is unavailable.')
+    expect(screen.queryByLabelText('Store name')).toBeNull()
+    expect(saveButton('store details').disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await loaded()
+    expect(field('Store name').value).toBe('Sample Pickle House')
+  })
+
+  it('retries a failed logo on its own, while the form stays editable and saves without it', async () => {
+    const real = vendorImagesService.getImage
+    let fail = true
+    const read = vi.spyOn(vendorImagesService, 'getImage').mockImplementation((id, kind) =>
+      fail && kind === 'logo' ? Promise.reject(new Error('Busy.')) : real(id, kind))
+    const write = vi.spyOn(setup, 'saveStorefront')
+    open(OPEN, '?section=store-details')
+    await loaded()
+    await screen.findByText(/Could not load this store’s saved logo/)
+    expect(screen.queryByText(/saved banner/)).toBeNull()
+    enter('Business location', 'Hyderabad')
+    await save('store details')
+    await screen.findByText('Store details saved.')
+    expect(write.mock.calls[0][1]).toMatchObject({ uploadedLogoUrl: null, uploadedBannerUrl: null })
+
+    fail = false
+    read.mockClear()
+    press('Retry logo')
+    await waitFor(() => expect(screen.queryByText(/Could not load/)).toBeNull())
+    expect(read.mock.calls.map(([, kind]) => kind)).toEqual(['logo'])
+  })
+
+  it('marks a refused banner beside it, keeps the stored logo, and sends only the rest again', async () => {
+    const real = vendorImagesService.uploadImage
+    const upload = vi.spyOn(vendorImagesService, 'uploadImage').mockImplementationOnce(real).mockRejectedValueOnce(new Error('Too busy.'))
+    open(OPEN, '?section=store-details')
+    await loaded()
+    choose('logo', LOGO)
+    choose('banner', BANNER)
+    await save('store details')
+    expect((await screen.findAllByText('Banner: Too busy.')).length).toBeGreaterThan(0)
+    expect(screen.getByText('Saved image')).toBeTruthy()
+    expect(screen.getByText('banner.png · Not saved yet')).toBeTruthy()
+
+    await save('store details')
+    expect(await screen.findByText('Store details saved.')).toBeTruthy()
+    expect(screen.queryByText('Banner: Too busy.')).toBeNull()
+    expect(upload.mock.calls.map(([, kind]) => kind)).toEqual(['logo', 'banner', 'banner'])
+  })
+
+  it('can save again after the logo was stored but the details were refused', async () => {
+    const write = vi.spyOn(setup, 'saveStorefront').mockRejectedValueOnce(new Error('The server is busy.'))
+    const upload = vi.spyOn(vendorImagesService, 'uploadImage')
+    open(OPEN, '?section=store-details')
+    await loaded()
+    choose('logo', LOGO)
+    await save('store details')
+    await screen.findAllByText('The server is busy.')
+    expect(sections().getByRole('link', { name: 'Store details, unsaved changes' })).toBeTruthy()
+    await save('store details')
+    expect(await screen.findByText('Store details saved.')).toBeTruthy()
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(write.mock.calls[1][1].uploadedLogoUrl).toMatch(/^blob:/)
+    expect(saveButton('store details').disabled).toBe(true)
+  })
+
+  it('marks a problem beside its field, focuses it and saves nothing', async () => {
+    const write = vi.spyOn(setup, 'saveStorefront')
+    open(OPEN, '?section=store-details')
+    await loaded()
+    enter('Order WhatsApp', '123')
+    await save('store details')
+    expect(await screen.findAllByText('Enter the 10-digit order WhatsApp number, such as 9876543210.')).toHaveLength(1)
+    await waitFor(() => expect(document.activeElement).toBe(field('Order WhatsApp')))
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('asks before numbers and a chosen image are dropped, then puts the saved ones back', async () => {
+    open(OPEN, '?section=store-details')
+    await loaded()
+    const saved = field('Order WhatsApp').value
+    enter('Order WhatsApp', '9123456780')
+    expect(warnsOnUnload()).toBe(true)
+    enter('Order WhatsApp', saved)
+    expect(warnsOnUnload()).toBe(false)
+    choose('logo', LOGO)
+    expect(warnsOnUnload()).toBe(true)
+    enter('Order WhatsApp', '9123456780')
+    enter('Store name', 'Dropped Name')
+
+    goTo(/^Delivery/)
+    expect(asked()).toBe(true)
+    leave()
+    await screen.findByLabelText('Delivery charge (₹)')
+    expect(revoked).toEqual(['blob:logo.png-1'])
+    expect(warnsOnUnload()).toBe(false)
+    goTo(/^Store details/)
+    await loaded()
+    expect(field('Order WhatsApp').value).toBe(saved)
+    expect(field('Store name').value).toBe('Sample Pickle House')
+    expect(screen.queryByText(/logo\.png/)).toBeNull()
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('9123456780')
+  })
+
+  it('revokes the preview of a chosen image when the page closes', async () => {
+    open(OPEN, '?section=store-details')
+    await loaded()
+    choose('banner', BANNER)
+    cleanup()
+    expect(revoked).toEqual(['blob:banner.png-1'])
+  })
+
+  it('works as StrictMode mounts it', async () => {
+    open(OPEN, '?section=store-details', undefined, true)
+    await loaded()
+    choose('logo', LOGO)
+    await save('store details')
+    expect(await screen.findByText('Store details saved.')).toBeTruthy()
+    expect(await vendorImagesService.getImage(OPEN, 'logo')).toMatch(/^blob:logo\.png/)
+  })
+
+  it('keeps a later edit to a detail the server stored in its own form', async () => {
+    open(OPEN, '?section=store-details')
+    await loaded()
+    enter('Instagram (optional)', '@first.handle')
+    await save('store details')
+    await screen.findByText('Store details saved.')
+    enter('Instagram (optional)', '@second.handle')
+    otherTabWrote()
+    await save('store details')
+    await waitFor(async () => expect((await setup.getStorefrontSettings(OPEN)).instagram).toContain('second.handle'))
   })
 })
 

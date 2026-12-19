@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { invalidateMeasurementCatalog } from '@/modules/vendor/lib/measurement-catalog-cache'
 import { invalidateOnboardingResources } from '@/modules/vendor/lib/onboarding-resource-cache'
 import { invalidateVendorContext, loadVendorContext } from '@/modules/vendor/lib/vendor-context-cache'
-import { vendorOnboardingService as setup } from '@/shared/api'
+import { platformVendorsService, vendorImagesService as images, vendorOnboardingService as setup, vendorService } from '@/shared/api'
 import { resetDemoState } from '@/shared/api/fixtures/demo-state'
 import { DEMO_PLATFORM_VENDORS } from '@/shared/api/fixtures/platform-vendors'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
@@ -23,6 +23,7 @@ const PRODUCTS = managedSetupSection('products')
 const SIZES = managedSetupSection('sizes')
 const DELIVERY = managedSetupSection('delivery')
 const PAYMENTS = managedSetupSection('payments')
+const STORE_DETAILS = managedSetupSection('store-details')
 
 function signIn(id = 'admin-1') {
   useAuthStore.getState().applySession({
@@ -430,5 +431,325 @@ describe('managed setup session: Delivery and Payments', () => {
       expect(lock(status, approval)).toBeNull()
     }
     expect(section.lock({ vendorStatus: 'INACTIVE', approvalStatus: 'PENDING', onboarding: { ...submitted, nextStep: 7 } })).toBeNull()
+  })
+})
+
+describe('managed setup session: Store details', () => {
+  const LOGO = new File(['logo'], 'logo.png', { type: 'image/png' })
+  const BANNER = new File(['banner'], 'banner.png', { type: 'image/png' })
+  const LOGO_URL = 'https://images.example.test/logo.png'
+  const BANNER_URL = 'https://images.example.test/banner.png'
+
+  async function beginDetails(vendorId = STORE) {
+    const session = createManagedSetupSession(vendorId, () => refreshContext(vendorId))
+    session.start()
+    session.applyContext(await refreshContext(vendorId))
+    await session.load(STORE_DETAILS)
+    session.open(STORE_DETAILS)
+    return session
+  }
+  const isDirty = (session: Session) => STORE_DETAILS.isDirty(session.store.getState())
+  const runtime = (session: Session) => session.store.getState().runtime
+  const edit = (session: Session, patch: Partial<ReturnType<typeof draft>['storefront']>) => session.store.getState().updateDraft((current) => ({
+    ...current,
+    business: { ...current.business, businessName: patch.storeName ?? current.business.businessName },
+    storefront: { ...current.storefront, ...patch },
+  }), 9)
+  const typeNumbers = (session: Session, orderWhatsapp: string, supportWhatsapp: string) =>
+    session.store.getState().updateRuntime({ orderWhatsapp, supportWhatsapp }, 9)
+  const choose = (session: Session, kind: 'logo' | 'banner', file: File) =>
+    session.store.getState().setImage(kind, file, `blob:${file.name}`)
+  const imageStates = (session: Session) => session.account.getState().images
+  const settled = () => new Promise((resolve) => setTimeout(resolve))
+  /** The context is no longer known to be current, as after another tab's write. */
+  const contextGoesStale = () => invalidateVendorContext(STORE)
+
+  function spyReads() {
+    return [
+      vi.spyOn(setup, 'getVendorProfile'),
+      vi.spyOn(setup, 'getStorefrontSettings'),
+      vi.spyOn(images, 'getImage'),
+    ]
+  }
+
+  it('is editable only when the store is open, never taking a pending approval for one', () => {
+    const submitted = { status: 'COMPLETED', description: null, nextStep: 11 } as const
+    const lock = (vendorStatus: string, approvalStatus: string, nextStep = 11) =>
+      STORE_DETAILS.lock({ vendorStatus, approvalStatus, onboarding: { ...submitted, nextStep } })
+    expect(lock('ACTIVE', 'APPROVED')).toBeNull()
+    expect(lock('ACTIVE', 'PENDING')).toBe('Store details are locked while this store is under review. They unlock once it is open.')
+    expect(lock('INACTIVE', 'PENDING', 7)).toBe('Store details are locked while this store is setting up. They unlock once it is open.')
+    expect(lock('ACTIVE', 'APPROVED', 7)).toMatch(/while this store is setting up/)
+    expect(lock('ACTIVE', 'REJECTED')).toBe('Store details are locked because this store was not approved. They unlock once it is open.')
+    expect(lock('SUSPENDED', 'APPROVED')).toBe('Store details are locked while this store is suspended. They unlock once it is open.')
+    expect(lock('SUSPENDED', 'PENDING')).toMatch(/suspended/)
+  })
+
+  it('reads and writes nothing while the store is not open', async () => {
+    const reads = spyReads()
+    const write = vi.spyOn(setup, 'saveStorefront')
+    for (const id of [NO_CHECKOUT, demoStore('ACTIVE', 'PENDING'), demoStore('ACTIVE', 'REJECTED'), demoStore('SUSPENDED', 'REJECTED')]) {
+      const session = await beginDetails(id)
+      await session.load(STORE_DETAILS)
+      session.retryImage(STORE_DETAILS, 'logo')
+      await expect(session.save(STORE_DETAILS)).resolves.toMatchObject({ kind: 'locked' })
+    }
+    for (const read of reads) expect(read).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing, and reads nothing more, once the store has stopped being open', async () => {
+    const session = await beginDetails()
+    edit(session, { tagline: 'Fresh daily' })
+    choose(session, 'logo', LOGO)
+    const reads = spyReads()
+    const writes = [vi.spyOn(setup, 'saveStorefront'), vi.spyOn(images, 'uploadImage')]
+    const context = await setup.getVendorContext(STORE)
+    vi.spyOn(setup, 'getVendorContext').mockResolvedValue({ ...context, vendorStatus: 'SUSPENDED' })
+    contextGoesStale()
+
+    await expect(session.save(STORE_DETAILS)).resolves.toEqual({
+      kind: 'locked', message: 'Store details are locked while this store is suspended. They unlock once it is open.',
+    })
+    for (const call of [...reads, ...writes]) expect(call).not.toHaveBeenCalled()
+  })
+
+  it('stops before the storefront write when the store closes while an image uploads', async () => {
+    const session = await beginDetails()
+    choose(session, 'logo', LOGO)
+    const context = await setup.getVendorContext(STORE)
+    vi.spyOn(images, 'uploadImage').mockImplementationOnce(async () => {
+      session.applyContext({ ...context, approvalStatus: 'PENDING' })
+      return LOGO_URL
+    })
+    const write = vi.spyOn(setup, 'saveStorefront')
+    await expect(session.save(STORE_DETAILS)).resolves.toMatchObject({ kind: 'locked' })
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('starts clean from the storefront, with its own WhatsApp numbers and the profile\'s only as a fallback', async () => {
+    const profile = await setup.getVendorProfile(STORE)
+    vi.spyOn(setup, 'getVendorProfile').mockResolvedValue({ ...profile, contactNumber: '+919123456780' })
+    const saved = await setup.getStorefrontSettings(STORE)
+    const read = vi.spyOn(setup, 'getStorefrontSettings').mockResolvedValue({ ...saved, orderWhatsapp: '+919876543211', supportWhatsapp: '' })
+    const first = await beginDetails()
+    expect(draft(first).storefront).toMatchObject({ storeName: 'Sample Pickle House', fontFamily: 'Poppins', themePreset: 'WARM' })
+    expect(runtime(first)).toMatchObject({ orderWhatsapp: '9876543211', supportWhatsapp: '' })
+    expect(isDirty(first)).toBe(false)
+
+    read.mockResolvedValue({ ...saved, orderWhatsapp: '' })
+    const second = await beginDetails()
+    expect(runtime(second).orderWhatsapp).toBe('9123456780')
+    expect(isDirty(second)).toBe(false)
+  })
+
+  it('saves with the storefront write alone, and shows the new name everywhere', async () => {
+    const session = await beginDetails()
+    const writes = [vi.spyOn(setup, 'saveBusinessType'), vi.spyOn(setup, 'saveCheckoutOptions'), vi.spyOn(images, 'uploadImage')]
+    edit(session, { storeName: '  Renamed Pickles ', instagram: '@renamed.pickles', heroBadges: ['Fresh', '  '] })
+    typeNumbers(session, '9123456780', '')
+    await expect(session.save(STORE_DETAILS)).resolves.toEqual({ kind: 'saved' })
+
+    for (const write of writes) expect(write).not.toHaveBeenCalled()
+    expect(await setup.getStorefrontSettings(STORE)).toMatchObject({ storeName: 'Renamed Pickles', orderWhatsapp: '+919123456780', supportWhatsapp: '' })
+    expect((await setup.getVendorContext(STORE)).businessName).toBe('Renamed Pickles')
+    expect((await vendorService.getStoreProfile(STORE)).businessName).toBe('Renamed Pickles')
+    const listed = await platformVendorsService.list({ page: 0, pageSize: 20, searchKey: 'renamed' })
+    expect(listed.items.map((vendor) => [String(vendor.id), vendor.name])).toEqual([[STORE, 'Renamed Pickles']])
+    // What the server made of it, so nothing is left unsaved.
+    expect(draft(session).storefront).toMatchObject({ storeName: 'Renamed Pickles', heroBadges: ['Fresh'] })
+    expect(isDirty(session)).toBe(false)
+  })
+
+  it('still reports a save whose result could not be read back, leaving nothing unsaved', async () => {
+    const session = await beginDetails()
+    edit(session, { tagline: 'Fresh daily' })
+    vi.spyOn(setup, 'getStorefrontSettings').mockRejectedValueOnce(new Error('Busy.'))
+    await expect(session.save(STORE_DETAILS)).resolves.toEqual({ kind: 'saved' })
+    expect(isDirty(session)).toBe(false)
+    expect(draft(session).storefront.tagline).toBe('Fresh daily')
+  })
+
+  it('keeps typed WhatsApp numbers when the context is read again, and puts the saved ones back on discard', async () => {
+    const session = await beginDetails()
+    const { orderWhatsapp, supportWhatsapp } = runtime(session)
+    const saved = draft(session)
+    typeNumbers(session, '9123456780', '9123456781')
+    expect(isDirty(session)).toBe(true)
+    session.applyContext(await refreshContext())
+    expect(runtime(session)).toMatchObject({ orderWhatsapp: '9123456780', supportWhatsapp: '9123456781' })
+
+    edit(session, { storeName: 'Other Name' })
+    expect(session.discard(STORE_DETAILS)).toBe(true)
+    expect(runtime(session)).toMatchObject({ orderWhatsapp, supportWhatsapp })
+    expect(draft(session)).toEqual(saved)
+    expect(isDirty(session)).toBe(false)
+  })
+
+  it('fails the load, showing no form, when the storefront cannot be read', async () => {
+    vi.spyOn(setup, 'getStorefrontSettings').mockRejectedValueOnce(new Error('Storefront is unavailable.'))
+    const session = createManagedSetupSession(STORE, () => refreshContext())
+    session.start()
+    session.applyContext(await refreshContext())
+    await expect(session.load(STORE_DETAILS)).rejects.toThrow('Storefront is unavailable.')
+    expect(session.open(STORE_DETAILS)).toBe(false)
+    await session.load(STORE_DETAILS)
+    expect(session.open(STORE_DETAILS)).toBe(true)
+  })
+
+  it('reads the logo and banner apart, so neither holds up the form or a save that leaves them out', async () => {
+    let resolveBanner!: (url: string) => void
+    const read = vi.spyOn(images, 'getImage').mockImplementation((_id, kind) => kind === 'logo'
+      ? Promise.reject(new Error('Busy.'))
+      : new Promise((resolve) => { resolveBanner = resolve }))
+    const session = await beginDetails()
+    await settled()
+    expect(imageStates(session)).toEqual({ logo: 'failed', banner: 'loading' })
+
+    const write = vi.spyOn(setup, 'saveStorefront')
+    edit(session, { tagline: 'Fresh daily' })
+    await expect(session.save(STORE_DETAILS)).resolves.toEqual({ kind: 'saved' })
+    resolveBanner(BANNER_URL)
+    await settled()
+    expect(runtime(session)).toMatchObject({ logoUrl: null, bannerUrl: BANNER_URL })
+
+    read.mockResolvedValue(LOGO_URL)
+    const reads = read.mock.calls.length
+    session.retryImage(STORE_DETAILS, 'banner')
+    session.retryImage(STORE_DETAILS, 'logo')
+    await settled()
+    expect(read.mock.calls.slice(reads).map(([, kind]) => kind)).toEqual(['logo'])
+    expect(imageStates(session)).toEqual({ logo: 'loaded', banner: 'loaded' })
+
+    // Read by now, but still not chosen here.
+    edit(session, { tagline: 'Fresh every day' })
+    await session.save(STORE_DETAILS)
+    for (const [, input] of write.mock.calls) expect(input).toMatchObject({ uploadedLogoUrl: null, uploadedBannerUrl: null })
+  })
+
+  it('never lets a late image read replace a chosen or uploaded file, or land after the visit', async () => {
+    const late: ((url: string) => void)[] = []
+    vi.spyOn(images, 'getImage').mockImplementation(() => new Promise((resolve) => { late.push(resolve) }))
+    vi.spyOn(images, 'uploadImage').mockResolvedValue(LOGO_URL)
+    vi.spyOn(setup, 'saveStorefront').mockResolvedValue(undefined)
+    const session = await beginDetails()
+    choose(session, 'logo', LOGO)
+    choose(session, 'banner', BANNER)
+    late[1]('https://images.example.test/old-banner.png')
+    await settled()
+    expect(runtime(session)).toMatchObject({ bannerFile: BANNER, bannerUrl: 'blob:banner.png' })
+    session.store.getState().setImage('banner', null, null)
+
+    await session.save(STORE_DETAILS)
+    late[0]('https://images.example.test/old-logo.png')
+    await settled()
+    expect(runtime(session)).toMatchObject({ logoFile: null, logoUrl: LOGO_URL, savedLogoUrl: LOGO_URL })
+
+    const closed = await beginDetails()
+    closed.end()
+    for (const resolve of late) resolve('https://images.example.test/late.png')
+    await settled()
+    expect(runtime(closed)).toMatchObject({ logoUrl: null, bannerUrl: null })
+  })
+
+  it('keeps every edit and the uploaded logo after the details are refused, and sends them on a retry', async () => {
+    const session = await beginDetails()
+    edit(session, { tagline: 'Fresh daily' })
+    typeNumbers(session, '9123456780', '')
+    choose(session, 'logo', LOGO)
+    const upload = vi.spyOn(images, 'uploadImage').mockResolvedValue(LOGO_URL)
+    const write = vi.spyOn(setup, 'saveStorefront').mockRejectedValueOnce(new Error('The server is busy.'))
+    await expect(session.save(STORE_DETAILS)).resolves.toMatchObject({ kind: 'failed', issue: { step: 9, field: 'store-name', message: 'The server is busy.' } })
+    expect(isDirty(session)).toBe(true)
+
+    await expect(session.save(STORE_DETAILS)).resolves.toEqual({ kind: 'saved' })
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(write.mock.calls[1][1]).toMatchObject({ tagline: 'Fresh daily', orderWhatsapp: '9123456780', supportWhatsapp: '', uploadedLogoUrl: LOGO_URL, uploadedBannerUrl: null })
+    expect(isDirty(session)).toBe(false)
+  })
+
+  it('keeps an uploaded logo when the banner is refused, and uploads only the banner again', async () => {
+    const session = await beginDetails()
+    choose(session, 'logo', LOGO)
+    choose(session, 'banner', BANNER)
+    const upload = vi.spyOn(images, 'uploadImage')
+      .mockResolvedValueOnce(LOGO_URL).mockRejectedValueOnce(new Error('Too busy.')).mockResolvedValueOnce(BANNER_URL)
+    const write = vi.spyOn(setup, 'saveStorefront')
+    await expect(session.save(STORE_DETAILS)).resolves.toEqual({
+      kind: 'images-failed', issues: [{ step: 9, field: 'store-banner-file', message: 'Banner: Too busy.' }],
+    })
+    expect(write).not.toHaveBeenCalled()
+    expect(runtime(session)).toMatchObject({ logoFile: null, logoUrl: LOGO_URL, bannerFile: BANNER })
+
+    await expect(session.save(STORE_DETAILS)).resolves.toEqual({ kind: 'saved' })
+    expect(upload.mock.calls.map(([id, kind]) => [id, kind])).toEqual([[STORE, 'logo'], [STORE, 'banner'], [STORE, 'banner']])
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(write.mock.calls[0][1]).toMatchObject({ uploadedLogoUrl: LOGO_URL, uploadedBannerUrl: BANNER_URL })
+    expect(isDirty(session)).toBe(false)
+  })
+
+  it('discards only what was not stored after a partial upload, revoking the dropped preview', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    const session = await beginDetails()
+    edit(session, { tagline: 'Fresh daily' })
+    choose(session, 'logo', LOGO)
+    choose(session, 'banner', BANNER)
+    vi.spyOn(images, 'uploadImage').mockResolvedValueOnce(LOGO_URL).mockRejectedValueOnce(new Error('Too busy.'))
+    await session.save(STORE_DETAILS)
+    session.discard(STORE_DETAILS)
+
+    expect(runtime(session)).toMatchObject({ logoUrl: LOGO_URL, bannerFile: null, bannerUrl: null })
+    expect(revoke.mock.calls).toEqual([['blob:logo.png'], ['blob:banner.png']])
+    expect(session.account.getState().unsentImages).toEqual([])
+    expect(isDirty(session)).toBe(false)
+  })
+
+  it('never revokes the saved image itself when a new one is chosen and dropped', async () => {
+    const saved = await images.uploadImage(STORE, 'logo', LOGO)
+    expect(saved).toMatch(/^blob:/)
+    const session = await beginDetails()
+    await settled()
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    choose(session, 'logo', BANNER)
+    session.discard(STORE_DETAILS)
+    expect(runtime(session).logoUrl).toBe(saved)
+    expect(revoke.mock.calls).toEqual([['blob:banner.png']])
+  })
+
+  it('drops chosen files when the visit ends, and starts again whole when it begins twice', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    const session = createManagedSetupSession(STORE, () => refreshContext())
+    const context = await refreshContext()
+    // As StrictMode mounts.
+    session.start()
+    session.applyContext(context)
+    const dropped = session.load(STORE_DETAILS)
+    session.end()
+    session.start()
+    session.applyContext(context)
+    await Promise.all([dropped, session.load(STORE_DETAILS)])
+    await settled()
+    expect(session.open(STORE_DETAILS)).toBe(true)
+    expect(imageStates(session)).toEqual({ logo: 'loaded', banner: 'loaded' })
+
+    choose(session, 'logo', LOGO)
+    session.end()
+    expect(revoke.mock.calls).toEqual([['blob:logo.png']])
+    expect(runtime(session).logoFile).toBeNull()
+  })
+
+  it('stops after an upload once another administrator has signed in', async () => {
+    const session = await beginDetails()
+    choose(session, 'logo', LOGO)
+    choose(session, 'banner', BANNER)
+    const upload = vi.spyOn(images, 'uploadImage').mockImplementationOnce(async () => {
+      signIn('admin-2')
+      return LOGO_URL
+    })
+    const write = vi.spyOn(setup, 'saveStorefront')
+    await expect(session.save(STORE_DETAILS)).resolves.toEqual({ kind: 'ended' })
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(write).not.toHaveBeenCalled()
+    expect(runtime(session)).toMatchObject({ logoFile: LOGO, savedLogoUrl: null })
   })
 })

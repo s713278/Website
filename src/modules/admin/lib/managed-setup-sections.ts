@@ -7,19 +7,25 @@ import { isLocalSkuId } from '@/modules/vendor/lib/onboarding-sku-id'
 import { approvedSizeIssues, validateStep } from '@/modules/vendor/lib/onboarding-validation'
 import { selectStoreIsSubmitted, type OnboardingStore } from '@/modules/vendor/store/onboarding-store'
 import { deriveStoreState, type StoreStateInput } from '@/modules/vendor/lib/store-state'
+import type { ResourceStatus } from '@/modules/vendor/lib/onboarding-resume'
+import type { StoreState } from '@/modules/vendor/types/dashboard'
 import type { DraftSku, ValidationIssue } from '@/modules/vendor/types/onboarding'
+import type { VendorImageKind } from '@/shared/api'
 
 /** Every section's `?section=` value. The registry below declares each, and the page maps each to its screen. */
-export type ManagedSetupSectionId = 'categories' | 'products' | 'sizes' | 'delivery' | 'payments'
+export type ManagedSetupSectionId = 'categories' | 'products' | 'sizes' | 'delivery' | 'payments' | 'store-details'
 
 /** The account reads a section can ask for. */
-export type ManagedSetupResource = 'categories' | 'products' | 'skus' | 'checkout'
+export type ManagedSetupResource = 'categories' | 'products' | 'skus' | 'checkout' | 'profile' | 'storefront'
 
 export type ManagedSetupSectionProps = {
   issues: ValidationIssue[]
   confirm: RequestConfirmation
   /** Mark entries an earlier edit left without a child they need. */
   markMissing: boolean
+  /** Where the read of each saved image stands, for a section that shows them. */
+  imageStates: Record<VendorImageKind, ResourceStatus>
+  onRetryImage: (kind: VendorImageKind) => void
 }
 
 /** One section of Managed Setup. The workspace knows sections only through this. */
@@ -40,11 +46,15 @@ export type ManagedSetupSection = {
   step: AccountStep
   resources: readonly ManagedSetupResource[]
   usesMeasurements: boolean
+  /** Shows the logo and banner, each read on its own: neither holds up the section. */
+  usesImages?: boolean
   validate: (state: OnboardingStore) => ValidationIssue[]
   /** Whether the administrator has changed anything that is not saved. */
   isDirty: (state: OnboardingStore) => boolean
   /** Why the section is read-only for this store, or `null` when it can be edited. */
   lock: (store: StoreStateInput) => string | null
+  /** While locked it reads nothing and shows only why, since what is saved cannot be read. */
+  hiddenWhileLocked?: boolean
 }
 
 /**
@@ -103,6 +113,19 @@ const lockedUntilApproved = (subject: string) => (store: StoreStateInput) => {
   return waiting === 'SUSPENDED'
     ? `${subject} are read-only while this suspended store awaits approval. They unlock after approval.`
     : null
+}
+
+const NOT_OPEN: Record<Exclude<StoreState, 'OPEN'>, string> = {
+  SETTING_UP: 'while this store is setting up',
+  UNDER_REVIEW: 'while this store is under review',
+  REJECTED: 'because this store was not approved',
+  SUSPENDED: 'while this store is suspended',
+}
+
+/** Locked unless the store is open. Approval is never assumed, as in `awaitingApproval`. */
+function lockedUntilOpen(store: StoreStateInput): string | null {
+  const state = deriveStoreState(store, { coercePendingApproval: false })
+  return state === 'OPEN' ? null : `Store details are locked ${NOT_OPEN[state]}. They unlock once it is open.`
 }
 
 export const MANAGED_SETUP_SECTIONS: readonly ManagedSetupSection[] = [
@@ -165,6 +188,19 @@ export const MANAGED_SETUP_SECTIONS: readonly ManagedSetupSection[] = [
     validate: (state) => forAdministrator(validateStep(8, state.draft, state.runtime)),
     isDirty: (state) => pendingSteps(state).includes(8),
     lock: lockedUntilApproved('Payment methods'),
+  },
+  {
+    id: 'store-details',
+    label: 'Store details',
+    description: () => 'Set this store’s name, contact numbers, look and messages.',
+    step: 9,
+    resources: ['profile', 'storefront'],
+    usesMeasurements: false,
+    usesImages: true,
+    validate: (state) => forAdministrator(validateStep(9, state.draft, state.runtime)),
+    isDirty: (state) => pendingSteps(state).includes(9),
+    lock: lockedUntilOpen,
+    hiddenWhileLocked: true,
   },
 ]
 

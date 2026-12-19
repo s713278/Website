@@ -18,6 +18,7 @@ import { useOnboardingFeedback } from '@/modules/vendor/components/onboarding/on
 import { OnboardingFeedbackProvider } from '@/modules/vendor/components/onboarding/OnboardingFeedbackProvider'
 import { DeliveryStep, PaymentStep, SkuStep } from '@/modules/vendor/components/onboarding/OperationsSteps'
 import { SetupCopyContext } from '@/modules/vendor/components/onboarding/setup-copy'
+import { StorefrontStep } from '@/modules/vendor/components/onboarding/StoreSteps'
 import type { RequestConfirmation } from '@/modules/vendor/components/onboarding/StepPrimitives'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import { catalogDependencyGaps, stepsNeedingAttention } from '@/modules/vendor/lib/onboarding-catalog-dependencies'
@@ -43,6 +44,9 @@ const SECTION_SCREENS: Record<ManagedSetupSectionId, ComponentType<ManagedSetupS
   sizes: SkuStep,
   delivery: DeliveryStep,
   payments: PaymentStep,
+  'store-details': ({ issues, imageStates, onRetryImage }) => (
+    <StorefrontStep issues={issues} savesInPlace savesReachStore imageStates={imageStates} onRetryImage={onRetryImage} />
+  ),
 }
 
 // The toast sits just above the save bar, pinned or in flow; the fixed lifts apply only while the
@@ -80,7 +84,7 @@ const CLOSED_CONFIRM: ConfirmDialogState = {
   onConfirm: () => undefined,
 }
 
-/** `recheck` marks problems validation found, which clear as they are fixed; a failed save's stay. */
+/** `recheck` finds the problems that still stand, which clear as they are fixed; without it they stay. */
 type ShownIssues = {
   sectionId: string
   issues: ValidationIssue[]
@@ -89,20 +93,28 @@ type ShownIssues = {
   toastOnly?: boolean
 }
 
+/** A refused image's problem stands until another file is chosen in its place, or none. */
+function refusedImages(issues: ValidationIssue[], { runtime: refused }: OnboardingStore) {
+  return ({ runtime }: OnboardingStore) => issues.filter((item) => item.field === 'store-logo-file'
+    ? runtime.logoFile === refused.logoFile
+    : runtime.bannerFile === refused.bannerFile)
+}
+
 const isMissingChoice = (item: ValidationIssue) => item.message.startsWith('Choose ')
 
 function ManagedSetupWorkspace() {
-  const { basePath, context } = useVendorAccount()
+  const { basePath } = useVendorAccount()
   const [searchParams] = useSearchParams()
   const section = managedSetupSection(searchParams.get('section'))
-  const { store, load, retry, dirtySections, checkoutSaved, saving, save, discardAll } = useManagedSetup(section)
+  const {
+    store, locked, hidden, load, retry, imageStates, retryImage, dirtySections, checkoutSaved, saving, save, discardAll,
+  } = useManagedSetup(section)
   const { hold, guardLink } = useUnsavedChangesGuard()
   const feedback = useOnboardingFeedback()
   const [shown, setShown] = useState<ShownIssues | null>(null)
   const [confirmState, setConfirmState] = useState(CLOSED_CONFIRM)
   const Component = SECTION_SCREENS[section.id]
   const description = useStore(store, section.description)
-  const locked = section.lock(context)
   const withoutCheckout = checkoutSaved ? undefined : section.withoutCheckout
   const saveNote = withoutCheckout?.saveNote ?? section.saveNote
   const savable = dirtySections.includes(section.id) || withoutCheckout?.savesUntouched
@@ -160,7 +172,9 @@ function ManagedSetupWorkspace() {
     if (!outcome || outcome.kind === 'ended') return
     if (outcome.kind === 'saved') return feedback.show(`${section.label} saved.`, 'success')
     if (outcome.kind === 'locked') return feedback.show(outcome.message, 'warning')
-    const found = outcome.kind === 'invalid' ? outcome.issues : [outcome.issue]
+    const found = outcome.kind === 'failed' ? [outcome.issue] : outcome.issues
+    const recheck = outcome.kind === 'invalid' ? section.validate
+      : outcome.kind === 'images-failed' ? refusedImages(found, store.getState()) : undefined
     // From Sizes on, every problem is marked in the section itself.
     const marked = outcome.kind === 'invalid' && section.step >= 6
     const toastOnly = outcome.kind === 'invalid' && !marked && found.every(isMissingChoice)
@@ -168,7 +182,7 @@ function ManagedSetupWorkspace() {
       // The administrator has moved on; the edits are still in their section.
       return feedback.show(`${section.label} not saved. ${found[0].message}`, 'error')
     }
-    setShown({ sectionId: section.id, issues: found, recheck: outcome.kind === 'invalid' ? section.validate : undefined, toastOnly })
+    setShown({ sectionId: section.id, issues: found, recheck, toastOnly })
     // A problem with a whole list, or a failed save, is also announced.
     if (!marked) feedback.show(found[0].message, 'error')
     if (!toastOnly || found[0].field.startsWith('category-products-')) focusSetupField(found[0].field, () => undefined)
@@ -215,12 +229,27 @@ function ManagedSetupWorkspace() {
             <div className="setup-step-scope @container">
               <p className="-mt-2 mb-4 max-w-2xl text-sm leading-6 text-[var(--md-muted)]">{description}</p>
               {locked ? <div className="mb-4"><StepNotice tone="info" message={locked} /></div> : null}
-              {load.status === 'loading' ? <PageLoader label={`Loading ${section.label.toLowerCase()}`} /> : null}
-              {load.status === 'failed' ? <LoadError message={load.error} onRetry={retry} /> : null}
-              {load.status === 'ready' ? (
+              {hidden ? (
+                <p className="text-sm leading-6">
+                  You can still change its logo and banner in{' '}
+                  <Link to={`${basePath}/settings`} onClick={guardLink} className="font-semibold text-[var(--md-green-700)] underline underline-offset-4">
+                    Settings
+                  </Link>.
+                </p>
+              ) : null}
+              {!hidden && load.status === 'loading' ? <PageLoader label={`Loading ${section.label.toLowerCase()}`} /> : null}
+              {!hidden && load.status === 'failed' ? <LoadError message={load.error} onRetry={retry} /> : null}
+              {!hidden && load.status === 'ready' ? (
                 // One switch for every control: while a save runs, and while the section is locked.
                 <fieldset disabled={saving || locked !== null} aria-busy={saving || undefined} className="min-w-0 border-0 p-0">
-                  <Component key={section.id} issues={issues} confirm={confirm} markMissing={missingWork} />
+                  <Component
+                    key={section.id}
+                    issues={issues}
+                    confirm={confirm}
+                    markMissing={missingWork}
+                    imageStates={imageStates}
+                    onRetryImage={retryImage}
+                  />
                 </fieldset>
               ) : null}
             </div>
@@ -247,8 +276,8 @@ function ManagedSetupWorkspace() {
 }
 
 /**
- * An administrator's setup of a managed store: its catalog, delivery and payments, one section at a
- * time, saved in place.
+ * An administrator's setup of a managed store: its catalog, delivery, payments and store details,
+ * one section at a time, saved in place.
  * Keyed by store and administrator, so neither can inherit the other's draft.
  */
 export function ManagedSetupPage() {

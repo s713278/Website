@@ -97,7 +97,7 @@ export function StoreImageInput({ kind, issues, savesReachStore, loadState = 'lo
         <UploadIcon className="size-3.5" aria-hidden="true" />{url ? 'Replace' : 'Upload'} {kind}
       </Button>
       <p id={`${id}-formats`} className="mt-2 text-xs text-[var(--ob-ink-soft)]">PNG, JPEG, or GIF · 5 MB max</p>
-      <p className="mt-1 text-xs leading-5 text-[var(--ob-ink-soft)]">{isLogo ? 'Your whole logo fits inside the square.' : 'Banner edges may be cropped. Keep important content in the centre.'}</p>
+      <p className="mt-1 text-xs leading-5 text-[var(--ob-ink-soft)]">{isLogo ? copy.logoFit : 'Banner edges may be cropped. Keep important content in the centre.'}</p>
       {file ? <p className="mt-2 break-all text-xs font-medium">{file.name} · {savesReachStore ? 'Not saved yet' : 'Preview only'}</p>
         : url ? <p className="mt-2 text-xs font-medium text-[var(--ob-brand)]">Saved image</p> : null}
       {!file && (loadState === 'idle' || loadState === 'loading') ? <span className="mt-2 inline-flex"><Spinner label={`Loading saved ${kind}`} /></span> : null}

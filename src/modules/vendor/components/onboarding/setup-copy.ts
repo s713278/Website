@@ -13,6 +13,7 @@ export type SetupCopy = {
   /** What happens to typed payment details, or `null` to say nothing. */
   paymentDetailsNote: string | null
   taglineInUse: (tagline: string) => string
+  logoFit: string
   savedImageLoadFailed: (kind: VendorImageKind) => string
   /** Words a refused image choice for whoever is setting the store up. */
   imageProblem: (message: string) => string
@@ -29,6 +30,7 @@ const VENDOR_COPY: SetupCopy = {
   storePickup: 'Customers collect from your store.',
   paymentDetailsNote: 'Payment details stay only in this tab during prototype mode.',
   taglineInUse: (tagline) => `“${tagline}” is your tagline`,
+  logoFit: 'Your whole logo fits inside the square.',
   savedImageLoadFailed: (kind) => `Could not load your saved ${kind}. You can continue without its preview.`,
   imageProblem: (message) => message,
   saveStoreDetails: (savesInPlace) => savesInPlace ? 'Save changes' : 'Continue',

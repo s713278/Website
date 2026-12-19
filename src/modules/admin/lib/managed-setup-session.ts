@@ -8,18 +8,25 @@ import {
   type DraftField,
   type FieldEdits,
 } from '@/modules/vendor/lib/onboarding-draft-merge'
-import { mergeRuntimeRecord } from '@/modules/vendor/lib/onboarding-freshness'
+import { mergeRuntimeRecord, mergeRuntimeValue } from '@/modules/vendor/lib/onboarding-freshness'
+import { ImageSaveError } from '@/modules/vendor/lib/onboarding-images'
 import { checkoutWriteInput, completedBefore, stepSnapshot, type SavedBaselines } from '@/modules/vendor/lib/onboarding-progress'
-import { invalidateOnboardingResources } from '@/modules/vendor/lib/onboarding-resource-cache'
+import { invalidateOnboardingResources, setOnboardingResource } from '@/modules/vendor/lib/onboarding-resource-cache'
 import {
+  accountBusinessType,
+  applyBusinessType,
   applyCategories,
   applyCheckout,
   applyProducts,
   applySkus,
+  applyStorefront,
   backendResumeStep,
   checkoutBaselines,
   loadAccountResource,
   loadPlatformMeasurements,
+  resumeOrderWhatsapp,
+  resumeStorefrontWhatsapp,
+  type ResourceStatus,
 } from '@/modules/vendor/lib/onboarding-resume'
 import { savedCatalog, stepSaveDraft } from '@/modules/vendor/lib/onboarding-saved-catalog'
 import { isAccountSkuId, serverSkuIdOf } from '@/modules/vendor/lib/onboarding-sku-id'
@@ -40,8 +47,11 @@ import {
   type CheckoutOptionsSnapshot,
   type VendorCategoryRef,
   type VendorContext,
+  type VendorImageKind,
   type VendorProductRef,
+  type VendorProfile,
   type VendorSkuRef,
+  type VendorStorefrontSettings,
 } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import {
@@ -56,6 +66,8 @@ export type ManagedSetupSaveOutcome =
   | { kind: 'saved' }
   | { kind: 'invalid'; issues: ValidationIssue[] }
   | { kind: 'failed'; issue: ValidationIssue }
+  /** Chosen images the store refused, one issue each. Any other image is stored; no details were sent. */
+  | { kind: 'images-failed'; issues: ValidationIssue[] }
   | { kind: 'locked'; message: string }
   | { kind: 'ended' }
 
@@ -65,13 +77,24 @@ type AccountReads = {
   sizes?: { skus: VendorSkuRef[]; products: VendorProductRef[] }
   /** `null` is an answer too: no checkout is saved yet. */
   checkout?: CheckoutOptionsSnapshot | null
+  storefront?: { settings: VendorStorefrontSettings; profile: VendorProfile | null }
 }
 
 /** What sections need to know of the account beyond the draft and its saved copy. */
 export type ManagedSetupAccount = {
   /** Whether a checkout is saved. Taken as saved until a read says otherwise. */
   checkoutSaved: boolean
+  /** Where the read of each saved image stands. Neither holds up a section or a save. */
+  images: Record<VendorImageKind, ResourceStatus>
+  /** Images uploaded here that no storefront save has carried yet, so that save is still to be made. */
+  unsentImages: readonly VendorImageKind[]
 }
+
+const IMAGE_KINDS = ['logo', 'banner'] as const satisfies readonly VendorImageKind[]
+const UNREAD_IMAGES: Record<VendorImageKind, ResourceStatus> = { logo: 'idle', banner: 'idle' }
+
+/** What sections save from outside the draft. */
+type RuntimeInput = Pick<OnboardingRuntimeState, 'paymentDetails' | 'orderWhatsapp' | 'supportWhatsapp'>
 
 /** The account's own copy, whatever is edited here. */
 const ACCOUNT_COPY = { edited: new Set<OnboardingStep>(), submitted: false }
@@ -86,13 +109,16 @@ const ACCOUNT_COPY = { edited: new Set<OnboardingStep>(), submitted: false }
  */
 export function createManagedSetupSession(vendorId: string, refreshContext: () => Promise<VendorContext>) {
   const store = createOnboardingStore('memory')
-  const account = createStore<ManagedSetupAccount>(() => ({ checkoutSaved: true }))
+  const account = createStore<ManagedSetupAccount>(() => ({ checkoutSaved: true, images: UNREAD_IMAGES, unsentImages: [] }))
   let active = false
   let ownerId: string | null = null
   let context: VendorContext | null = null
   let measurementsLoaded = false
   /** The away count (`page-away`) each resource was read at. */
   const readAt: Partial<Record<ManagedSetupResource, number>> = {}
+  /** The away count each image was last read or uploaded at, and which of those is the latest. */
+  const imageReadAt: Partial<Record<VendorImageKind, number>> = {}
+  const imageVersion: Record<VendorImageKind, number> = { logo: 0, banner: 0 }
   /** Resources a failed save may have changed in ways not read back. */
   const unsettled = new Set<ManagedSetupResource>()
   /** Saves that have landed or failed; a read begun before one may predate it. */
@@ -106,13 +132,16 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
 
   const isCurrent = () => active && ownerSignedIn()
 
-  /** Payment details live outside the draft: as typed, unless given. */
+  const lockOf = (section: ManagedSetupSection) => context && section.lock(context)
+
+  /** Payment details and WhatsApp numbers live outside the draft: as typed, unless given. */
   const writeDraft = (
     draft: VendorOnboardingDraftV1,
     edits: FieldEdits,
-    paymentDetails = store.getState().runtime.paymentDetails,
+    runtime: Partial<RuntimeInput> = {},
   ) => {
-    store.getState().applyResumedDraft(draft, 10, { paymentDetails }, { frameApplied: false, edits })
+    const { paymentDetails } = store.getState().runtime
+    store.getState().applyResumedDraft(draft, 10, { paymentDetails, ...runtime }, { frameApplied: false, edits })
   }
 
   const applyContext = (next: VendorContext) => {
@@ -157,7 +186,7 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
     const empty = createEmptyOnboardingDraft()
     const baselines: SavedBaselines = {}
     let { draft, fieldEdits: edits } = state
-    let { paymentDetails } = state.runtime
+    let { paymentDetails, orderWhatsapp, supportWhatsapp } = state.runtime
     const merge = (accountCopy: VendorOnboardingDraftV1, fields: readonly DraftField[]) => {
       ({ draft, edits } = mergeAccountFields({ local: draft, account: accountCopy, fields, edits, submitted: false }))
     }
@@ -189,8 +218,54 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
       Object.assign(baselines, saved)
       account.setState({ checkoutSaved: reads.checkout !== null })
     }
+    if (reads.storefront) {
+      const { settings, profile } = reads.storefront
+      // Only to suggest taglines for; its own step is not among the sections.
+      merge(applyBusinessType(draft, accountBusinessType(profile, true), ACCOUNT_COPY), RESOURCE_FIELDS.businessType)
+      merge(applyStorefront(draft, settings), RESOURCE_FIELDS.storefront)
+      const numbers = resumeStorefrontWhatsapp(settings)
+      if (!settings.orderWhatsapp.trim()) numbers.orderWhatsapp = resumeOrderWhatsapp(profile)
+      // As for payment details: before the first read nothing can have been typed.
+      const known = state.savedBaselines[9] ?? { orderWhatsapp, supportWhatsapp }
+      orderWhatsapp = mergeRuntimeValue(orderWhatsapp, known.orderWhatsapp, numbers.orderWhatsapp)
+      supportWhatsapp = mergeRuntimeValue(supportWhatsapp, known.supportWhatsapp, numbers.supportWhatsapp)
+      baselines[9] = stepSnapshot(9, applyStorefront(empty, settings), { paymentDetails, ...numbers })
+    }
     state.recordSavedBaselines(baselines)
-    writeDraft(draft, edits, paymentDetails)
+    writeDraft(draft, edits, { paymentDetails, orderWhatsapp, supportWhatsapp })
+  }
+
+  const setImageStatus = (kind: VendorImageKind, status: ResourceStatus) =>
+    account.setState((state) => ({ images: { ...state.images, [kind]: status } }))
+
+  /** Read one saved image. A newer read or an upload supersedes it, and it never replaces a chosen file. */
+  const readImage = (kind: VendorImageKind) => {
+    const version = ++imageVersion[kind]
+    const isLatest = () => isCurrent() && version === imageVersion[kind]
+    imageReadAt[kind] = pageAwayEpoch(vendorId)
+    setImageStatus(kind, 'loading')
+    loadAccountResource(vendorId, kind).then((url) => {
+      if (!isLatest()) return
+      store.getState().restoreImage(kind, url)
+      setImageStatus(kind, 'loaded')
+    }, () => {
+      if (isLatest()) setImageStatus(kind, 'failed')
+    })
+  }
+
+  const recordUpload = (kind: VendorImageKind, file: File, url: string) => {
+    imageVersion[kind] += 1
+    store.getState().recordUploadedImage(kind, file, url)
+    setOnboardingResource(vendorId, kind, url)
+    setImageStatus(kind, 'loaded')
+    account.setState(({ unsentImages }) => ({ unsentImages: [...unsentImages.filter((item) => item !== kind), kind] }))
+  }
+
+  /** Put the saved images back in place of files chosen but not uploaded, revoking their previews. */
+  const dropChosenImages = () => {
+    const { runtime, setImage } = store.getState()
+    if (runtime.logoFile) setImage('logo', null, null)
+    if (runtime.bannerFile) setImage('banner', null, null)
   }
 
   const missingReads = (section: ManagedSetupSection) => {
@@ -209,16 +284,23 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
       applyContext(fresh)
     }
     for (;;) {
+      if (section.hiddenWhileLocked && (!context || lockOf(section))) return
+      if (section.usesImages) {
+        for (const kind of IMAGE_KINDS) if (imageReadAt[kind] !== pageAwayEpoch(vendorId)) readImage(kind)
+      }
       const missing = missingReads(section)
       const now = pageAwayEpoch(vendorId)
       const startedAt = writes
       const wants = (resource: ManagedSetupResource) => missing.includes(resource)
-      const [measurements, categories, products, sizes, checkout] = await Promise.all([
+      const [measurements, categories, products, sizes, checkout, profile, settings] = await Promise.all([
         section.usesMeasurements && !measurementsLoaded ? loadPlatformMeasurements() : undefined,
         wants('categories') ? loadAccountResource(vendorId, 'categories') : undefined,
         wants('products') ? loadAccountResource(vendorId, 'products') : undefined,
         wants('skus') ? readSizes() : undefined,
         wants('checkout') ? loadAccountResource(vendorId, 'checkout') : undefined,
+        // Read together: the storefront's order number falls back to the profile's contact number.
+        wants('storefront') ? loadAccountResource(vendorId, 'profile') : undefined,
+        wants('storefront') ? loadAccountResource(vendorId, 'storefront') : undefined,
       ])
       if (!isCurrent()) return
       if (measurements) {
@@ -228,7 +310,7 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
       }
       // A save landed meanwhile, so these may be from before it.
       if (startedAt !== writes) continue
-      applyReads({ categories, products, sizes, checkout })
+      applyReads({ categories, products, sizes, checkout, storefront: settings && { settings, profile: profile ?? null } })
       for (const resource of missing) readAt[resource] = now
       return
     }
@@ -275,9 +357,9 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
 
   /** Keep what a failed save did store out of reach of a discard, and off a retry. */
   const keepStoredPart = async (section: ManagedSetupSection) => {
-    if (section.step === 7 || section.step === 8) {
-      // Stored whole or not at all, and either section may write it next: read it again first.
-      delete readAt.checkout
+    if (section.step >= 7) {
+      // Stored whole or not at all, and Delivery or Payments may write next: read it again first.
+      for (const resource of section.resources) delete readAt[resource]
       return
     }
     for (const resource of savedResources(section.step)) unsettled.add(resource as ManagedSetupResource)
@@ -303,6 +385,16 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
     },
   })
 
+  /** Only images uploaded here go with the details: the server keeps any it is not sent. */
+  const withImagesToSend = (runtime: OnboardingRuntimeState): OnboardingRuntimeState => {
+    const { unsentImages } = account.getState()
+    return {
+      ...runtime,
+      savedLogoUrl: unsentImages.includes('logo') ? runtime.savedLogoUrl : null,
+      savedBannerUrl: unsentImages.includes('banner') ? runtime.savedBannerUrl : null,
+    }
+  }
+
   const save = async (section: ManagedSetupSection): Promise<ManagedSetupSaveOutcome> => {
     if (!isCurrent()) return { kind: 'ended' }
     // Another tab or device may have changed the account while this page was away.
@@ -324,7 +416,7 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
     // Delivery and Payments share one write, and loading the section recorded the other's saved values.
     const sent = step === 7 || step === 8
       ? checkoutWriteInput(step, state.draft, state.runtime, state.savedBaselines)!
-      : { draft: stepSaveDraft(step, state), runtime: state.runtime }
+      : { draft: stepSaveDraft(step, state), runtime: step === 9 ? withImagesToSend(state.runtime) : state.runtime }
     let authored = false
     const assertCurrent = () => {
       if (!isCurrent()) throw new Error('This store is no longer open here, so saving stopped.')
@@ -337,12 +429,19 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
         // Throws before the entry is assigned: the steps make no such check themselves.
         assertCurrent()
         store.getState().recordCreatedEntry(entry)
-      }, state.accountCatalog.skuIds, {}, isCurrent)
+      }, state.accountCatalog.skuIds, {
+        isCurrent: () => isCurrent() && !lockOf(section),
+        onUploaded: recordUpload,
+      }, isCurrent)
     } catch (error) {
       accountWritten(section, authored)
       if (!isCurrent()) return { kind: 'ended' }
+      if (error instanceof ImageSaveError) return { kind: 'images-failed', issues: error.issues }
       await keepStoredPart(section)
-      return isCurrent() ? failure(section, error) : { kind: 'ended' }
+      if (!isCurrent()) return { kind: 'ended' }
+      // Store details also stop when the store stops being open part way.
+      const lockedNow = step === 9 && lockOf(section)
+      return lockedNow ? { kind: 'locked', message: lockedNow } : failure(section, error)
     }
     accountWritten(section, authored)
     if (!isCurrent()) return { kind: 'ended' }
@@ -356,6 +455,14 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
       latest.recordSavedBaselines({ [step]: stepSnapshot(step, stepSaveDraft(step, latest), latest.runtime) })
     }
     latest.completeStep(step, latest.draft.currentStep)
+    if (step === 9) {
+      account.setState({ unsentImages: [] })
+      // The server trims, rewrites and drops some details, so what it holds is the saved copy that
+      // later edits start from. Unread, what was sent stands until the next load.
+      for (const resource of section.resources) delete readAt[resource]
+      await load(section).catch(() => undefined)
+      if (!isCurrent()) return { kind: 'ended' }
+    }
     return { kind: 'saved' }
   }
 
@@ -366,16 +473,24 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
   const discard = (section: ManagedSetupSection): boolean => {
     const state = store.getState()
     const baseline = state.savedBaselines[section.step] as
-      (Partial<VendorOnboardingDraftV1> & Partial<Pick<OnboardingRuntimeState, 'paymentDetails'>>) | undefined
+      (Partial<VendorOnboardingDraftV1> & Partial<RuntimeInput> & { businessName?: string }) | undefined
     if (baseline) {
-      const { paymentDetails, ...saved } = baseline
-      const draft = { ...state.draft, ...saved }
+      const { businessName = state.draft.business.businessName, paymentDetails, orderWhatsapp, supportWhatsapp, ...saved } = baseline
+      const { runtime } = state
+      const draft = { ...state.draft, ...saved, business: { ...state.draft.business, businessName } }
       // Unsaved picks under what just left go with it; anything saved stays, whatever it is under.
       const keep = { products: new Set(state.savedBaselines[5]?.products.map((item) => item.id)), skus: new Set(state.savedBaselines[6]?.skus.map((item) => item.id)) }
       const products = draft.products.filter((product) => keep.products.has(product.id)
         || draft.categories.some((category) => category.id === product.categoryId))
       const skus = draft.skus.filter((sku) => keep.skus.has(sku.id) || products.some((product) => product.id === sku.productId))
-      writeDraft({ ...draft, products, skus }, withoutSteps(state.fieldEdits, [section.step]), paymentDetails)
+      writeDraft({ ...draft, products, skus }, withoutSteps(state.fieldEdits, [section.step]), {
+        paymentDetails: paymentDetails ?? runtime.paymentDetails, orderWhatsapp, supportWhatsapp,
+      })
+    }
+    if (section.usesImages) {
+      dropChosenImages()
+      // What was uploaded is stored, as an upload from Settings is; only the choice to save it goes.
+      account.setState({ unsentImages: [] })
     }
     for (const resource of section.resources) if (unsettled.delete(resource)) delete readAt[resource]
     return isLoaded(section)
@@ -388,11 +503,17 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
     start() {
       active = true
       ownerId = useAuthStore.getState().user?.id ?? null
-      invalidateOnboardingResources(vendorId, ['categories', 'products', 'skus', 'checkout'])
+      invalidateOnboardingResources(vendorId, ['categories', 'products', 'skus', 'checkout', 'profile', 'storefront', 'logo', 'banner'])
       invalidateReferenceCache()
+      for (const kind of IMAGE_KINDS) {
+        imageVersion[kind] += 1
+        delete imageReadAt[kind]
+      }
+      account.setState({ images: UNREAD_IMAGES, unsentImages: [] })
     },
     end() {
       active = false
+      dropChosenImages()
     },
     applyContext,
     /** Make the section the one being edited; `false` when it must be loaded first. */
@@ -401,6 +522,10 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
       return isLoaded(section)
     },
     load,
+    /** Read one image again after its read failed. */
+    retryImage(section: ManagedSetupSection, kind: VendorImageKind) {
+      if (isCurrent() && !lockOf(section) && account.getState().images[kind] === 'failed') readImage(kind)
+    },
     save,
     discard,
   }
