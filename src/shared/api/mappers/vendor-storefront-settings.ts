@@ -1,4 +1,5 @@
 import type { StorefrontConfigInput } from './vendor-onboarding'
+import { isRecord } from './wire-primitives'
 
 /** Editable settings only; absent theme values use the wizard's existing defaults. */
 export type VendorStorefrontSettings = Omit<StorefrontConfigInput, 'theme' | 'uploadedLogoUrl' | 'uploadedBannerUrl'> & {
@@ -29,6 +30,13 @@ function choice<T extends string>(value: unknown, choices: readonly T[]): T | un
   return choices.find((item) => item === value) ?? invalid()
 }
 
+/** The Instagram entry among a store's social links, which its customers see. */
+export function findInstagramLink(links: unknown): { id: number | null; url: string } | null {
+  const link = Array.isArray(links) ? links.find((item) => isRecord(item) && item.platform === 'INSTAGRAM') : null
+  if (!link) return null
+  return { id: typeof link.id === 'number' ? link.id : null, url: typeof link.url === 'string' ? link.url : '' }
+}
+
 /** Keep explicit empty collections/text; the customer display mapper supplies demo fallbacks. */
 export function mapVendorStorefrontSettings(payload: unknown, vendorId: number | string): VendorStorefrontSettings {
   const envelope = record(payload)
@@ -54,7 +62,8 @@ export function mapVendorStorefrontSettings(payload: unknown, vendorId: number |
     storeName: text(data.business_name),
     tagline: text(data.tagline),
     businessLocation: text(data.business_location),
-    instagram: text(data.instagram_url),
+    // A link can outlive the setting it came from, and can only be cleared here if it is shown.
+    instagram: text(data.instagram_url) || (findInstagramLink(data.social_links)?.url ?? ''),
     orderWhatsapp: text(data.order_whatsapp_number),
     supportWhatsapp: text(data.support_whatsapp_number),
     welcomeMessage: text(data.welcome_message),

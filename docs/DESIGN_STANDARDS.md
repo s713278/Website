@@ -81,8 +81,10 @@ Managed Setup (`ManagedSetupPage`) sets these; when the guard asks is in
   that asked.
 - **Sticky save bar.** Under the section, a translucent white bar with a backdrop blur and the lift
   shadow sticks to the bottom of the viewport (above the bottom navigation below `lg`). It holds
-  the section's save note and **Save <section>**, off until the section has loaded and changed. A
-  read-only section shows an info notice instead and no bar.
+  the section's save note and **Save <section>**, off until the section has loaded and changed. The
+  one exception is Delivery on a store with no checkout saved: its shown defaults can be saved
+  untouched, and are not unsaved work (no dot, no leave prompt) until edited. A read-only section
+  shows an info notice instead and no bar.
 - **Toast above the bar.** The bar publishes how far its top sits above the viewport's bottom edge,
   plus a 12px gap, as `--managed-setup-save-bar-lift`; the page's toast viewport lifts by it, so
   feedback never covers the save button.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { useLocation } from 'react-router-dom'
+import { matchPath, useLocation } from 'react-router-dom'
 import {
   opensElsewhere,
   UnsavedChangesGuardContext,
@@ -20,6 +20,7 @@ export function UnsavedChangesGuardProvider({ children }: { children: ReactNode 
   const following = useRef(false)
 
   const guarding = work !== null
+  const saving = work?.saving ?? false
   useEffect(() => {
     if (!guarding) return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
@@ -34,14 +35,16 @@ export function UnsavedChangesGuardProvider({ children }: { children: ReactNode 
     if (!guarding || following.current || opensElsewhere(event)) return
     event.preventDefault()
     const link = event.currentTarget
+    // A running save keeps its page, so a link to that page has nowhere to go until it settles.
+    if (saving && matchPath(link.pathname, location.pathname)) return
     const focused = document.activeElement
     askedFrom.current = { link, focus: focused instanceof HTMLElement && link.contains(focused) ? focused : link }
     setAsking(true)
-  }, [guarding])
+  }, [guarding, saving, location.pathname])
 
   const leave = () => {
     // A running save records the draft as saved when it lands, so the draft must stay as sent;
-    // leaving ends that save and drops the draft with the page.
+    // leaving the page, as any link held meanwhile does, ends that save and drops the draft.
     if (work && !work.saving) work.discard()
     // The same click again, so the link keeps its own state and history behaviour.
     following.current = true
@@ -57,7 +60,7 @@ export function UnsavedChangesGuardProvider({ children }: { children: ReactNode 
       <ConfirmDialog
         open={asking}
         title="Leave without saving?"
-        description="Changes you haven’t saved in Catalog setup will be lost, in every section."
+        description="Changes you haven’t saved in Store setup will be lost, in every section."
         confirmLabel="Discard and leave"
         cancelLabel="Keep editing"
         tone="danger"

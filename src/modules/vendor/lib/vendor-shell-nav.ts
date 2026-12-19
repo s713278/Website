@@ -1,4 +1,4 @@
-import { ClipboardList, Gauge, LayoutDashboard, Package, Settings, Share2, Users } from 'lucide-react'
+import { ClipboardList, Gauge, LayoutDashboard, Package, Settings, Share2, SlidersHorizontal, Users } from 'lucide-react'
 import type { VendorWorkspaceMode } from '@/modules/vendor/hooks/use-vendor-account'
 import type { DashboardNavItem } from '@/shared/components'
 
@@ -10,6 +10,9 @@ import type { DashboardNavItem } from '@/shared/components'
  * screen is for where "Storefront" only said what it showed. Plan is the sixth: the
  * reference predates it, and it is one of the three surfaces v1 must carry.
  *
+ * A managed store has Store setup in place of Plan; a vendor's own setup is `/onboarding`.
+ * It follows the first four, so the bottom bar, which carries only those, is unchanged.
+ *
  * `short` is the bottom bar's label. A tab strip four across on a 390px screen has room
  * for one word.
  */
@@ -20,6 +23,9 @@ export function buildVendorNav(basePath: string, mode: VendorWorkspaceMode): Das
     { to: `${basePath}/orders`, label: 'Orders', short: 'Orders', icon: ClipboardList, end: false },
     { to: `${basePath}/customers`, label: 'Customers', short: 'Customers', icon: Users, end: false },
     { to: `${basePath}/products`, label: 'Products', short: 'Products', icon: Package, end: false },
+    ...(mode === 'managed'
+      ? [{ to: `${basePath}/setup`, label: 'Store setup', short: 'Setup', icon: SlidersHorizontal, end: false }]
+      : []),
     { to: `${basePath}/storefront`, label: 'Store & Share', short: 'Share', icon: Share2, end: false },
     ...(mode === 'vendor'
       ? [{ to: `${basePath}/plan`, label: 'Plan', short: 'Plan', icon: Gauge, end: false }]
@@ -53,7 +59,7 @@ export function vendorPageTitle(pathname: string, basePath = '/vendor'): string 
   if (relative.startsWith('/orders')) return 'Orders'
   if (relative.startsWith('/customers')) return 'Customers'
   if (relative.startsWith('/products')) return 'Products'
-  if (relative === '/setup' || relative === '/setup/') return 'Catalog setup'
+  if (relative === '/setup' || relative === '/setup/') return 'Store setup'
   if (relative.startsWith('/storefront')) return 'Store & Share'
   if (relative.startsWith('/plan')) return 'Plan'
   if (relative.startsWith('/settings')) return 'Settings'

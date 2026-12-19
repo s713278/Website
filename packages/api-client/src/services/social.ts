@@ -21,4 +21,9 @@ export const socialService = {
     apiGet<ApiEnvelope>(`/v1/social/${platform}/media/${vendorId}/videos`),
   triggerSync: (platform: string, vendorId: number | string) =>
     apiPost<ApiEnvelope>(`/v1/social/${platform}/sync/${vendorId}`),
+  /** The links a store shows its customers, one per platform. */
+  listLinks: (vendorId: number | string) =>
+    apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}/social-links`),
+  deleteLink: (vendorId: number | string, linkId: number | string) =>
+    apiDelete<ApiEnvelope>(`/v1/vendors/${vendorId}/social-links/${linkId}`),
 };

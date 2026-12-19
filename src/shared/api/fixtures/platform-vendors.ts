@@ -162,6 +162,13 @@ export const DEMO_PLATFORM_VENDORS: PlatformVendorWire[] = [
   },
 ]
 
+const INITIAL_VENDORS = structuredClone(DEMO_PLATFORM_VENDORS)
+
+/** Puts the sample vendors back as they started, undoing demo edits. */
+export function resetDemoPlatformVendors(): void {
+  DEMO_PLATFORM_VENDORS.splice(0, DEMO_PLATFORM_VENDORS.length, ...structuredClone(INITIAL_VENDORS))
+}
+
 /** The sample vendor with this id, or `null`. Only its exact numeric id matches. */
 export function findDemoPlatformVendor(vendorId: string | number): PlatformVendorWire | null {
   const id = String(vendorId).trim()

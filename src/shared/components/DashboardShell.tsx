@@ -108,13 +108,13 @@ export function DashboardShell({
   onLinkClick,
   children,
 }: DashboardShellProps) {
-  const { pathname } = useLocation()
+  const { key: locationKey } = useLocation()
   const [navOpen, setNavOpen] = useState(false)
   const railId = `${audience.toLowerCase()}-rail`
 
-  // Arriving somewhere is what closing the drawer means, so the route is what closes it —
-  // not each link having to remember to.
-  useEffect(() => setNavOpen(false), [pathname])
+  // Arriving somewhere is what closing the drawer means, so the navigation is what closes it —
+  // not each link having to remember to. By key, as a link may only change the page's section.
+  useEffect(() => setNavOpen(false), [locationKey])
 
   useEffect(() => {
     if (!navOpen) return

@@ -1,4 +1,10 @@
-import { ApiError, getHttp, pricesService as apiPricesService, vendorsService as apiVendorsService } from '@mithra/api-client'
+import {
+  ApiError,
+  getHttp,
+  pricesService as apiPricesService,
+  socialService as apiSocialService,
+  vendorsService as apiVendorsService,
+} from '@mithra/api-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { settleMeasurementDetails, vendorOnboardingService } from './vendor-onboarding.service'
 
@@ -52,6 +58,57 @@ describe('approved store settings', () => {
   it('propagates unavailable settings instead of supplying a default configuration', async () => {
     vi.spyOn(getHttp(), 'get').mockRejectedValue(new Error('Storefront unavailable'))
     await expect(vendorOnboardingService.getStorefrontSettings('91')).rejects.toThrow('Storefront unavailable')
+  })
+})
+
+describe('saveStorefront', () => {
+  const details = {
+    storeName: 'Test Store', tagline: '', businessLocation: 'Test City', instagram: '',
+    orderWhatsapp: '9876543210', supportWhatsapp: '', welcomeMessage: '', announcementBar: '',
+    heroBadges: [], trustStrip: [],
+    theme: {
+      primaryColor: '#123456', accentColor: '#123456', backgroundColor: '#ffffff', textColor: '#111111',
+      fontFamily: 'Poppins', buttonShape: 'PILL' as const, cardStyle: 'FLAT' as const, themePreset: null,
+    },
+  }
+  const links = [
+    { id: 10, platform: 'FACEBOOK', url: 'https://facebook.com/teststore' },
+    { id: 11, platform: 'INSTAGRAM', url: 'https://instagram.com/teststore' },
+  ]
+  const spies = () => ({
+    put: vi.spyOn(apiVendorsService, 'saveStorefront').mockResolvedValue({ success: true }),
+    read: vi.spyOn(apiSocialService, 'listLinks').mockResolvedValue({ data: links }),
+    remove: vi.spyOn(apiSocialService, 'deleteLink').mockResolvedValue({ success: true }),
+  })
+
+  it('removes the Instagram link customers see once Instagram is cleared, and no other link', async () => {
+    const { put, remove } = spies()
+    await vendorOnboardingService.saveStorefront('91', details)
+    expect(put).toHaveBeenCalledTimes(1)
+    expect(remove.mock.calls).toEqual([['91', 11]])
+    expect(put.mock.invocationCallOrder[0]).toBeLessThan(remove.mock.invocationCallOrder[0])
+  })
+
+  it('leaves the links alone while the store has an Instagram', async () => {
+    const { read, remove } = spies()
+    await vendorOnboardingService.saveStorefront('91', { ...details, instagram: 'teststore' })
+    expect(read).not.toHaveBeenCalled()
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('has nothing to remove when no Instagram link is stored, or it has just gone', async () => {
+    const { read, remove } = spies()
+    read.mockResolvedValueOnce({ data: [links[0]] })
+    await vendorOnboardingService.saveStorefront('91', details)
+    expect(remove).not.toHaveBeenCalled()
+    remove.mockRejectedValueOnce(new ApiError('Social link not found', 404))
+    await expect(vendorOnboardingService.saveStorefront('91', details)).resolves.toBeUndefined()
+  })
+
+  it('reports a link it could not remove, so the save can be retried', async () => {
+    const { remove } = spies()
+    remove.mockRejectedValueOnce(new ApiError('Server error', 500))
+    await expect(vendorOnboardingService.saveStorefront('91', details)).rejects.toThrow('Server error')
   })
 })
 

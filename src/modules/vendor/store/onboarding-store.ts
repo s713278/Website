@@ -1107,7 +1107,9 @@ export function createOnboardingStore(mode: OnboardingPersistenceMode): Onboardi
     setImage(kind, file, url) {
       set((state) => {
         const oldUrl = kind === 'logo' ? state.runtime.logoUrl : state.runtime.bannerUrl
-        if (oldUrl?.startsWith('blob:') && oldUrl !== url) URL.revokeObjectURL(oldUrl)
+        const savedUrl = kind === 'logo' ? state.runtime.savedLogoUrl : state.runtime.savedBannerUrl
+        // In Demo a saved image is an object URL too, still shown elsewhere.
+        if (oldUrl?.startsWith('blob:') && oldUrl !== url && oldUrl !== savedUrl) URL.revokeObjectURL(oldUrl)
         const runtime = kind === 'logo'
           ? { ...state.runtime, logoFile: file, logoUrl: url ?? state.runtime.savedLogoUrl }
           : { ...state.runtime, bannerFile: file, bannerUrl: url ?? state.runtime.savedBannerUrl }

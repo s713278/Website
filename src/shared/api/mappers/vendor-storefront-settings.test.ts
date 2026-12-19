@@ -22,6 +22,18 @@ describe('mapVendorStorefrontSettings', () => {
     })
   })
 
+  it('shows the Instagram link customers see when the settings no longer name one', () => {
+    const social_links = [
+      { id: 10, platform: 'FACEBOOK', url: 'https://facebook.com/teststore' },
+      { id: 11, platform: 'INSTAGRAM', url: 'https://instagram.com/linked' },
+    ]
+    const instagram = (instagram_url?: string) =>
+      mapVendorStorefrontSettings({ ...saved, instagram_url, social_links }, 91).instagram
+    expect(instagram()).toBe('https://instagram.com/linked')
+    expect(instagram('teststore')).toBe('teststore')
+    expect(mapVendorStorefrontSettings({ ...saved, instagram_url: undefined, social_links: [social_links[0]] }, 91).instagram).toBe('')
+  })
+
   it('keeps every saved trust badge and supplies no invented badge content', () => {
     expect(mapVendorStorefrontSettings({ ...saved, trust_strip: [{ icon: 'leaf', title: 'Fresh', subtitle: '' }] }, 91).trustStrip)
       .toEqual([{ icon: 'leaf', title: 'Fresh', subtitle: '', enabled: true }])

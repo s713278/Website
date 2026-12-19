@@ -48,7 +48,7 @@ flat `getVendorStorefront`, `loadVendorStorefront`, `getVendorProductSkus` in `s
 | Approval reset during go-live | Keeping an approved vendor able to add sizes after completing setup | A September 2026 test report describes an already `APPROVED` account returning to `approval_status: PENDING` after Step 10 called `POST /v1/vendors/{vendor_id}/go-live`. This transition still needs backend review, including how existing approval should be preserved and the intended status after onboarding. The frontend requires an approved status for submitted size additions (`APPROVED`, plus the current `ACTIVE` compatibility value). The completed-and-approved UI flow passes with simulated responses; a live check of that combined state awaits an approved account. |
 | Approval status vocabulary | Identifying approved vendors consistently | The documented contract and existing fixtures use `approval_status: APPROVED`, while a current supplied vendor context reports `approval_status: ACTIVE`. The frontend treats both as approved at its status boundary; the backend should publish one canonical enum and clarify whether `ACTIVE` belongs to `vendor_status` only. |
 | ~~QR sharing~~ **closed 21 Sep 2026** | The ticket's offline-friendly QR requirement | The dashboard and approved setup Step 10 generate the QR in-browser from the canonical storefront URL. Vendors can save the PNG, and the native file-share action appears only when the device supports sharing that file. |
-| Readable storefront before approval | Restoring Step 9 branding when a vendor resumes | `GET /{identifier}/storefront` is the only read carrying theme, tagline, badges and welcome message, and it `404`s until `approval_status: APPROVED` — exactly the vendor who needs it cannot use it. Resume repopulates the store name from the vendor record and keeps this owner's local copy of the other Step 9 fields. On another device or after the local draft is cleared they return to defaults. Logo/banner URLs restore separately through the authenticated images read. |
+| Readable storefront before approval | Restoring Step 9 branding when a vendor resumes; an administrator editing Store details in a managed store's Store setup before it is open | `GET /{identifier}/storefront` is the only read carrying theme, tagline, badges and welcome message, and it `404`s until `approval_status: APPROVED` — exactly the vendor who needs it cannot use it. Resume repopulates the store name from the vendor record and keeps this owner's local copy of the other Step 9 fields. On another device or after the local draft is cleared they return to defaults. Logo/banner URLs restore separately through the authenticated images read. Store setup keeps Store details locked until the store is open, rather than saving over settings it cannot read; its logo and banner stay editable in Settings. |
 | Business type changes during setup | Changing the type without losing setup progress, and locking it for every client | The type save moves `next_step` back to 4, nothing in the contract rejects a late change, and `"Others"` doubles as "not chosen". The wizard locks the type at submission and works out the resume step itself (temporary, `TEMP(onboarding-progress-reset)`). See [below](#business-type-changes-during-setup). |
 | Per-SKU fulfillment flags | Restoring Step 6 exactly | Neither the SKU list nor `GET /skus/{sku_id}` exposes `home_delivery` / `store_pickup`, though both are writable. A resumed SKU defaults both to true. |
 | Vendor-triggered approval | Testing the approval transition end to end | `PATCH /approval` returns `500` for a vendor token, so vendor credentials cannot exercise the administrator's approval transition. Login and a single active-size create/read-back have been verified with a manually approved live test account; this does not verify the approval transition itself. |
@@ -97,7 +97,7 @@ flat `getVendorStorefront`, `loadVendorStorefront`, `getVendorProductSkus` in `s
 | Creating a SKU while under review | Adding a size to a product after a store is submitted | `POST /v1/vendors/{vendor_id}/skus` has returned **`417`** while approval is `PENDING`. Step 6 stays read-only for submitted pending vendors; real `approval_status: APPROVED` reopens size additions within plan limits. Categories/products remain additive in either case. The dashboard's temporary approval coercion is not used here. See [Step 6 behavior](./API_ARCHITECTURE.md#vendor-setup-sizes-step-6). |
 | Activation inconsistent with onboarding | Resuming an account activated or approved before setup finishes | A September 2026 supplied context reports `ACTIVE`/`APPROVED` with `IN_PROGRESS` and `next_step: 7` after manual database changes. The frontend honors explicit onboarding progress; activation and approval cannot skip remaining steps. Backend writes should preserve that invariant and document the precedence for conflicting fields. See [entry routing](./SESSION.md#where-a-session-lands). |
 | Legacy SKU unit vocabulary | Keeping existing real-account sizes aligned with the backend measurement catalog | New writes use the backend's units, but this work does not migrate SKUs already written with the frontend's old unit vocabulary. Detailed below. |
-| Unimplemented shipping strategies | Flat / tiered / weight-based delivery pricing | `FLAT`, `ZIPCODE_TIERED` and `WEIGHT_BASED` are in the enum (and `FLAT` even has a documented example) but return `No validator registered for shipping strategy type`. Only `ORDER_AMOUNT_THRESHOLD` and `ZIPCODE_THRESHOLD` work. A flat charge is expressed as `ORDER_AMOUNT_THRESHOLD` with a zero threshold. |
+| Unimplemented shipping strategies | Flat / tiered / weight-based delivery pricing | `FLAT`, `ZIPCODE_TIERED` and `WEIGHT_BASED` are in the enum (and `FLAT` even has a documented example) but return `No validator registered for shipping strategy type`. Only `ORDER_AMOUNT_THRESHOLD` and `ZIPCODE_THRESHOLD` work. A flat charge is expressed as `ORDER_AMOUNT_THRESHOLD` with a zero threshold, which the backend treats as free delivery for every order: checkout showed ₹135 with a ₹35 charge, but the order was created for ₹100 with `delivery_charges: 0` (QA, 20 December 2026). With a threshold above the order amount the charge is applied. |
 | Unvalidated `scheduling_config` | Trusting the delivery schedule a vendor configures | The backend stores `scheduling_config` **verbatim without validation** — even `{}` is accepted. `FIXED_WINDOW` and `CUSTOMER_SELECT_DATE` keys come from documented examples; `PREDEFINED_DAYS` and `INSTANT` keys are our own snake_case and no consumer contract confirms them. |
 | Unique `cart_item_id` per cart line | Quantity + / − / remove by `PUT`/`DELETE /cart/items/{cart_item_id}` | 
 
@@ -293,8 +293,19 @@ collects no owner name or contact person. Step 9 sends neither the business-type
 [general vendor update](#general-vendor-update-ignores-the-type-and-changes-progress), because both
 change setup progress, and it never invokes go-live to recover from an edit failure.
 
-Still to verify with an approved test vendor: image replacement, partial failures, and clearing
-optional text. The storefront mapper omits blank optional text, so no clearing is promised.
+The storefront mapper omits blank optional text, and the PUT replaces what it is not sent. QA,
+19 December 2026, approved throwaway store: the tagline, welcome message, announcement and badges
+cleared this way; a replaced logo and banner, and a retry after one upload failed, also worked. Two
+fields do not clear by omission:
+
+- **Instagram.** `instagram_url` clears, but the store's `INSTAGRAM` entry in `social_links` stays, and
+  the customer contact page shows it. An empty `instagram_url` answers `400`. So a save without
+  Instagram also deletes that entry (`DELETE /v1/vendors/{vendor_id}/social-links/{social_link_id}`),
+  and an entry the settings no longer name is shown in the Instagram field, where it can be cleared.
+  **Required:** the PUT removes the entry with the setting; the extra delete can then go.
+- **Support WhatsApp.** The read answers the vendor's contact number when none is saved, with nothing
+  to tell the two apart, so a cleared number shows the contact number again and the next save stores
+  it. **Required:** omit `support_whatsapp_number` when none is saved.
 
 ### Business type changes during setup
 
@@ -314,6 +325,9 @@ Production was not tested.
   sizes and checkout unchanged. A later save then moved `next_step` to just after its own step
   (product 6, size 7, checkout 9, store details 10). Go-live worked while `next_step` was 4. On an
   approved store the PATCH was accepted too, and the store then read as unsubmitted.
+- **Also when a step is skipped** (QA, 19 December 2026): an administrator saving Payments for a store
+  still on sizes (`next_step: 6`) moved it to 9, so the vendor resumes on store details with sizes
+  shown as done. Review readiness still asks for the missing size.
 - **Required:** keep the vendor's existing progress when the type changes.
 
 **Workaround, `TEMP(onboarding-progress-reset)`:** the wizard notices a position that moved back,
@@ -619,6 +633,9 @@ bare `APIResponseObject` says nothing about what it actually returns, and operat
   `GET /context` return `onboarding.next_step`. Only the checked-in OpenAPI *example* omits it.
 - **"`THUMBNAIL` is not confirmed as the storefront logo"** — it is. A live storefront returns
   `thumbnail_image` at `/vendors/{id}/thumbnails/logo_*` and `banner_image` at `/homebanners/*`.
+  An upload alone updates `thumbnail_image` but not the storefront's `theme.logo_image`, which keeps
+  the URL of the last storefront save (QA, 20 December 2026), so customers' pages read
+  `thumbnail_image` first.
 - **"A verified vendor may have no vendor record"** — verification auto-creates one ("My Store")
   and returns it in `vendors[]`.
 - **"`VENDOR` may not be granted at verification"** — it is. A first-time vendor's `verify-otp`

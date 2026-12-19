@@ -19,7 +19,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { writesReachAccount } from '../../lib/onboarding-sync'
-import { StoreImageInput } from './StoreImageInput'
+import { StoreImageInputs } from './StoreImageInput'
 import { Button, Input } from '@/shared/components/ui'
 import type { VendorImageKind } from '@/shared/api'
 import { storefrontUrl } from '@/shared/lib/store-link'
@@ -42,6 +42,7 @@ import {
   selectSkuLimit,
   useOnboardingStore,
 } from '../../store/onboarding-store'
+import { useContextOnboardingStore } from '../../store/onboarding-store-context'
 import type {
   OnboardingRuntimeState,
   StoreSubmission,
@@ -52,6 +53,7 @@ import type {
   ValidationIssue,
   VendorOnboardingDraftV1,
 } from '../../types/onboarding'
+import { useSetupCopy } from './setup-copy'
 import { FieldError, FieldLabel, StepSection } from './StepPrimitives'
 import { TaglineExamplesDialog } from './TaglineExamplesDialog'
 
@@ -151,17 +153,21 @@ function Disclosure({
   )
 }
 
-export function StorefrontStep({ issues, imageStates, onRetryImage, savesInPlace = false }: {
+export function StorefrontStep({ issues, imageStates, onRetryImage, savesInPlace = false, savesReachStore }: {
   issues: ValidationIssue[]
   imageStates?: Record<VendorImageKind, ResourceStatus>
   onRetryImage?: (kind: VendorImageKind) => void
   savesInPlace?: boolean
+  /** Whether saving changes the store itself. Worked out from the draft's catalog source unless the host says. */
+  savesReachStore?: boolean
 }) {
-  const draft = useOnboardingStore((state) => state.draft)
-  const runtime = useOnboardingStore((state) => state.runtime)
-  const updateDraft = useOnboardingStore((state) => state.updateDraft)
-  const updateRuntime = useOnboardingStore((state) => state.updateRuntime)
+  const copy = useSetupCopy()
+  const draft = useContextOnboardingStore((state) => state.draft)
+  const runtime = useContextOnboardingStore((state) => state.runtime)
+  const updateDraft = useContextOnboardingStore((state) => state.updateDraft)
+  const updateRuntime = useContextOnboardingStore((state) => state.updateRuntime)
   const store = draft.storefront
+  const reachesStore = savesReachStore ?? writesReachAccount(draft.catalogSource)
 
   const updateStore = (patch: Partial<StorefrontDraft>, customTheme = false) => updateDraft(
     (current) => ({
@@ -343,16 +349,15 @@ export function StorefrontStep({ issues, imageStates, onRetryImage, savesInPlace
       </Disclosure>
 
       <Disclosure open title="Logo & banner" icon={<ImageIcon className="size-4.5 text-[var(--ob-brand)]" aria-hidden="true" />}>
-        <div className="grid gap-4 pt-1 pb-5 @min-[32rem]:grid-cols-2">
-          {(['logo', 'banner'] as const).map((kind) => (
-            <StoreImageInput key={kind} kind={kind} issues={issues} live={writesReachAccount(draft.catalogSource)} loadState={imageStates?.[kind]} onRetry={onRetryImage ? () => onRetryImage(kind) : undefined} />
-          ))}
-          <p className="text-xs leading-5 text-[var(--ob-ink-soft)] @min-[32rem]:col-span-2">
-            {writesReachAccount(draft.catalogSource)
-              ? `Images are optional. ${savesInPlace ? 'Save changes' : 'Continue'} saves your selections. Unsaved selections must be chosen again after reload. Saved images can be replaced, but not deleted here.`
-              : 'Images are optional and stay in this tab for preview only. Choose them again after reload.'}
-          </p>
-        </div>
+        <StoreImageInputs
+          issues={issues}
+          savesReachStore={reachesStore}
+          imageStates={imageStates}
+          onRetryImage={onRetryImage}
+          note={reachesStore
+            ? `Images are optional. ${copy.saveStoreDetails(savesInPlace)} saves your selections. Unsaved selections must be chosen again after reload. Saved images can be replaced, but not deleted here.`
+            : 'Images are optional and stay in this tab for preview only. Choose them again after reload.'}
+        />
       </Disclosure>
     </div>
   )

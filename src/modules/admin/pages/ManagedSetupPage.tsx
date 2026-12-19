@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent } from 'react'
-import { ArrowLeftIcon } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { useManagedSetup } from '@/modules/admin/hooks/use-managed-setup'
 import { opensElsewhere, useUnsavedChangesGuard } from '@/modules/admin/hooks/use-unsaved-changes-guard'
+import { ADMINISTRATOR_COPY } from '@/modules/admin/lib/managed-setup-copy'
 import {
   MANAGED_SETUP_SECTIONS,
   managedSetupSection,
@@ -15,8 +15,10 @@ import { StepNotice } from '@/modules/vendor/components/onboarding/AccessNotice'
 import { CategoryStep, ProductStep } from '@/modules/vendor/components/onboarding/CatalogSteps'
 import { useOnboardingFeedback } from '@/modules/vendor/components/onboarding/onboarding-feedback'
 import { OnboardingFeedbackProvider } from '@/modules/vendor/components/onboarding/OnboardingFeedbackProvider'
-import { SkuStep } from '@/modules/vendor/components/onboarding/OperationsSteps'
-import { SetupCopyContext, type SetupCopy } from '@/modules/vendor/components/onboarding/setup-copy'
+import { DeliveryStep, PaymentStep, SkuStep } from '@/modules/vendor/components/onboarding/OperationsSteps'
+import { SetupCopyContext } from '@/modules/vendor/components/onboarding/setup-copy'
+import { StoreImageInputs } from '@/modules/vendor/components/onboarding/StoreImageInput'
+import { StorefrontStep } from '@/modules/vendor/components/onboarding/StoreSteps'
 import type { RequestConfirmation } from '@/modules/vendor/components/onboarding/StepPrimitives'
 import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import { catalogDependencyGaps, stepsNeedingAttention } from '@/modules/vendor/lib/onboarding-catalog-dependencies'
@@ -40,15 +42,11 @@ const SECTION_SCREENS: Record<ManagedSetupSectionId, ComponentType<ManagedSetupS
   categories: ({ issues, confirm }) => <CategoryStep issues={issues} confirm={confirm} requiresBusinessType={false} />,
   products: ProductStep,
   sizes: SkuStep,
-}
-
-/** Setup's shared steps, worded for an administrator, who sees sections instead of step numbers. */
-const ADMINISTRATOR_COPY: SetupCopy = {
-  chooseCategoriesFirst: 'Save at least one category in Categories, then choose its products here.',
-  chooseProductsFirst: 'Save at least one product in Products, then set its sizes here.',
-  productSaved: (name) => `${name} is saved and can’t be removed here.`,
-  productLimitReached: (limit) => `This store has reached its plan’s limit of ${limit} products, counting those already saved.`,
-  sizeLimitReached: 'This store has reached its plan’s limit, counting sizes already saved.',
+  delivery: DeliveryStep,
+  payments: PaymentStep,
+  'store-details': ({ issues, imageStates, onRetryImage }) => (
+    <StorefrontStep issues={issues} savesInPlace savesReachStore imageStates={imageStates} onRetryImage={onRetryImage} />
+  ),
 }
 
 // The toast sits just above the save bar, pinned or in flow; the fixed lifts apply only while the
@@ -86,7 +84,7 @@ const CLOSED_CONFIRM: ConfirmDialogState = {
   onConfirm: () => undefined,
 }
 
-/** `recheck` marks problems validation found, which clear as they are fixed; a failed save's stay. */
+/** `recheck` finds the problems that still stand, which clear as they are fixed; without it they stay. */
 type ShownIssues = {
   sectionId: string
   issues: ValidationIssue[]
@@ -95,21 +93,33 @@ type ShownIssues = {
   toastOnly?: boolean
 }
 
+/** The `recheck` for refused images: each problem stands until another file is chosen, or none. */
+function recheckRefusedImages(issues: ValidationIssue[], { runtime: refused }: OnboardingStore) {
+  return ({ runtime }: OnboardingStore) => issues.filter((item) => item.field === 'store-logo-file'
+    ? runtime.logoFile === refused.logoFile
+    : runtime.bannerFile === refused.bannerFile)
+}
+
 const isMissingChoice = (item: ValidationIssue) => item.message.startsWith('Choose ')
 
 function ManagedSetupWorkspace() {
-  const { basePath, context } = useVendorAccount()
   const [searchParams] = useSearchParams()
   const section = managedSetupSection(searchParams.get('section'))
-  const { store, load, retry, dirtySections, saving, save, discardAll } = useManagedSetup(section)
+  const {
+    store, locked, onlyImages, imageChosen, load, retry, imageStates, retryImage, dirtySections, checkoutSaved, saving,
+    save, discardAll,
+  } = useManagedSetup(section)
   const { hold, guardLink } = useUnsavedChangesGuard()
   const feedback = useOnboardingFeedback()
   const [shown, setShown] = useState<ShownIssues | null>(null)
   const [confirmState, setConfirmState] = useState(CLOSED_CONFIRM)
   const Component = SECTION_SCREENS[section.id]
+  /** What the save bar saves. */
+  const subject = onlyImages ? 'Logo and banner' : section.label
   const description = useStore(store, section.description)
-  const locked = section.lock(context)
-  const dirty = dirtySections.includes(section.id)
+  const withoutCheckout = checkoutSaved ? undefined : section.withoutCheckout
+  const saveNote = withoutCheckout?.saveNote ?? section.saveNote
+  const savable = onlyImages ? imageChosen : dirtySections.includes(section.id) || withoutCheckout?.savesUntouched
 
   // The indexes still true of the draft, compared item by item, so typing re-renders only when one is fixed.
   const shownHere = shown?.sectionId === section.id ? shown : null
@@ -133,20 +143,30 @@ function ManagedSetupWorkspace() {
     selectStoreIsApproved(state),
   ).some((step) => step === section.step))
 
+  const clearProblems = useCallback(() => {
+    feedback.clear()
+    setShown(null)
+  }, [feedback])
+
   const openSection = useRef(section)
   useEffect(() => {
     openSection.current = section
-    feedback.clear()
-    setShown(null)
-  }, [section, feedback])
+    clearProblems()
+  }, [section, clearProblems])
+
+  // The link followed next may lead back to this section, so its problems go with the edits here.
+  const discard = useCallback(() => {
+    discardAll()
+    clearProblems()
+  }, [discardAll, clearProblems])
 
   // A layout effect, so a link clicked right after the first edit is already guarded.
   const unsaved = dirtySections.length > 0 || saving
   useLayoutEffect(() => {
     if (!unsaved) return
-    hold({ saving, discard: discardAll })
+    hold({ saving, discard })
     return () => hold(null)
-  }, [unsaved, saving, discardAll, hold])
+  }, [unsaved, saving, discard, hold])
 
   const switchSection = (event: MouseEvent<HTMLAnchorElement>, sectionId: string) => {
     if (opensElsewhere(event)) return
@@ -158,21 +178,24 @@ function ManagedSetupWorkspace() {
   const confirm: RequestConfirmation = (request) => setConfirmState({ ...request, open: true })
 
   const handleSave = async () => {
-    feedback.clear()
-    setShown(null)
+    clearProblems()
     const outcome = await save()
     if (!outcome || outcome.kind === 'ended') return
-    if (outcome.kind === 'saved') return feedback.show(`${section.label} saved.`, 'success')
+    if (outcome.kind === 'saved') return feedback.show(`${subject} saved.`, 'success')
     if (outcome.kind === 'locked') return feedback.show(outcome.message, 'warning')
-    const found = outcome.kind === 'invalid' ? outcome.issues : [outcome.issue]
-    const toastOnly = outcome.kind === 'invalid' && found.every(isMissingChoice)
+    const found = outcome.kind === 'failed' ? [outcome.issue] : outcome.issues
+    const recheck = outcome.kind === 'invalid' ? section.validate
+      : outcome.kind === 'images-failed' ? recheckRefusedImages(found, store.getState()) : undefined
+    // From Sizes on, every problem is marked in the section itself.
+    const marked = outcome.kind === 'invalid' && section.step >= 6
+    const toastOnly = outcome.kind === 'invalid' && !marked && found.every(isMissingChoice)
     if (openSection.current !== section) {
       // The administrator has moved on; the edits are still in their section.
-      return feedback.show(`${section.label} not saved. ${found[0].message}`, 'error')
+      return feedback.show(`${subject} not saved. ${found[0].message}`, 'error')
     }
-    setShown({ sectionId: section.id, issues: found, recheck: outcome.kind === 'invalid' ? section.validate : undefined, toastOnly })
-    // Sizes marks the field itself; a problem with a whole list, or a failed save, is also announced.
-    if (section.step !== 6 || outcome.kind === 'failed') feedback.show(found[0].message, 'error')
+    setShown({ sectionId: section.id, issues: found, recheck, toastOnly })
+    // A problem with a whole list, or a failed save, is also announced.
+    if (!marked) feedback.show(found[0].message, 'error')
     if (!toastOnly || found[0].field.startsWith('category-products-')) focusSetupField(found[0].field, () => undefined)
   }
 
@@ -180,38 +203,31 @@ function ManagedSetupWorkspace() {
     <OnboardingStoreContext value={store}>
       <SetupCopyContext value={ADMINISTRATOR_COPY}>
         <div className="grid gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <nav aria-label="Catalog setup sections" className="flex w-full gap-1 rounded-full border border-[var(--vc-edge)] bg-white p-1 sm:w-auto">
-              {MANAGED_SETUP_SECTIONS.map((item) => (
-                <Link
-                  key={item.id}
-                  to={{ search: `?section=${item.id}` }}
-                  onClick={(event) => switchSection(event, item.id)}
-                  aria-disabled={(saving && item.id !== section.id) || undefined}
-                  aria-current={item.id === section.id ? 'page' : undefined}
-                  className={cn(
-                    'inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold whitespace-nowrap outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--md-green-500)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 motion-reduce:transition-none sm:px-5',
-                    item.id === section.id
-                      ? 'bg-[var(--vc-tint)] text-[var(--vc-tint-ink)]'
-                      : 'text-slate-600 hover:bg-[var(--vc-tint)] hover:text-[var(--vc-tint-ink)]',
-                  )}
-                >
-                  {item.label}
-                  {dirtySections.includes(item.id) ? (
-                    <>
-                      <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
-                      <span className="sr-only">, unsaved changes</span>
-                    </>
-                  ) : null}
-                </Link>
-              ))}
-            </nav>
-            <Button asChild size="sm" variant="outline" className="rounded-full bg-white max-sm:h-11">
-              <Link to={`${basePath}/products`} onClick={guardLink}>
-                <ArrowLeftIcon aria-hidden /> Back to Products
+          <nav aria-label="Store setup sections" className="flex flex-wrap gap-1 rounded-3xl border border-[var(--vc-edge)] bg-white p-1 sm:justify-self-start">
+            {MANAGED_SETUP_SECTIONS.map((item) => (
+              <Link
+                key={item.id}
+                to={{ search: `?section=${item.id}` }}
+                onClick={(event) => switchSection(event, item.id)}
+                aria-disabled={(saving && item.id !== section.id) || undefined}
+                aria-current={item.id === section.id ? 'page' : undefined}
+                className={cn(
+                  'inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold whitespace-nowrap outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--md-green-500)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 motion-reduce:transition-none sm:flex-none sm:px-5',
+                  item.id === section.id
+                    ? 'bg-[var(--vc-tint)] text-[var(--vc-tint-ink)]'
+                    : 'text-slate-600 hover:bg-[var(--vc-tint)] hover:text-[var(--vc-tint-ink)]',
+                )}
+              >
+                {item.label}
+                {dirtySections.includes(item.id) ? (
+                  <>
+                    <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />
+                    <span className="sr-only">, unsaved changes</span>
+                  </>
+                ) : null}
               </Link>
-            </Button>
-          </div>
+            ))}
+          </nav>
 
           <DashboardPanel title={section.label}>
             <div className="setup-step-scope @container">
@@ -221,23 +237,40 @@ function ManagedSetupWorkspace() {
               {load.status === 'failed' ? <LoadError message={load.error} onRetry={retry} /> : null}
               {load.status === 'ready' ? (
                 // One switch for every control: while a save runs, and while the section is locked.
-                <fieldset disabled={saving || locked !== null} aria-busy={saving || undefined} className="min-w-0 border-0 p-0">
-                  <Component key={section.id} issues={issues} confirm={confirm} markMissing={missingWork} />
+                <fieldset disabled={saving || (locked !== null && !onlyImages)} aria-busy={saving || undefined} className="min-w-0 border-0 p-0">
+                  {onlyImages ? (
+                    <StoreImageInputs
+                      issues={issues}
+                      savesReachStore
+                      imageStates={imageStates}
+                      onRetryImage={retryImage}
+                      note="Unsaved selections must be chosen again after reload. Saved images can be replaced, but not deleted here."
+                    />
+                  ) : (
+                    <Component
+                      key={section.id}
+                      issues={issues}
+                      confirm={confirm}
+                      markMissing={missingWork}
+                      imageStates={imageStates}
+                      onRetryImage={retryImage}
+                    />
+                  )}
                 </fieldset>
               ) : null}
             </div>
           </DashboardPanel>
 
-          {locked ? null : (
+          {locked && !onlyImages ? null : (
             <div ref={liftToastAboveSaveBar} className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-[var(--vc-radius)] border border-[var(--vc-edge)] bg-white/95 px-4 py-3 shadow-[var(--vc-shadow-lift)] backdrop-blur lg:bottom-4">
-              {section.saveNote ? <p className="min-w-0 flex-1 basis-48 text-xs leading-5 text-[var(--md-muted)]">{section.saveNote}</p> : null}
+              {saveNote ? <p className="min-w-0 flex-1 basis-48 text-xs leading-5 text-[var(--md-muted)]">{saveNote}</p> : null}
               <Button
                 className="h-11 px-6 max-sm:w-full"
-                disabled={load.status !== 'ready' || !dirty}
+                disabled={load.status !== 'ready' || !savable}
                 pending={saving}
                 onClick={() => void handleSave()}
               >
-                Save {section.label.toLowerCase()}
+                Save {subject.toLowerCase()}
               </Button>
             </div>
           )}
@@ -249,7 +282,8 @@ function ManagedSetupWorkspace() {
 }
 
 /**
- * An administrator's setup of a managed store: its catalog, one section at a time, saved in place.
+ * An administrator's setup of a managed store: its catalog, delivery, payments and store details,
+ * one section at a time, saved in place.
  * Keyed by store and administrator, so neither can inherit the other's draft.
  */
 export function ManagedSetupPage() {
