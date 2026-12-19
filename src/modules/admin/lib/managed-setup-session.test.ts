@@ -603,11 +603,11 @@ describe('managed setup session: Store details', () => {
     const lock = (vendorStatus: string, approvalStatus: string, nextStep = 11) =>
       STORE_DETAILS.lock({ vendorStatus, approvalStatus, onboarding: { ...submitted, nextStep } })
     expect(lock('ACTIVE', 'APPROVED')).toBeNull()
-    expect(lock('ACTIVE', 'PENDING')).toBe('Store details are locked while this store is under review. They unlock once it is open.')
-    expect(lock('INACTIVE', 'PENDING', 7)).toBe('Store details are locked while this store is setting up. They unlock once it is open.')
+    expect(lock('ACTIVE', 'PENDING')).toBe('Store details, including the logo and banner, are locked while this store is under review. They unlock once it is open.')
+    expect(lock('INACTIVE', 'PENDING', 7)).toBe('Store details, including the logo and banner, are locked while this store is setting up. They unlock once it is open.')
     expect(lock('ACTIVE', 'APPROVED', 7)).toMatch(/while this store is setting up/)
-    expect(lock('ACTIVE', 'REJECTED')).toBe('Store details are locked because this store was not approved. They unlock once it is open.')
-    expect(lock('SUSPENDED', 'APPROVED')).toBe('Store details are locked while this store is suspended. They unlock once it is open.')
+    expect(lock('ACTIVE', 'REJECTED')).toBe('Store details, including the logo and banner, are locked because this store was not approved. They unlock once it is open.')
+    expect(lock('SUSPENDED', 'APPROVED')).toBe('Store details, including the logo and banner, are locked while this store is suspended. They unlock once it is open.')
     expect(lock('SUSPENDED', 'PENDING')).toMatch(/suspended/)
   })
 
@@ -635,7 +635,7 @@ describe('managed setup session: Store details', () => {
     contextGoesStale()
 
     await expect(session.save(STORE_DETAILS)).resolves.toEqual({
-      kind: 'locked', message: 'Store details are locked while this store is suspended. They unlock once it is open.',
+      kind: 'locked', message: 'Store details, including the logo and banner, are locked while this store is suspended. They unlock once it is open.',
     })
     for (const call of [...reads, ...writes]) expect(call).not.toHaveBeenCalled()
   })

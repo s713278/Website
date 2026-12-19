@@ -267,7 +267,8 @@ export function VendorSettingsPage() {
         />
       ) : null}
 
-      <StoreImagesPanel vendorId={vendorId} />
+      {/* An administrator changes a managed store's logo and banner in Store setup. */}
+      {!managed ? <StoreImagesPanel vendorId={vendorId} /> : null}
 
       {/*
         Rendered whatever happens to the store read in vendor mode. A vendor who cannot load

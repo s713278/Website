@@ -130,7 +130,7 @@ const NOT_OPEN: Record<Exclude<StoreState, 'OPEN'>, string> = {
 /** Locked unless the store is open. */
 function lockedUntilOpen(store: StoreStateInput): string | null {
   const state = managedStoreState(store)
-  return state === 'OPEN' ? null : `Store details are locked ${NOT_OPEN[state]}. They unlock once it is open.`
+  return state === 'OPEN' ? null : `Store details, including the logo and banner, are locked ${NOT_OPEN[state]}. They unlock once it is open.`
 }
 
 export const MANAGED_SETUP_SECTIONS: readonly ManagedSetupSection[] = [

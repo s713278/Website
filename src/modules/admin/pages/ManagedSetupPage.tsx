@@ -102,7 +102,6 @@ function recheckRefusedImages(issues: ValidationIssue[], { runtime: refused }: O
 const isMissingChoice = (item: ValidationIssue) => item.message.startsWith('Choose ')
 
 function ManagedSetupWorkspace() {
-  const { basePath } = useVendorAccount()
   const [searchParams] = useSearchParams()
   const section = managedSetupSection(searchParams.get('section'))
   const {
@@ -230,14 +229,6 @@ function ManagedSetupWorkspace() {
             <div className="setup-step-scope @container">
               <p className="-mt-2 mb-4 max-w-2xl text-sm leading-6 text-[var(--md-muted)]">{description}</p>
               {locked ? <div className="mb-4"><StepNotice tone="info" message={locked} /></div> : null}
-              {hidden ? (
-                <p className="text-sm leading-6">
-                  You can still change this store’s logo and banner in{' '}
-                  <Link to={`${basePath}/settings`} onClick={guardLink} className="font-semibold text-[var(--md-green-700)] underline underline-offset-4">
-                    Settings
-                  </Link>.
-                </p>
-              ) : null}
               {!hidden && load.status === 'loading' ? <PageLoader label={`Loading ${section.label.toLowerCase()}`} /> : null}
               {!hidden && load.status === 'failed' ? <LoadError message={load.error} onRetry={retry} /> : null}
               {!hidden && load.status === 'ready' ? (

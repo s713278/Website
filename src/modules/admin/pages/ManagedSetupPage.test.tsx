@@ -851,7 +851,7 @@ describe('Managed Setup Store details', () => {
     expect(screen.getByText('Store name').closest('div')!.textContent).toContain('Renamed Pickles')
   })
 
-  it('uploads a chosen logo and banner, which Settings then shows', async () => {
+  it('uploads a chosen logo and banner, which Store details then shows', async () => {
     const write = vi.spyOn(setup, 'saveStorefront')
     open(OPEN, '?section=store-details')
     await loaded()
@@ -865,8 +865,14 @@ describe('Managed Setup Store details', () => {
     expect(write).toHaveBeenCalledTimes(1)
 
     const logo = await vendorImagesService.getImage(OPEN, 'logo')
+    // Settings offers no second place to change them.
     await act(async () => here.navigate!(`/admin/stores/${OPEN}/settings`))
-    expect((await screen.findByAltText('Store logo')).getAttribute('src')).toBe(logo)
+    await screen.findByText('What you sell')
+    expect(screen.queryByText('Store branding')).toBeNull()
+    await act(async () => here.navigate!(`/admin/stores/${OPEN}/setup?section=store-details`))
+    await loaded()
+    await waitFor(() => expect(screen.getAllByText('Saved image')).toHaveLength(2))
+    expect([...document.querySelectorAll('img')].some((image) => image.getAttribute('src') === logo)).toBe(true)
     expect(revoked).not.toContain(logo)
   })
 
@@ -875,7 +881,7 @@ describe('Managed Setup Store details', () => {
     [UNDER_REVIEW, /locked while this store is under review/],
     [REJECTED, /locked because this store was not approved/],
     [SUSPENDED, /locked while this store is suspended/],
-  ])('reads nothing for store %s and points to Settings', async (vendorId, notice) => {
+  ])('reads nothing for store %s and shows only why', async (vendorId, notice) => {
     const reads = [
       vi.spyOn(setup, 'getVendorProfile'), vi.spyOn(setup, 'getStorefrontSettings'), vi.spyOn(vendorImagesService, 'getImage'),
     ]
@@ -886,23 +892,8 @@ describe('Managed Setup Store details', () => {
     expect(screen.queryByLabelText('Store name')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Save store details' })).toBeNull()
     expect(screen.queryByText(/Loading store details/)).toBeNull()
-    expect(screen.getByText(/You can still change this store’s logo and banner in/)).toBeTruthy()
+    expect(within(screen.getByRole('main')).queryByRole('link', { name: 'Settings' })).toBeNull()
     for (const read of reads) expect(read).not.toHaveBeenCalled()
-
-    fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Settings' }))
-    expect(here.location!.pathname).toBe(`/admin/stores/${vendorId}/settings`)
-  })
-
-  it('guards the link to Settings while another section holds an edit', async () => {
-    open(SETTING_UP)
-    fireEvent.click(await card('Dairy'))
-    await browseTo('store-details')
-    await screen.findByText(/locked while this store is setting up/)
-    fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'Settings' }))
-    expect(asked()).toBe(true)
-    stay()
-    await waitFor(() => expect(asked()).toBe(false))
-    expect(here.location!.pathname).toBe(`/admin/stores/${SETTING_UP}/setup`)
   })
 
   it('locks, and writes nothing, when the store turns out to have closed', async () => {

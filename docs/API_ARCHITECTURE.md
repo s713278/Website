@@ -315,11 +315,12 @@ MFPS-166 is wizard-only: dashboard/settings and the public storefront are unchan
 the public banner's existing 16:9 layout. Backend upload/Cloudflare/cache guarantees still require
 live verification; see [image gaps](./API_GAPS.md#vendor-onboarding-images-mfps-166).
 
-**Dashboard Settings.** Settings (`/vendor/settings` and `/admin/stores/:vendorId/settings`) reads
-and uploads the same images through `vendorImagesService.getImage` / `uploadImage`: **Store logo**
-(`THUMBNAIL`, up to 1 MB) and **Home banner** (`HOMEBANNER`, up to 5 MB), in every store state, JPEG,
-PNG, WebP or GIF, add and replace only. Demo keeps the chosen images in memory in `demo-state.ts`
-for the tab. Store & Share carries no image controls.
+**Dashboard Settings.** A vendor's Settings (`/vendor/settings`) reads and uploads the same images
+through `vendorImagesService.getImage` / `uploadImage`: **Store logo** (`THUMBNAIL`, up to 1 MB) and
+**Home banner** (`HOMEBANNER`, up to 5 MB), in every store state, JPEG, PNG, WebP or GIF, add and
+replace only. Demo keeps the chosen images in memory in `demo-state.ts` for the tab. A managed
+store's Settings (`/admin/stores/:vendorId/settings`) and Store & Share carry no image controls; an
+administrator changes both images in Store setup's Store details.
 
 #### Approved-store settings (Step 9)
 

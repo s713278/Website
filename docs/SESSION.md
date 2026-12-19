@@ -214,8 +214,9 @@ error. The page title is **Store setup**; the section tabs wrap on narrow screen
 and Sizes are read-only only while approval is awaited (under review, or suspended while it would be
 under review). Store details are locked unless the store is open, because its saved storefront
 cannot be read before then: while locked it reads no profile, storefront or image, shows only the
-reason and a link to Settings for the logo and banner, and a save that would start after the store
-stopped being open writes nothing. A locked section has no save bar.
+reason, and a save that would start after the store stopped being open writes nothing. A locked
+section has no save bar. The logo and banner are changed only here, not on the managed store's
+Settings, so an administrator cannot change them until the store is open.
 
 Its draft lives in an in-memory setup store created per visit (`createOnboardingStore('memory')`),
 keyed by store and administrator: a different store or a different signed-in person starts a new one,
@@ -227,11 +228,11 @@ more is applied or written. Reads, saves and caches are in
 
 **Unsaved changes.** While any section holds unsaved edits, or a save is running, the managed shell
 asks **Leave without saving?** (**Keep editing** / **Discard and leave**) before following its links:
-the rail, the phone's bottom bar and brand link, **Back to all stores**, **View storefront**,
-the Settings link in a locked Store details section and the section tabs. While a save runs, the
+the rail, the phone's bottom bar and brand link, **Back to all stores**, **View storefront**
+and the section tabs. While a save runs, the
 section tabs and the rail's own **Store setup** link do nothing, since they stay on the page that is
 saving. Discarding puts every section back to its saved copy, drops a logo or banner chosen but
-not saved and revokes its preview (one already uploaded stays stored, as from Settings), and clears
+not saved and revokes its preview (one already uploaded stays stored), and clears
 the last save's error; leaving during a save stops what it has not yet written. A
 link opened in a new tab or window is not held. The browser warns before a reload or close at the
 same times. Browser Back is **not** guarded, and text typed into an "Add your own" form but not yet added does not count as unsaved.
