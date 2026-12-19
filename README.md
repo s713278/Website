@@ -302,7 +302,7 @@ demo-only tooling and are not the login UI. Their demo credentials are:
 | `/admin/categories` | Platform categories, read once: search by name, counts (categories, need an image, need a description; each need count is also its filter), paging in the browser; edit a category's image and description |
 | `/admin/vendors` | Every vendor on the platform, read-only, as store, area and store state: search by business name, paging; no vendor total (Overview has it). No plan column yet (API_GAPS). A store row opens that managed store |
 | `/admin/stores/:vendorId/*` | Managed store (ADMIN role only): the vendor dashboard's overview, orders, customers, products, storefront and settings pages for any store, under an amber banner with **Back to all stores**; no Plan |
-| `/admin/stores/:vendorId/setup` | Managed store **Catalog setup**, opened by **Edit catalog** on its Products page: categories, products and sizes, one section at a time (`?section=`), each saved in place; asks before a link leaves unsaved edits |
+| `/admin/stores/:vendorId/setup` | Managed store **Store setup**, in the rail and from **Edit store setup** on Settings: categories, products, sizes, delivery, payments and store details, one section at a time (`?section=`), each saved in place; Delivery, Payments and Sizes are read-only while approval is awaited, Store details until the store is open; asks before a link leaves unsaved edits |
 
 ## Documentation
 

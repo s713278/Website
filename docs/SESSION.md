@@ -201,11 +201,21 @@ stores** inside admin chrome without clearing the administrator's session.
 
 #### Managed Setup (`/admin/stores/:vendorId/setup`)
 
-The managed store's **Catalog setup** page, opened from its Products page (**Edit catalog**), edits
-the store's categories, products and sizes one section at a time (`?section=categories|products|sizes`;
-an unknown value opens Categories). It sits under the same `admin` gate and `ManagedStoreShell` as
-every managed page, so a non-administrator never reaches it and a bad `:vendorId` shows the shell's
-inline error. It is not in the rail; the page title is **Catalog setup**.
+The managed store's **Store setup** page edits six sections, one at a time: Categories, Products,
+Sizes, Delivery, Payments and **Store details** (`?section=categories|products|sizes|delivery|payments|store-details`;
+an unknown value opens Categories). A rail link **Store setup** (after Products) opens it, as do
+**Edit store setup** on Settings (at Store details when the store is open, else Delivery) and
+**Edit catalog** on Products. It sits under the same `admin` gate and `ManagedStoreShell` as every
+managed page, so a non-administrator never reaches it and a bad `:vendorId` shows the shell's inline
+error. The page title is **Store setup**; the section tabs wrap on narrow screens, and there is no
+**Back to Products** link. The business type and submitting for approval are not part of it.
+
+**Locks.** A section's lock follows the store's state, never an assumed approval. Delivery, Payments
+and Sizes are read-only only while approval is awaited (under review, or suspended while it would be
+under review). Store details are locked unless the store is open, because its saved storefront
+cannot be read before then: while locked it reads no profile, storefront or image, shows only the
+reason and a link to Settings for the logo and banner, and a save that would start after the store
+stopped being open writes nothing. A locked section has no save bar.
 
 Its draft lives in an in-memory setup store created per visit (`createOnboardingStore('memory')`),
 keyed by store and administrator: a different store or a different signed-in person starts a new one,
@@ -218,8 +228,10 @@ more is applied or written. Reads, saves and caches are in
 **Unsaved changes.** While any section holds unsaved edits, or a save is running, the managed shell
 asks **Leave without saving?** (**Keep editing** / **Discard and leave**) before following its links:
 the rail, the phone's bottom bar and brand link, **Back to all stores**, **View storefront**,
-**Back to Products** and the section tabs (which do nothing while a save runs). Discarding puts
-every section back to its saved copy; leaving during a save stops what it has not yet written. A
+the Settings link in a locked Store details section and the section tabs (which do nothing while a
+save runs). Discarding puts every section back to its saved copy, drops a logo or banner chosen but
+not saved and revokes its preview (one already uploaded stays stored, as from Settings); leaving
+during a save stops what it has not yet written. A
 link opened in a new tab or window is not held. The browser warns before a reload or close at the same times. Browser Back is **not** guarded,
 and text typed into an "Add your own" form but not yet added does not count as unsaved.
 

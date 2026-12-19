@@ -1006,9 +1006,20 @@ their answers through the same mappers as Live.
   `getMeasurements`, `getVendorContext`, `getVendorCategories`, `getVendorProducts`,
   `getVendorSkus`, `getVendorSku`, `createCategory`, `createProduct`, `saveCategories`,
   `assignProducts`, `createSkus`, `updateSku`, `updateSkuStatus`, `updateSkuPrice` and `deleteSku`.
-  Still Live only: `getBusinessTypes`, `saveBusinessType`, `saveStorefront`,
-  `getStorefrontSettings`, `getCheckoutOptions`, `saveCheckoutOptions`, `getVendorProfile` and
-  `goLive`.
+  Also Demo: `getVendorProfile`, `getCheckoutOptions`, `saveCheckoutOptions`,
+  `getStorefrontSettings` and `saveStorefront`, over the per-store setup records below. Still Live
+  only: `getBusinessTypes`, `saveBusinessType` and `goLive`.
+- **Per-store setup records.** `demoStoreSetup(vendorId)` (`fixtures/demo-state.ts`, seeded on first
+  use, dropped by `resetDemoState()`) holds a store's vendor record, checkout, storefront settings
+  and whether it is open, in wire shape; `fixtures/vendor-store-setup.ts` reads and writes the
+  checkout and storefront, refusing as the backend does, and the services pass the answers through
+  the same mappers as Live. A store still setting up starts with no checkout (`404`); any other
+  starts with one. Only an open store has a storefront: any other answers `404`, whatever it has
+  saved. An unknown numeric id answers `404`; the regular demo vendor keeps its own record. Saving
+  Store details writes the store's name to its record, so the context (shell banner), Settings'
+  store profile and the platform Vendors list (`fixtures/platform-vendors.ts`, restored by
+  `resetDemoState()`) show it on their next read. Logo and banner stay in the existing per-store
+  image state, and the public customer storefront fixtures do not follow a Demo save.
 - **Authoring.** `createCategory` and `createProduct` add to the shared sample platform catalog
   (`fixtures/platform-catalog.ts`), so the admin Categories and Products screens show them.
 - **Switched-off sizes.** Setup's size list (`getVendorSkus`) leaves them out, as Live does, and
@@ -1022,20 +1033,41 @@ their answers through the same mappers as Live.
 
 `/admin/stores/:vendorId/setup` (routing and session rules in
 [SESSION.md](./SESSION.md#managed-setup-adminstoresvendoridsetup)) edits a managed store's
-categories, products and sizes with setup's own Step 4-6 components, in Live and Demo alike.
+categories, products, sizes, delivery, payments and store details with setup's own Step 4-9
+components, in Live and Demo alike.
 
 - **Store.** `createManagedSetupSession` (`src/modules/admin/lib/managed-setup-session.ts`) creates a
   `createOnboardingStore('memory')` store: same state and actions as the vendor's, but never
   persisted, so the browser draft is not touched. `ManagedSetupPage` provides it through
-  `OnboardingStoreContext` (`src/modules/vendor/store/onboarding-store-context.ts`); the Step 4-6
+  `OnboardingStoreContext` (`src/modules/vendor/store/onboarding-store-context.ts`); the Step 4-9
   components read it with `useContextOnboardingStore` / `useOnboardingStoreApi`, which fall back to
   the vendor's shared store when no provider is present. `SetupCopyContext` words their messages for
-  an administrator, and `CategoryStep` takes `requiresBusinessType: false`.
+  an administrator (`managed-setup-copy.ts`), `CategoryStep` takes `requiresBusinessType: false`,
+  and Store details runs with `savesInPlace` and `savesReachStore`.
 - **Sections.** `managed-setup-sections.ts` is the registry: each section names its step, account
-  reads, validation, dirty check and lock. Sizes is read-only while a submitted store awaits
-  approval, whether under review or suspended (`awaitingApproval`); the session then also gives the
-  store a submission, so `SkuStep` shows its read-only state, and a save re-checks the lock.
-  `ManagedSetupPage` maps each section id to its component.
+  reads, validation, dirty check and lock. Sizes, Delivery and Payments are read-only while a
+  submitted store awaits approval, whether under review or suspended (`awaitingApproval`); for Sizes
+  the session then also gives the store a submission, so `SkuStep` shows its read-only state, and a
+  save re-checks the lock. Store details are locked unless `deriveStoreState(store, { coercePendingApproval: false })`
+  is `OPEN`, and while locked read nothing (`hiddenWhileLocked`): the storefront read answers `404`
+  before approval. `ManagedSetupPage` maps each section id to its component.
+- **Delivery and Payments.** Both read `GET /checkout_options` and send the one shared
+  `PUT /checkout_options`, built with `checkoutWriteInput`: the section being saved sends its own
+  edits and the other section's saved values (its server baseline, never its unsaved edits), so
+  neither overwrites the other. Payment details are kept outside the draft, as in setup. A store
+  with no checkout (`404`, read as `null`) shows the default delivery settings, which Delivery can
+  save untouched and which are not unsaved work until edited; Payments saves without visiting
+  Delivery first, says in its save bar that the default delivery settings are saved too, and
+  records Delivery's saved copy on success. After a failed save the checkout is read again before
+  either section saves.
+- **Store details.** Reads `GET /v1/vendors/{id}` (the profile) and the storefront together, since
+  the storefront's order number falls back to the profile's contact number only when the storefront
+  has none; the logo and banner are read on their own, each with its own retry, and hold up neither
+  the section nor its save. The save is the storefront `PUT` only: never `PUT /v1/vendors/{id}` or the
+  business-type `PATCH`. Files chosen are uploaded first (recorded as each lands, so a failed save
+  can be retried without uploading again), and a saved image the administrator did not touch is left
+  out of the `PUT`, so the server keeps it. The profile and storefront are read again after each
+  save, since the server trims or rewrites some values, and the read becomes the saved copy.
 - **Reads.** A section's account reads (`loadAccountResource`) are merged field by field with its
   unsaved edits, as in the wizard. Sizes adds any switched-off size this visit knows by id, since the
   list omits them. A read is redone when the page has been away or another tab announced a write
