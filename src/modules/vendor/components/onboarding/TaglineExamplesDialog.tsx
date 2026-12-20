@@ -3,6 +3,7 @@ import { Dialog } from 'radix-ui'
 import { CheckIcon, XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/shared/components/ui'
+import { useSetupCopy } from './setup-copy'
 import {
   TAGLINE_EXAMPLE_GROUPS,
   taglineGroupIdForBusinessType,
@@ -23,6 +24,7 @@ export function TaglineExamplesDialog({
   currentTagline: string
   onUse: (tagline: string) => void
 }) {
+  const setupCopy = useSetupCopy()
   const [open, setOpen] = useState(false)
   const [groupId, setGroupId] = useState(() => taglineGroupIdForBusinessType(businessTypeName))
   const [copyState, setCopyState] = useState<CopyState>(null)
@@ -162,7 +164,7 @@ export function TaglineExamplesDialog({
                     </Button>
                     <Button
                       size="sm"
-                      aria-label={inUse ? `“${tagline}” is your tagline` : `Use “${tagline}”`}
+                      aria-label={inUse ? setupCopy.taglineInUse(tagline) : `Use “${tagline}”`}
                       disabled={inUse}
                       onClick={() => use(tagline)}
                       className="rounded-full px-3.5 font-semibold sm:h-8 sm:px-3 sm:text-xs"

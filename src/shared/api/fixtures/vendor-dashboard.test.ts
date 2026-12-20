@@ -260,9 +260,9 @@ describe('demo fixtures survive the real mappers', () => {
   })
 
   it('maps the store profile Settings shows, flattening the structured address', () => {
-    const profile = mapVendorStoreProfile(demoVendorStoreProfile('96'))
+    const profile = mapVendorStoreProfile(demoVendorStoreProfile('r1'))
 
-    expect(profile.vendorId).toBe('96')
+    expect(profile.vendorId).toBe('r1')
     expect(profile.businessName).toBe('Green Bowl Grocers')
     // A string here would mean the fixture had drifted to a shape the live record never sends.
     expect(profile.address).toContain('Mirdoddi')
@@ -271,7 +271,7 @@ describe('demo fixtures survive the real mappers', () => {
 
   it('omits fields the vendor has never set, as the live read omits them', () => {
     // The live read drops null columns entirely rather than sending them as null.
-    const profile = mapVendorStoreProfile(demoVendorStoreProfile('96'))
+    const profile = mapVendorStoreProfile(demoVendorStoreProfile('r1'))
     expect(profile.description).toBeNull()
   })
 })
@@ -317,18 +317,18 @@ describe('demo writes change what the next demo read returns', () => {
     // The live write is a partial merge that silently drops nulls, so no field can be
     // cleared. Demo must not offer a clear that live cannot perform.
     updateDemoProfile({ business_name: null })
-    expect(mapVendorStoreProfile(demoVendorStoreProfile('96')).businessName).toBe(
+    expect(mapVendorStoreProfile(demoVendorStoreProfile('r1')).businessName).toBe(
       'Green Bowl Grocers',
     )
 
     updateDemoProfile({ business_name: 'Renamed Store' })
-    expect(mapVendorStoreProfile(demoVendorStoreProfile('96')).businessName).toBe('Renamed Store')
+    expect(mapVendorStoreProfile(demoVendorStoreProfile('r1')).businessName).toBe('Renamed Store')
   })
 
   it('resets on demand, so a walkthrough can be run twice', () => {
     updateDemoProfile({ business_name: 'Renamed Store' })
     resetDemoState()
-    expect(mapVendorStoreProfile(demoVendorStoreProfile('96')).businessName).toBe(
+    expect(mapVendorStoreProfile(demoVendorStoreProfile('r1')).businessName).toBe(
       'Green Bowl Grocers',
     )
   })

@@ -147,6 +147,14 @@ describe('VendorSettingsPage', () => {
     expect(screen.queryByText('Loading…')).toBeNull()
   })
 
+  it('offers Edit setup, never Edit store setup, to a vendor', async () => {
+    vi.spyOn(vendorService, 'getStoreProfile').mockResolvedValue(profile)
+    renderPage()
+    await settle()
+    expect(screen.getByRole('link', { name: 'Edit setup' }).getAttribute('href')).toBe('/onboarding')
+    expect(screen.queryByRole('link', { name: 'Edit store setup' })).toBeNull()
+  })
+
   it('shows the store name from the vendor record', async () => {
     vi.spyOn(vendorService, 'getStoreProfile').mockResolvedValue({ ...profile, businessName: 'Saved Store' })
 
@@ -320,47 +328,6 @@ describe('VendorSettingsPage', () => {
     },
   )
 
-  it('reads and uploads branding for the managed store vendorId in managed mode', async () => {
-    useAuthStore.getState().applySession({
-      token: 'admin-token',
-      refreshToken: null,
-      user: {
-        id: 'admin-1',
-        name: 'Platform Admin',
-        email: 'admin@example.test',
-        role: 'admin',
-        roles: ['admin', 'vendor'],
-        vendors: [{ vendorId: 'vendor-1' }],
-        vendorId: 'vendor-1',
-      },
-    })
-    vi.spyOn(vendorService, 'getStoreProfile').mockResolvedValue({ ...profile, vendorId: 'managed-42', businessName: 'Managed Shop' })
-    vi.mocked(vendorImagesService.getImage).mockResolvedValue(null)
-    const upload = vi.mocked(vendorImagesService.uploadImage).mockResolvedValueOnce('https://images.example.test/managed-logo.png')
-
-    renderPage({
-      ...account,
-      vendorId: 'managed-42',
-      mode: 'managed',
-      basePath: '/admin/stores/managed-42',
-      storeState: 'UNDER_REVIEW',
-    } as unknown as VendorAccount)
-    await settle()
-
-    expect(vendorImagesService.getImage).toHaveBeenCalledWith('managed-42', 'logo', expect.any(Object))
-    expect(vendorImagesService.getImage).toHaveBeenCalledWith('managed-42', 'banner', expect.any(Object))
-
-    const logoCard = screen.getByRole('region', { name: 'Store logo' })
-    const file = new File(['logo'], 'managed.png', { type: 'image/png' })
-    fireEvent.change(within(logoCard).getByLabelText('Choose store logo image'), { target: { files: [file] } })
-
-    await waitFor(() => {
-      expect(within(logoCard).getByRole('img', { name: 'Store logo' }).getAttribute('src'))
-        .toBe('https://images.example.test/managed-logo.png')
-    })
-    expect(upload).toHaveBeenCalledWith('managed-42', 'logo', file, expect.any(Object))
-  })
-
   it('ignores stale image read and upload responses after switching stores', async () => {
     vi.spyOn(vendorService, 'getStoreProfile').mockResolvedValue(profile)
     const firstLogoRead = deferred<string | null>()
@@ -478,7 +445,7 @@ describe('VendorSettingsPage in managed mode', () => {
       await Promise.resolve()
     })
 
-    // Loaded state: read-only profile shown, branding shown, vendor-only chrome hidden
+    // Loaded state: read-only profile shown, vendor-only chrome hidden
     expect(screen.getByText('Managed Spice House')).toBeTruthy()
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Edit setup' })).toBeNull()
@@ -486,8 +453,40 @@ describe('VendorSettingsPage in managed mode', () => {
     expect(screen.queryByText(/Changes made in setup/i)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
     expect(screen.queryByText('Account')).toBeNull()
-    expect(screen.getByRole('region', { name: 'Store logo' })).toBeTruthy()
-    expect(screen.getByRole('region', { name: 'Home banner' })).toBeTruthy()
+  })
+
+  it.each<StoreState>(['SETTING_UP', 'UNDER_REVIEW', 'OPEN', 'REJECTED', 'SUSPENDED'])(
+    'leaves the logo and banner of a store that is %s to Store setup, reading neither',
+    async (storeState) => {
+      signInAdminOnly()
+      vi.spyOn(vendorService, 'getStoreProfile').mockResolvedValue(managedProfile)
+      renderPage({ ...managedAccount, storeState })
+      await settle()
+      expect(screen.getByText('Managed Spice House')).toBeTruthy()
+      expect(screen.queryByText('Store branding')).toBeNull()
+      expect(screen.queryByRole('region', { name: 'Store logo' })).toBeNull()
+      expect(screen.queryByRole('region', { name: 'Home banner' })).toBeNull()
+      expect(vendorImagesService.getImage).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each<[StoreState, string]>([
+    ['OPEN', 'store-details'],
+    ['SETTING_UP', 'delivery'],
+    ['UNDER_REVIEW', 'delivery'],
+    ['REJECTED', 'delivery'],
+    ['SUSPENDED', 'delivery'],
+  ])('offers Edit store setup on a store that is %s, opening %s, while loading and once loaded', async (storeState, section) => {
+    signInAdminOnly()
+    const profileRead = deferred<VendorStoreProfile>()
+    vi.spyOn(vendorService, 'getStoreProfile').mockReturnValueOnce(profileRead.promise)
+    renderPage({ ...managedAccount, storeState })
+
+    const target = () => screen.getByRole('link', { name: 'Edit store setup' }).getAttribute('href')
+    expect(target()).toBe(`/admin/stores/managed-42/setup?section=${section}`)
+    await act(async () => profileRead.resolve(managedProfile))
+    expect(screen.getByText('Managed Spice House')).toBeTruthy()
+    expect(target()).toBe(`/admin/stores/managed-42/setup?section=${section}`)
   })
 
   it('shows the managed fallback copy when loading the managed store profile fails without a message', async () => {

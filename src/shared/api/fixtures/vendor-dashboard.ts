@@ -18,20 +18,13 @@ import {
   demoBillingContextFields,
   demoCatalog,
   demoOrders,
-  demoProfile,
   demoProductImage,
+  demoStoreSetup,
   demoSubscriptions,
   isManagedDemoStore,
 } from './demo-state'
 import { findDemoPlatformVendor } from './platform-vendors'
 import { DEMO_ORDER_ITEMS, DEMO_VENDOR_CONTEXT } from './vendor-dashboard-seed'
-
-function demoStoreSlug(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-}
 
 function envelope<T>(data: T) {
   return { timestamp: new Date().toISOString(), success: true, status: 200, data }
@@ -96,7 +89,6 @@ export function demoVendorContext(vendorId: string | number) {
     if (!platformVendor) {
       throw new ApiError('Store not found.', 404, null, `/v1/vendors/${id}/context`, 'not_found')
     }
-    const isOpen = platformVendor.status === 'ACTIVE' && platformVendor.approval_status === 'APPROVED'
     const onboarding = platformVendor.status === 'INACTIVE'
       ? { status: 'IN_PROGRESS', description: 'Store setup is in progress.', next_step: 4 }
       : DEMO_VENDOR_CONTEXT.onboarding
@@ -105,7 +97,7 @@ export function demoVendorContext(vendorId: string | number) {
       ...DEMO_VENDOR_CONTEXT,
       vendor_id: id,
       business_name: platformVendor.business_name,
-      store_identifier: isOpen ? demoStoreSlug(platformVendor.business_name) : null,
+      store_identifier: demoStoreSetup(id).profile.store_identifier,
       vendor_status: platformVendor.status,
       approval_status: platformVendor.approval_status,
       onboarding,
@@ -127,6 +119,7 @@ export function demoVendorContext(vendorId: string | number) {
   return envelope({
     ...DEMO_VENDOR_CONTEXT,
     vendor_id: id,
+    business_name: demoStoreSetup(id).profile.business_name,
     subscription: { ...DEMO_VENDOR_CONTEXT.subscription, ...subscription },
   })
 }
@@ -281,33 +274,8 @@ export function demoVendorSizes(vendorId: string | number = DEMO_VENDOR_CONTEXT.
   })
 }
 
-/** The vendor record Settings reads, in the shape `GET /v1/vendors/{id}` answers with. */
+/** The vendor record Settings and setup read, in the shape `GET /v1/vendors/{id}` answers with. */
 export function demoVendorStoreProfile(vendorId: string | number) {
   consumeDemoFailure()
-  const id = String(vendorId).trim()
-  const platformVendor = findDemoPlatformVendor(id)
-  if (platformVendor) {
-    const isOpen = platformVendor.status === 'ACTIVE' && platformVendor.approval_status === 'APPROVED'
-    const slug = demoStoreSlug(platformVendor.business_name)
-    const base = demoProfile()
-    const baseAddress = typeof base.business_address === 'object' && base.business_address !== null
-      ? (base.business_address as Record<string, unknown>)
-      : {}
-    return envelope({
-      ...base,
-      vendor_id: id,
-      business_name: platformVendor.business_name,
-      business_type: platformVendor.business_type,
-      owner_name: platformVendor.owner_name,
-      contact_person: platformVendor.owner_name,
-      contact_number: platformVendor.contact_number,
-      communication_email: `${slug}@example.com`,
-      business_address: {
-        ...baseAddress,
-        zipCode: platformVendor.zip_codes[0] ?? baseAddress.zipCode,
-      },
-      store_identifier: isOpen ? slug : null,
-    })
-  }
-  return envelope({ ...demoProfile(), vendor_id: id })
+  return envelope({ ...demoStoreSetup(vendorId).profile, vendor_id: String(vendorId).trim() })
 }

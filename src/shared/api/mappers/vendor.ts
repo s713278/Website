@@ -47,8 +47,10 @@ export function vendorCollectionRows(data: unknown): Record<string, unknown>[] {
 
 export function mapVendorTheme(raw: Record<string, unknown>): StoreTheme | undefined {
   const t = asRecord(raw.theme)
+  // The uploaded logo first: `theme.logo_image` is a copy only a storefront save refreshes, so it
+  // still names the old image after an upload alone.
   const logoImage =
-    (t && httpUrl(t.logo_image)) || httpUrl(raw.thumbnail_image) || httpUrl(raw.logo_image)
+    httpUrl(raw.thumbnail_image) || (t && httpUrl(t.logo_image)) || httpUrl(raw.logo_image)
   const primaryColor = typeof t?.primary_color === 'string' ? t.primary_color : undefined
   const accentColor = typeof t?.accent_color === 'string' ? t.accent_color : undefined
   const backgroundColor = typeof t?.background_color === 'string' ? t.background_color : undefined

@@ -20,7 +20,7 @@
 
 import { ApiError } from '@mithra/api-client'
 import { DEMO_PLATFORM_CATEGORIES, DEMO_PLATFORM_PRODUCTS, resetDemoPlatformCatalog } from './platform-catalog'
-import { findDemoPlatformVendor, type PlatformVendorWire } from './platform-vendors'
+import { findDemoPlatformVendor, resetDemoPlatformVendors, type PlatformVendorWire } from './platform-vendors'
 import {
   DEMO_VENDOR_CATEGORIES,
   DEMO_VENDOR_ORDERS,
@@ -44,12 +44,24 @@ export type DemoCatalog = {
   nextId: number
 }
 
+/** One store's record and settings, as the vendor record, checkout and storefront reads send them. */
+export type DemoStoreSetup = {
+  profile: Row
+  /** `null` until a checkout is saved. */
+  checkout: Row | null
+  /** `null` until store details are saved. */
+  storefront: Row | null
+  /** Whether the store is open: the storefront cannot be read in any other state. */
+  open: boolean
+}
+
 type DemoState = {
   orders: Row[]
   subscriptions: Row[]
   /** Store → its catalog, seeded on first use. See `demoCatalog`. */
   catalogs: Map<string, DemoCatalog>
-  profile: Row
+  /** Store → its record and settings, seeded on first use. See `demoStoreSetup`. */
+  setups: Map<string, DemoStoreSetup>
   /** Set to make the next demo read reject, so error handling is demonstrable. */
   failNextRead: boolean
   billingPhases: Map<string, DemoBillingPhase>
@@ -85,7 +97,7 @@ function seed(): DemoState {
     orders: DEMO_VENDOR_ORDERS.map((row) => ({ ...row })),
     subscriptions: DEMO_VENDOR_SUBSCRIPTIONS.map((row) => ({ ...row })),
     catalogs: new Map(),
-    profile: { ...DEMO_VENDOR_PROFILE },
+    setups: new Map(),
     failNextRead: false,
     billingPhases: new Map(),
     billingCancelRequestedAt: new Map(),
@@ -147,6 +159,7 @@ export function setDemoBillingPhase(vendorId: string, phase: DemoBillingPhase): 
 export function resetDemoState() {
   state = seed()
   resetDemoPlatformCatalog()
+  resetDemoPlatformVendors()
 }
 
 export function demoOrders(): Row[] {
@@ -162,6 +175,18 @@ const REGULAR_STORE = 'regular'
 /** A numeric id names a managed store; every other id is the one regular demo vendor. */
 export function isManagedDemoStore(vendorId: string | number): boolean {
   return /^[1-9]\d*$/.test(String(vendorId).trim())
+}
+
+/** The store an id names in demo state. */
+function demoStoreKey(vendorId: string | number): string {
+  return isManagedDemoStore(vendorId) ? String(vendorId).trim() : REGULAR_STORE
+}
+
+/** The sample vendor behind a managed store, or the 404 its context read answers. */
+function managedDemoVendor(key: string): PlatformVendorWire {
+  const vendor = findDemoPlatformVendor(key)
+  if (!vendor) throw new ApiError('Store not found.', 404, null, `/v1/vendors/${key}`, 'not_found')
+  return vendor
 }
 
 /** A size's price as its list row carries it. */
@@ -251,16 +276,13 @@ function seedManagedCatalog(vendor: PlatformVendorWire): DemoCatalog {
  * context read does.
  */
 export function demoCatalog(vendorId: string | number): DemoCatalog {
-  const managed = isManagedDemoStore(vendorId)
-  const key = managed ? String(vendorId).trim() : REGULAR_STORE
+  const key = demoStoreKey(vendorId)
   const existing = state.catalogs.get(key)
   if (existing) return existing
 
   let catalog: DemoCatalog
-  if (managed) {
-    const vendor = findDemoPlatformVendor(key)
-    if (!vendor) throw new ApiError('Store not found.', 404, null, `/v1/vendors/${key}`, 'not_found')
-    catalog = seedManagedCatalog(vendor)
+  if (key !== REGULAR_STORE) {
+    catalog = seedManagedCatalog(managedDemoVendor(key))
   } else {
     catalog = {
       categories: DEMO_VENDOR_CATEGORIES.map((row) => ({ ...row })),
@@ -273,8 +295,110 @@ export function demoCatalog(vendorId: string | number): DemoCatalog {
   return catalog
 }
 
-export function demoProfile(): Row {
-  return state.profile
+function demoStoreSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+/** A managed store's vendor record. A store that is not open has no `store_identifier` yet. */
+function seedManagedProfile(vendor: PlatformVendorWire, open: boolean): Row {
+  const slug = demoStoreSlug(vendor.business_name)
+  return {
+    ...DEMO_VENDOR_PROFILE,
+    business_name: vendor.business_name,
+    business_type: vendor.business_type,
+    owner_name: vendor.owner_name,
+    contact_person: vendor.owner_name,
+    contact_number: vendor.contact_number,
+    communication_email: `${slug}@example.com`,
+    business_address: { ...(DEMO_VENDOR_PROFILE.business_address as Row), zipCode: vendor.zip_codes[0] },
+    store_identifier: open ? slug : null,
+  }
+}
+
+function seedCheckout(profile: Row): Row {
+  return {
+    fulfillment_type: 'BOTH',
+    order_acceptance_policy: 'AUTO_ACCEPT',
+    delivery_options: {
+      scheduling_strategy: 'FIXED_WINDOW',
+      scheduling_config: { min_delivery_days: 1, max_delivery_days: 2 },
+      shipping_strategy_type: 'ORDER_AMOUNT_THRESHOLD',
+      shipping_config: { delivery_charge: 40, free_delivery_threshold: 500 },
+    },
+    delivery_slots: ['09:00 - 12:00', '16:00 - 19:00'],
+    customer_consent_title: 'Confirm your order',
+    customer_consent_text: 'I have checked the items, the delivery charge and the delivery date.',
+    payment_options: [
+      {
+        type: 'PRE_PAID', label: 'UPI', default: true, display_order: 1,
+        details: {
+          upi_account: `${demoStoreSlug(String(profile.business_name))}@upi`,
+          account_holder_name: profile.owner_name,
+        },
+      },
+      { type: 'CASH_ON_DELIVERY', label: 'Cash on delivery', default: false, display_order: 2 },
+    ],
+  }
+}
+
+/**
+ * An open store's storefront settings. Its WhatsApp number is the demo vendor's: the sample
+ * vendors' own 555 numbers are not Indian mobiles, so Store details would refuse to save them.
+ * The logo and banner stay in `storeImages`, which their own reads answer from.
+ */
+function seedStorefront(profile: Row): Row {
+  const whatsapp = `+91${DEMO_VENDOR_PROFILE.contact_number}`
+  return {
+    business_name: profile.business_name,
+    tagline: 'Made fresh, close to home',
+    business_location: 'Mirdoddi, Telangana',
+    order_whatsapp_number: whatsapp,
+    support_whatsapp_number: whatsapp,
+    instagram_url: demoStoreSlug(String(profile.business_name)).replaceAll('-', '_'),
+    welcome_message: 'Welcome! Browse the shop and order on WhatsApp.',
+    announcement_bar: 'Free delivery on orders above ₹500',
+    hero_badges: ['Local business', 'Order direct'],
+    trust_strip: [
+      { icon: 'shield', title: 'Hygienic & safe', subtitle: 'Prepared with care' },
+      { icon: 'map-pin', title: 'Local business', subtitle: 'Made nearby' },
+    ],
+    theme: {
+      primary_color: '#d97706',
+      accent_color: '#f97316',
+      background_color: '#faf6f1',
+      text_color: '#111827',
+      font_family: 'Poppins',
+      button_shape: 'PILL',
+      card_style: 'SHADOW',
+      theme_preset: 'WARM',
+    },
+  }
+}
+
+/**
+ * One store's record and settings, seeded on first use. A store still setting up has saved no
+ * checkout, and only an open store has storefront settings. An unknown numeric store answers 404,
+ * as the context read does.
+ */
+export function demoStoreSetup(vendorId: string | number): DemoStoreSetup {
+  const key = demoStoreKey(vendorId)
+  const existing = state.setups.get(key)
+  if (existing) return existing
+
+  const vendor = key === REGULAR_STORE ? null : managedDemoVendor(key)
+  const open = !vendor || (vendor.status === 'ACTIVE' && vendor.approval_status === 'APPROVED')
+  const profile = vendor ? seedManagedProfile(vendor, open) : { ...DEMO_VENDOR_PROFILE }
+  const setup: DemoStoreSetup = {
+    profile,
+    checkout: vendor?.status === 'INACTIVE' ? null : seedCheckout(profile),
+    storefront: open ? seedStorefront(profile) : null,
+    open,
+  }
+  state.setups.set(key, setup)
+  return setup
 }
 
 /** The demo vendor's own photo for one product; seeded products start without one. */
@@ -388,8 +512,9 @@ export function updateDemoSizeByPriceId(priceId: string, patch: Row, skuId?: str
  * and an explicit `null` is ignored. Demo must not offer a clear that live cannot perform.
  */
 export function updateDemoProfile(patch: Row) {
+  const { profile } = demoStoreSetup(REGULAR_STORE)
   for (const [key, value] of Object.entries(patch)) {
     if (value == null) continue
-    state.profile[key] = value
+    profile[key] = value
   }
 }

@@ -3,6 +3,7 @@ import {
   isApiError,
   platformService as apiPlatformService,
   pricesService as apiPricesService,
+  socialService as apiSocialService,
   storefrontService as apiStorefrontService,
   vendorsService as apiVendorsService,
   type BusinessTypeQuery,
@@ -72,11 +73,17 @@ import {
   patchDemoSize,
   updateDemoSizePrice,
 } from '../fixtures/vendor-catalog'
-import { demoVendorContext } from '../fixtures/vendor-dashboard'
+import { demoVendorContext, demoVendorStoreProfile } from '../fixtures/vendor-dashboard'
+import {
+  demoCheckoutOptions,
+  demoStorefront,
+  saveDemoCheckoutOptions,
+  saveDemoStorefront,
+} from '../fixtures/vendor-store-setup'
 import { isLiveApi } from '../mode'
 import { demoDelay } from './demo-delay'
 import { demoPage } from './platform-request'
-import { mapVendorStorefrontSettings } from '../mappers/vendor-storefront-settings'
+import { findInstagramLink, mapVendorStorefrontSettings } from '../mappers/vendor-storefront-settings'
 import type { RequestOptions } from '../types'
 
 /** One demo reference page, with the contract's default page size. */
@@ -201,11 +208,33 @@ async function saveStorefront(
   vendorId: number | string,
   input: StorefrontConfigInput,
 ): Promise<void> {
+  if (!isLiveApi()) {
+    await demoDelay()
+    // Demo image URLs are this tab's object URLs, which the request refuses; the upload already stored them.
+    saveDemoStorefront(vendorId, mapStorefrontConfigRequest({ ...input, uploadedLogoUrl: null, uploadedBannerUrl: null }))
+    return
+  }
   await apiVendorsService.saveStorefront(vendorId, mapStorefrontConfigRequest(input))
+  if (!input.instagram.trim()) await removeInstagramLink(vendorId)
+}
+
+/** The storefront save keeps the store's Instagram link when sent none, and refuses an empty one. */
+async function removeInstagramLink(vendorId: number | string): Promise<void> {
+  const link = findInstagramLink((await apiSocialService.listLinks(vendorId)).data)
+  if (link?.id == null) return
+  try {
+    await apiSocialService.deleteLink(vendorId, link.id)
+  } catch (error) {
+    if (!isApiError(error) || error.status !== 404) throw error
+  }
 }
 
 /** Approved-store settings; a failed read must never become a new-store/default config. */
 async function getStorefrontSettings(vendorId: number | string, config: RequestOptions = {}) {
+  if (!isLiveApi()) {
+    await demoRead(config.signal)
+    return mapVendorStorefrontSettings(demoStorefront(vendorId), vendorId)
+  }
   return mapVendorStorefrontSettings(await apiStorefrontService.get(vendorId, config), vendorId)
 }
 
@@ -416,10 +445,13 @@ async function saveCheckoutOptions(
   delivery: CheckoutDeliveryInput,
   payments: CheckoutPaymentInput,
 ): Promise<void> {
-  await apiVendorsService.saveCheckoutOptions(
-    vendorId,
-    mapCheckoutOptionsRequest(delivery, payments),
-  )
+  const body = mapCheckoutOptionsRequest(delivery, payments)
+  if (!isLiveApi()) {
+    await demoDelay()
+    saveDemoCheckoutOptions(vendorId, body)
+    return
+  }
+  await apiVendorsService.saveCheckoutOptions(vendorId, body)
 }
 
 /**
@@ -431,6 +463,10 @@ async function getCheckoutOptions(
   config: RequestOptions = {},
 ): Promise<CheckoutOptionsSnapshot | null> {
   try {
+    if (!isLiveApi()) {
+      await demoRead(config.signal)
+      return mapCheckoutOptionsResponse(demoCheckoutOptions(vendorId))
+    }
     return mapCheckoutOptionsResponse(await apiVendorsService.getCheckoutOptions(vendorId, config))
   } catch (error) {
     if (isApiError(error) && error.status === 404) return null
@@ -443,6 +479,10 @@ async function getVendorProfile(
   vendorId: number | string,
   config: RequestOptions = {},
 ): Promise<VendorProfile> {
+  if (!isLiveApi()) {
+    await demoRead(config.signal)
+    return mapVendorProfile(demoVendorStoreProfile(vendorId))
+  }
   return mapVendorProfile(await apiVendorsService.getById(vendorId, config))
 }
 

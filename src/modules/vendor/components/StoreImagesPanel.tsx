@@ -250,7 +250,7 @@ function StoreImageCard({ vendorId, kind }: { vendorId: string; kind: VendorImag
 /**
  * Store branding images (`THUMBNAIL` logo and `HOMEBANNER` home banner).
  *
- * Shown on Settings in both vendor mode and managed-store mode across every store state.
+ * Shown on a vendor's own Settings in every store state. A managed store's are in Store setup.
  */
 export function StoreImagesPanel({ vendorId }: { vendorId: string }) {
   return (

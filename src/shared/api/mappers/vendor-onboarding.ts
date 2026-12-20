@@ -1117,8 +1117,9 @@ export function mapCheckoutOptionsRequest(
     delivery_slots: delivery.slots
       .filter((slot) => slot.startTime && slot.endTime)
       .map((slot) => `${slot.startTime} - ${slot.endTime}`),
-    customer_consent_title: optionalTrimmed(delivery.consentTitle),
-    customer_consent_text: optionalTrimmed(delivery.consentText),
+    // Sent even when blank: the backend keeps the saved text for a field it is not sent.
+    customer_consent_title: delivery.consentTitle.trim(),
+    customer_consent_text: delivery.consentText.trim(),
     payment_options: enabled.map((option, index) => ({
       type: option.type,
       label: PAYMENT_LABEL[option.type],
