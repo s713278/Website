@@ -1183,24 +1183,24 @@
         /* Mock only. Does not call the API. Profile fields match the create body.
            Template is GET /v1/admin/vendors/catalog-import/template.
            Upload is POST /v1/admin/vendors/{vendor_id}/catalog-import with file. */
-        function vendorDraftSample() {
+        function vendorDraftEmpty() {
             return {
-                business_name: 'SVADA Traditional Foods',
-                description: 'Homemade pickles and podi',
-                business_type: 'Traditional Foods',
-                owner_name: 'Lakshmi Devi',
-                contact_person: 'Lakshmi Devi',
-                contact_number: '9912149001',
-                communication_email: 'lakshmi@example.com',
-                address1: 'H.No 1-23, Main Road',
-                city: 'Mirdoddi',
-                district: 'Siddipet',
-                state: 'Telangana',
-                zipCode: '502108',
-                country: 'India',
-                referred_source: 'FIELD_SALES',
-                referred_by: '1001',
-                fulfillment_type: 'HOME_DELIVERY'
+                business_name: '',
+                description: '',
+                business_type: '',
+                owner_name: '',
+                contact_person: '',
+                contact_number: '',
+                communication_email: '',
+                address1: '',
+                city: '',
+                district: '',
+                state: '',
+                zipCode: '',
+                country: '',
+                referred_source: '',
+                referred_by: '',
+                fulfillment_type: ''
             };
         }
 
@@ -1211,6 +1211,7 @@
             errorResponse: null,
             fileName: '',
             fileText: '',
+            templateDownloaded: false,
             importResponse: null,
             catalogVendor: null,
             catalogId: '',
@@ -1223,13 +1224,18 @@
             restoreFocus: '',
             restoreCaret: null,
             scrollTo: '',
-            fields: vendorDraftSample()
+            addressPin: null,
+            addressSuggestionsOpen: false,
+            addressFilled: false,
+            fields: vendorDraftEmpty()
         };
 
+        /* Columns documented for GET /v1/admin/vendors/catalog-import/template. */
         var CATALOG_TEMPLATE_ROWS = [
-            'category_name,product_name,product_description,sku_name,sku_code,sku_variant,sku_description,image_path,quantity_value,unit,list_price,sale_price,measurement_unit_type',
-            'Pickles,Amla Pickle,Homemade amla pickle,Amla Pickle 500 g,AML-500,Regular,Tangy amla pickle,,500,g,220,200,WEIGHT',
-            'Podi,Gunpowder,Homemade podi,Gunpowder 250 g,GUN-250,Regular,Spiced lentil powder,,250,g,150,140,WEIGHT'
+            'category,product,qty,unit,price,mrp,description,sku_code',
+            'Pickles & Podi,Amla Pickle,500,gr,200,220,Homemade amla pickle,AML-500',
+            'Pickles & Podi,Gunpowder,250,gr,140,150,Homemade podi,GUN-250',
+            'Breakfast Items,Idli,2,pcs,30,30,Soft steamed rice cakes,IDL-2PC'
         ];
 
         var state = { role: 'admin', view: 'overview', managing: null, orderId: null };
@@ -2162,6 +2168,7 @@
             vendorCreateState.errorResponse = null;
             vendorCreateState.fileName = '';
             vendorCreateState.fileText = '';
+            vendorCreateState.templateDownloaded = false;
             vendorCreateState.importResponse = null;
             vendorCreateState.catalogVendor = null;
             vendorCreateState.catalogId = '';
@@ -2171,7 +2178,194 @@
             vendorCreateState.notice = '';
             vendorCreateState.error = '';
             vendorCreateState.errors = {};
-            vendorCreateState.fields = vendorDraftSample();
+            vendorCreateState.addressPin = null;
+            vendorCreateState.addressView = null;
+            vendorCreateState.addressSuggestionsOpen = false;
+            vendorCreateState.addressFilled = false;
+            vendorCreateState.fields = vendorDraftEmpty();
+        }
+
+        /* Sample places for the address map. Selecting one, or dropping the pin near it, fills the address fields. */
+        var ADDRESS_PLACES = [
+            { address1: 'H.No 1-23, Main Road', city: 'Mirdoddi', district: 'Siddipet', state: 'Telangana', zipCode: '502108', country: 'India', lat: 18.0415, lng: 78.8215 },
+            { address1: 'H.No 4-56, Bus Stand Road', city: 'Siddipet', district: 'Siddipet', state: 'Telangana', zipCode: '502103', country: 'India', lat: 18.1018, lng: 78.8520 },
+            { address1: 'Plot 12, Market Road', city: 'Gajwel', district: 'Siddipet', state: 'Telangana', zipCode: '502278', country: 'India', lat: 17.8516, lng: 78.6826 },
+            { address1: 'H.No 8-2-120, Road No. 2', city: 'Hyderabad', district: 'Hyderabad', state: 'Telangana', zipCode: '500034', country: 'India', lat: 17.4239, lng: 78.4483 },
+            { address1: 'Shop 5, Station Road', city: 'Karimnagar', district: 'Karimnagar', state: 'Telangana', zipCode: '505001', country: 'India', lat: 18.4386, lng: 79.1288 },
+            { address1: 'H.No 2-10, Temple Street', city: 'Warangal', district: 'Warangal', state: 'Telangana', zipCode: '506002', country: 'India', lat: 17.9689, lng: 79.5941 }
+        ];
+        var addressMap = null;
+        var addressMarker = null;
+        var addressLeafletLoading = null;
+
+        function addressPlaceLabel(place) {
+            return place.address1 + ', ' + place.city + ', ' + place.district + ', ' + place.state + ' ' + place.zipCode;
+        }
+
+        function addressSuggestions(query) {
+            var text = String(query || '').trim().toLowerCase();
+            if (text.length < 2) return [];
+            return ADDRESS_PLACES.filter(function (place) {
+                return addressPlaceLabel(place).toLowerCase().indexOf(text) >= 0 ||
+                    place.zipCode.indexOf(text) === 0;
+            }).slice(0, 5);
+        }
+
+        function nearestAddressPlace(lat, lng) {
+            var best = ADDRESS_PLACES[0];
+            var bestDistance = Infinity;
+            ADDRESS_PLACES.forEach(function (place) {
+                var distance = Math.pow(place.lat - lat, 2) + Math.pow(place.lng - lng, 2);
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = place;
+                }
+            });
+            return best;
+        }
+
+        function applyAddressPlace(place, pin) {
+            var fields = vendorCreateState.fields;
+            fields.address1 = place.address1;
+            fields.city = place.city;
+            fields.district = place.district;
+            fields.state = place.state;
+            fields.zipCode = place.zipCode;
+            fields.country = place.country;
+            vendorCreateState.addressPin = pin || { lat: place.lat, lng: place.lng };
+            if (!pin) vendorCreateState.addressView = { lat: place.lat, lng: place.lng, zoom: 14 };
+            vendorCreateState.addressSuggestionsOpen = false;
+            vendorCreateState.addressFilled = true;
+            ['address1', 'city', 'district', 'state', 'zipCode', 'country'].forEach(function (key) {
+                delete vendorCreateState.errors[key];
+            });
+        }
+
+        function loadAddressLeaflet() {
+            if (window.L) return Promise.resolve(window.L);
+            if (addressLeafletLoading) return addressLeafletLoading;
+            addressLeafletLoading = new Promise(function (resolve, reject) {
+                var css = document.createElement('link');
+                css.rel = 'stylesheet';
+                css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+                document.head.appendChild(css);
+                var script = document.createElement('script');
+                script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+                script.onload = function () {
+                    if (window.L) resolve(window.L);
+                    else reject(new Error('Map unavailable'));
+                };
+                script.onerror = function () {
+                    addressLeafletLoading = null;
+                    reject(new Error('Map unavailable'));
+                };
+                document.head.appendChild(script);
+            });
+            return addressLeafletLoading;
+        }
+
+        function mountAddressMap() {
+            var el = document.getElementById('vendor-address-map');
+            if (!el) {
+                if (addressMap) {
+                    addressMap.remove();
+                    addressMap = null;
+                    addressMarker = null;
+                }
+                return;
+            }
+            var pin = vendorCreateState.addressPin || { lat: 18.0415, lng: 78.8215 };
+            loadAddressLeaflet().then(function (L) {
+                if (!el.isConnected || document.getElementById('vendor-address-map') !== el) return;
+                if (addressMap) {
+                    addressMap.remove();
+                    addressMap = null;
+                }
+                var view = vendorCreateState.addressView || {
+                    lat: pin.lat,
+                    lng: pin.lng,
+                    zoom: vendorCreateState.addressPin ? 14 : 9
+                };
+                var map = L.map(el, {
+                    scrollWheelZoom: false,
+                    attributionControl: true
+                }).setView([view.lat, view.lng], view.zoom);
+                map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+                map.on('moveend zoomend', function () {
+                    var center = map.getCenter();
+                    vendorCreateState.addressView = { lat: center.lat, lng: center.lng, zoom: map.getZoom() };
+                });
+                addressMap = map;
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+                }).addTo(map);
+                el.querySelectorAll('.leaflet-control-attribution a').forEach(function (link) {
+                    link.target = '_blank';
+                    link.rel = 'noopener';
+                });
+                var icon = L.divIcon({
+                    className: 'role-address-pin',
+                    html: '<span></span>',
+                    iconSize: [22, 22],
+                    iconAnchor: [11, 22]
+                });
+                var marker = L.marker([pin.lat, pin.lng], { draggable: true, icon: icon, title: 'Address pin', keyboard: true }).addTo(map);
+                addressMarker = marker;
+                function choosePin(lat, lng) {
+                    applyAddressPlace(nearestAddressPlace(lat, lng), { lat: lat, lng: lng });
+                    vendorCreateState.addressView = { lat: lat, lng: lng, zoom: Math.max(map.getZoom(), 13) };
+                    vendorCreateState.restoreFocus = 'vc-address1';
+                    render();
+                }
+                map.on('click', function (event) {
+                    choosePin(event.latlng.lat, event.latlng.lng);
+                });
+                marker.on('dragend', function () {
+                    var position = marker.getLatLng();
+                    choosePin(position.lat, position.lng);
+                });
+                setTimeout(function () { map.invalidateSize(); }, 0);
+                var status = document.getElementById('vendor-address-map-status');
+                if (status) status.hidden = true;
+            }).catch(function () {
+                var status = document.getElementById('vendor-address-map-status');
+                if (status && el.isConnected) {
+                    status.hidden = false;
+                    status.textContent = 'The map could not load. Type the address and choose a suggestion, or fill in the fields.';
+                }
+            });
+        }
+
+        function addressPickerHtml() {
+            var value = vendorCreateState.fields.address1 || '';
+            var open = vendorCreateState.addressSuggestionsOpen;
+            var suggestions = open ? addressSuggestions(value) : [];
+            var list = '';
+            if (open && String(value).trim().length >= 2) {
+                list = suggestions.length
+                    ? '<ul class="role-address-suggestions" id="vc-address-suggestions" role="listbox" aria-label="Address suggestions">' +
+                        suggestions.map(function (place, index) {
+                            return '<li role="option"><button type="button" data-address-place="' + ADDRESS_PLACES.indexOf(place) +
+                                '" id="vc-address-option-' + index + '"><strong>' + esc(place.address1) + '</strong><span>' +
+                                esc(place.city + ', ' + place.district + ', ' + place.state + ' ' + place.zipCode) + '</span></button></li>';
+                        }).join('') + '</ul>'
+                    : '<p class="role-address-suggestions role-address-empty">No matching address. Choose a point on the map, or fill in the fields.</p>';
+            }
+            var error = vendorCreateState.errors.address1;
+            return '<div class="role-vendor-field role-vendor-field--wide role-address-picker">' +
+                '<label class="md-field-label" for="vc-address1">Address</label>' +
+                '<input id="vc-address1" class="field" type="text" value="' + esc(value) + '" placeholder="H.No 1-23, Main Road" ' +
+                'autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="' + (suggestions.length ? 'true' : 'false') + '" ' +
+                'aria-controls="vc-address-suggestions" data-vendor-create="address1" aria-describedby="vc-address1-hint' + (error ? ' vc-address1-error' : '') + '"' +
+                (error ? ' aria-invalid="true"' : '') + '>' +
+                '<p class="md-field-hint" id="vc-address1-hint">Type an address and choose a suggestion, or select a point on the map. City, district, state, PIN code and country fill in from it.</p>' +
+                (error ? '<p class="role-field-error" id="vc-address1-error">' + esc(error) + '</p>' : '') +
+                list +
+                '<div class="role-address-map" id="vendor-address-map" role="application" aria-label="Map for choosing the business address"></div>' +
+                '<p class="md-field-hint" id="vendor-address-map-status" hidden>Loading map…</p>' +
+                (vendorCreateState.addressFilled ? '<p class="md-field-hint" role="status">Address details filled from the selected location. You can edit them.</p>' : '') +
+                '</div>';
         }
 
         function vendorCreateField(key, label, options) {
@@ -2188,7 +2382,8 @@
             if (vendorCreateState.createdId) attrs += options.kind === 'select' ? ' disabled' : ' readonly';
             var control;
             if (options.kind === 'textarea') {
-                control = '<textarea' + attrs + ' rows="3">' + esc(value) + '</textarea>';
+                control = '<textarea' + attrs + ' rows="3"' +
+                    (options.placeholder ? ' placeholder="' + esc(options.placeholder) + '"' : '') + '>' + esc(value) + '</textarea>';
             } else if (options.kind === 'select') {
                 control = '<select' + attrs + '>' + options.options.map(function (option) {
                     return '<option value="' + esc(option.value) + '"' + (value === option.value ? ' selected' : '') + '>' +
@@ -2301,6 +2496,7 @@
             link.click();
             link.remove();
             URL.revokeObjectURL(url);
+            vendorCreateState.templateDownloaded = true;
         }
 
         var CATALOG_UNITS = ['Acre', 'dozen', 'gr', 'kg', 'L', 'ml', 'pcs', 'Per Visit', 'Per Wash', 'sqft', 'Time Slot'];
@@ -2329,31 +2525,106 @@
             });
         }
 
-        function catalogUnitErrors(text) {
+        /* Header aliases accepted by POST /v1/admin/vendors/{vendorId}/catalog-import. */
+        var CATALOG_COLUMN_ALIASES = {
+            category: ['category', 'category_name'],
+            product: ['product', 'product_name'],
+            qty: ['qty', 'quantity', 'quantity_value'],
+            unit: ['unit'],
+            price: ['price', 'selling_price', 'sale_price']
+        };
+        var CATALOG_CATEGORIES = ['Pickles & Podi', 'Sweets', 'Breakfast Items', 'Dairy', 'Snacks'];
+
+        function catalogColumnIndex(header, names) {
+            for (var i = 0; i < header.length; i++) {
+                if (names.indexOf(header[i].trim().toLowerCase()) >= 0) return i;
+            }
+            return -1;
+        }
+
+        function catalogCsvReview(text) {
             var rows = parseCatalogCsv(text);
             var allowed = {};
             CATALOG_UNITS.forEach(function (unit) { allowed[unit] = true; });
-            var validList = CATALOG_UNITS.join(', ');
-            if (!rows.length) {
-                return [{ row: 1, field: 'unit', value: '', message: 'The CSV needs a header and one row per SKU.' }];
+            var validUnits = CATALOG_UNITS.join(', ');
+            var knownCategories = {};
+            CATALOG_CATEGORIES.forEach(function (category) { knownCategories[category.toLowerCase()] = true; });
+            var review = { errors: [], accepted: [], fileError: false };
+            if (rows.length < 2) {
+                review.fileError = true;
+                review.errors.push({ row: 1, field: 'file', value: '', message: 'The CSV needs a header and one row per SKU.' });
+                return review;
             }
-            var unitIndex = rows[0].map(function (value) { return value.trim(); }).indexOf('unit');
-            if (unitIndex < 0) {
-                return [{ row: 1, field: 'unit', value: '', message: 'Missing unit column. Valid units: ' + validList }];
+            var header = rows[0].map(function (value) { return String(value).trim(); });
+            var columns = {};
+            var missing = [];
+            Object.keys(CATALOG_COLUMN_ALIASES).forEach(function (name) {
+                columns[name] = catalogColumnIndex(header, CATALOG_COLUMN_ALIASES[name]);
+                if (columns[name] < 0) missing.push(name);
+            });
+            if (missing.length) {
+                review.fileError = true;
+                review.errors.push({
+                    row: 1,
+                    field: missing.join(', '),
+                    value: header.join(','),
+                    message: 'Missing required column' + (missing.length > 1 ? 's' : '') + ': ' + missing.join(', ') +
+                        '. Required columns: category, product, qty, unit, price.'
+                });
+                return review;
             }
-            var errors = [];
+            function cell(row, name) {
+                return String(row[columns[name]] == null ? '' : row[columns[name]]).trim();
+            }
             for (var i = 1; i < rows.length; i++) {
-                var value = String(rows[i][unitIndex] || '').trim();
-                if (!allowed[value]) {
-                    errors.push({
-                        row: i + 1,
-                        field: 'unit',
-                        value: value,
-                        message: "Unsupported unit '" + value + "'. Valid units: " + validList
+                var row = rows[i];
+                var line = i + 1;
+                var rowErrors = [];
+                if (row.length !== header.length) {
+                    rowErrors.push({
+                        row: line,
+                        field: 'row',
+                        value: row.join(','),
+                        message: 'Expected ' + header.length + ' columns but found ' + row.length +
+                            '. Wrap any field containing a comma in double quotes.'
                     });
+                } else {
+                    ['category', 'product', 'qty', 'unit', 'price'].forEach(function (name) {
+                        if (!cell(row, name)) {
+                            rowErrors.push({ row: line, field: name, value: '', message: name + ' is required.' });
+                        }
+                    });
+                    var category = cell(row, 'category');
+                    if (category && !knownCategories[category.toLowerCase()]) {
+                        rowErrors.push({
+                            row: line,
+                            field: 'category',
+                            value: category,
+                            message: "Unknown category '" + category + "'. Valid categories: " + CATALOG_CATEGORIES.join(', ')
+                        });
+                    }
+                    var qty = cell(row, 'qty');
+                    if (qty && !(Number(qty) > 0)) {
+                        rowErrors.push({ row: line, field: 'qty', value: qty, message: 'qty must be a number greater than 0.' });
+                    }
+                    var unit = cell(row, 'unit');
+                    if (unit && !allowed[unit]) {
+                        rowErrors.push({
+                            row: line,
+                            field: 'unit',
+                            value: unit,
+                            message: "Unsupported unit '" + unit + "'. Valid units: " + validUnits
+                        });
+                    }
+                    var price = cell(row, 'price').replace(/₹|rs\.?|,/gi, '').trim();
+                    if (price && !(Number(price) >= 0)) {
+                        rowErrors.push({ row: line, field: 'price', value: cell(row, 'price'), message: 'price must be a number.' });
+                    }
                 }
+                if (rowErrors.length) review.errors = review.errors.concat(rowErrors);
+                else review.accepted.push({ category: cell(row, 'category'), product: cell(row, 'product') });
             }
-            return errors;
+            return review;
         }
 
         function activeCatalogVendor() {
@@ -2380,6 +2651,7 @@
             vendorCreateState.catalogFieldErrors = {};
             vendorCreateState.fileName = '';
             vendorCreateState.fileText = '';
+            vendorCreateState.templateDownloaded = false;
             vendorCreateState.importResponse = null;
             vendorCreateState.imported = false;
             vendorCreateState.error = '';
@@ -2405,11 +2677,24 @@
             return !errors.id && !errors.mobile;
         }
 
-        function catalogImportResponse(errors) {
+        function catalogImportResponse(review) {
             var target = activeCatalogVendor();
             var name = target.name || 'SVADA Traditional Foods';
             var vendorId = target.id;
-            if (errors.length) {
+            var failedRows = {};
+            review.errors.forEach(function (error) { failedRows[error.row] = true; });
+            var rowsFailed = Object.keys(failedRows).length;
+            var products = {};
+            var categories = {};
+            review.accepted.forEach(function (item) {
+                products[item.product] = (products[item.product] || 0) + 1;
+                categories[item.category.toLowerCase()] = true;
+            });
+            var productNames = Object.keys(products);
+            var skuCount = review.accepted.length;
+            var categoryCount = Object.keys(categories).length;
+
+            if (!skuCount) {
                 return {
                     timestamp: '2026-12-07T08:59:37.0566832',
                     success: true,
@@ -2418,19 +2703,57 @@
                         vendor_id: vendorId,
                         vendor_name: name,
                         status: 'FAILED',
-                        message: 'Import completed with row errors - see errors list',
+                        message: review.fileError
+                            ? 'Import failed - check the CSV file'
+                            : 'Import completed with row errors - see errors list',
                         categories_created: 0,
                         categories_existing: 0,
                         products_created: 0,
                         products_existing: 0,
                         total_skus_created: 0,
                         skus_existing: 0,
-                        rows_failed: errors.length,
-                        errors: errors,
+                        rows_failed: rowsFailed,
+                        errors: review.errors,
                         price_entries_created: 0,
                         subscription_plan_entries_created: 0,
-                        summary: 'Import failed: 0 products (0 new), 0 SKUs created, 0 existing skipped, ' + errors.length + ' rows failed',
+                        summary: 'Import failed: 0 products (0 new), 0 SKUs created, 0 existing skipped, ' + rowsFailed + ' rows failed',
                         sku_count_by_product: {}
+                    }
+                };
+            }
+            var details = productNames.map(function (product, index) {
+                return {
+                    type: 'SKU',
+                    name: product,
+                    action: 'CREATED',
+                    id: 818 + index,
+                    message: 'SKU created'
+                };
+            });
+            if (review.errors.length) {
+                return {
+                    timestamp: '2026-12-07T09:05:22.1840273',
+                    success: true,
+                    status: 200,
+                    data: {
+                        vendor_id: vendorId,
+                        vendor_name: name,
+                        status: 'PARTIAL',
+                        message: 'Import completed with row errors - see errors list',
+                        categories_created: 0,
+                        categories_existing: categoryCount,
+                        products_created: productNames.length,
+                        products_existing: 0,
+                        total_skus_created: skuCount,
+                        skus_existing: 0,
+                        rows_failed: rowsFailed,
+                        errors: review.errors,
+                        price_entries_created: skuCount,
+                        subscription_plan_entries_created: 0,
+                        summary: 'Import partial: ' + productNames.length + ' products (' + productNames.length + ' new), ' +
+                            skuCount + ' SKUs created, 0 existing skipped, ' + rowsFailed + ' rows failed',
+                        sku_count_by_product: products,
+                        details: details
                     }
                 };
             }
@@ -2444,23 +2767,18 @@
                     status: 'SUCCESS',
                     message: 'Vendor catalog imported successfully',
                     categories_created: 0,
-                    categories_existing: 2,
-                    products_created: 1,
-                    products_existing: 1,
-                    total_skus_created: 1,
-                    skus_existing: 1,
+                    categories_existing: categoryCount,
+                    products_created: productNames.length,
+                    products_existing: 0,
+                    total_skus_created: skuCount,
+                    skus_existing: 0,
                     rows_failed: 0,
-                    price_entries_created: 1,
+                    price_entries_created: skuCount,
                     subscription_plan_entries_created: 0,
-                    summary: 'Import success: 2 products (1 new), 1 SKUs created, 1 existing skipped, 0 rows failed',
-                    sku_count_by_product: { 'Idli 2 Pcs': 1, 'Mango Pickle': 1 },
-                    details: [{
-                        type: 'SKU',
-                        name: 'Idli 2 Pcs 2 pcs',
-                        action: 'EXISTING',
-                        id: 818,
-                        message: 'SKU already exists - skipped'
-                    }]
+                    summary: 'Import success: ' + productNames.length + ' products (' + productNames.length + ' new), ' +
+                        skuCount + ' SKUs created, 0 existing skipped, 0 rows failed',
+                    sku_count_by_product: products,
+                    details: details
                 }
             };
         }
@@ -2483,8 +2801,8 @@
                 vendorCreateState.restoreFocus = 'vendor-catalog-file';
                 return;
             }
-            vendorCreateState.importResponse = catalogImportResponse(catalogUnitErrors(vendorCreateState.fileText));
-            vendorCreateState.imported = vendorCreateState.importResponse.data.status === 'SUCCESS';
+            vendorCreateState.importResponse = catalogImportResponse(catalogCsvReview(vendorCreateState.fileText));
+            vendorCreateState.imported = vendorCreateState.importResponse.data.status !== 'FAILED';
             vendorCreateState.scrollTo = 'vendor-import-result';
         }
 
@@ -2510,6 +2828,7 @@
             var body = vendorCreateState.importResponse && vendorCreateState.importResponse.data;
             if (!body) return '';
             var failed = body.status === 'FAILED';
+            var partial = body.status === 'PARTIAL';
             var stats = failed
                 ? '<div><dt>Rows failed</dt><dd>' + esc(body.rows_failed) + '</dd></div>' +
                     '<div><dt>Products</dt><dd>' + esc(body.products_created) + '</dd></div>' +
@@ -2518,27 +2837,29 @@
                     '<div><dt>SKUs created</dt><dd>' + esc(body.total_skus_created) + '</dd></div>' +
                     '<div><dt>Prices</dt><dd>' + esc(body.price_entries_created) + '</dd></div>' +
                     '<div><dt>Rows failed</dt><dd>' + esc(body.rows_failed) + '</dd></div>';
-            var errorRows = failed && body.errors
-                ? '<div class="dash-table-wrap"><table class="dash-table role-import-errors"><thead><tr><th>Row</th><th>Field</th><th>Value</th><th>Message</th></tr></thead><tbody>' +
+            var errorRows = body.errors && body.errors.length
+                ? '<h4 class="role-import-title">Rows with errors</h4>' +
+                    '<div class="dash-table-wrap"><table class="dash-table role-import-errors"><thead><tr><th>Row</th><th>Field</th><th>Value</th><th>Message</th></tr></thead><tbody>' +
                     body.errors.map(function (item) {
                         return '<tr><td>' + esc(item.row) + '</td><td>' + esc(item.field) + '</td><td>' + esc(item.value) +
                             '</td><td>' + esc(item.message) + '</td></tr>';
                     }).join('') + '</tbody></table></div>'
                 : '';
-            var skuCounts = !failed && body.sku_count_by_product
-                ? '<ul class="role-import-details">' + Object.keys(body.sku_count_by_product).map(function (product) {
+            var skuCounts = !failed && body.sku_count_by_product && Object.keys(body.sku_count_by_product).length
+                ? '<h4 class="role-import-title">SKUs by product</h4><ul class="role-import-details">' + Object.keys(body.sku_count_by_product).map(function (product) {
                     return '<li><span class="role-import-kind">Product</span><span>' + esc(product) +
                         '</span><span class="role-import-action">' + esc(body.sku_count_by_product[product]) + '</span></li>';
                 }).join('') + '</ul>'
                 : '';
-            var details = !failed && body.details
-                ? '<ul class="role-import-details">' + body.details.map(function (item) {
+            var details = !failed && body.details && body.details.length
+                ? '<h4 class="role-import-title">Imported items</h4><ul class="role-import-details">' + body.details.map(function (item) {
                     return '<li><span class="role-import-kind">' + esc(item.type) + '</span><span>' + esc(item.name) +
                         '</span><span class="role-import-action">' + esc(item.action) + '</span></li>';
                 }).join('') + '</ul>'
                 : '';
-            return '<section class="role-vendor-sheet role-import-result' + (failed ? ' is-error' : '') +
-                '" id="vendor-import-result" role="' + (failed ? 'alert' : 'status') + '">' +
+            var stateClass = failed ? ' is-error' : partial ? ' is-partial' : '';
+            return '<section class="role-vendor-sheet role-import-result' + stateClass +
+                '" id="vendor-import-result" role="' + (failed || partial ? 'alert' : 'status') + '">' +
                 '<p class="role-kicker">' + esc(body.status) + '</p><h3>' + esc(body.message) + '</h3>' +
                 '<p class="dash-lead">' + esc(body.summary) + '</p><dl class="role-import-stats">' + stats + '</dl>' +
                 errorRows + skuCounts + details + responseFold(vendorCreateState.importResponse) + '</section>';
@@ -2570,14 +2891,19 @@
                 : '';
             return '<div class="role-vendor-create"><button type="button" class="dash-text-link role-vendor-back" data-vendor-action="list">All vendors</button>' +
                 '<section class="role-vendor-sheet" id="vendor-catalog-import">' +
-                '<h2>Import catalog</h2><p class="dash-lead">Enter the vendor id and mobile from the created profile, then choose the CSV.</p>' +
+                '<h2>Import catalog</h2><p class="dash-lead">Enter the vendor id and mobile from the created profile, download the template, prepare the catalog, then upload the CSV.</p>' +
                 '<div class="role-vendor-grid">' +
                 catalogIdentityField('id', 'catalog-vendor-id', 'Vendor id', idValue, 'From the profile response, for example 647.') +
                 catalogIdentityField('mobile', 'catalog-vendor-mobile', 'Mobile number', mobileValue, '10-digit mobile on that profile.') +
                 '</div>' +
                 (matched ? '<p class="md-field-hint">Store: ' + esc(match.business_name) + '</p>' : '') +
+                '<ol class="role-steps role-import-steps" aria-label="Catalog import steps">' +
+                '<li class="' + (vendorCreateState.templateDownloaded ? 'is-done' : 'is-current') + '"><span aria-hidden="true">1</span>Download the template</li>' +
+                '<li class="' + (vendorCreateState.fileName ? 'is-done' : vendorCreateState.templateDownloaded ? 'is-current' : '') + '"><span aria-hidden="true">2</span>Prepare the catalog</li>' +
+                '<li class="' + (vendorCreateState.importResponse ? 'is-done' : vendorCreateState.fileName ? 'is-current' : '') + '"><span aria-hidden="true">3</span>Upload the CSV</li>' +
+                '</ol>' +
                 '<div class="role-import-actions"><button type="button" class="btn btn-secondary" data-vendor-action="template">Download sample CSV</button></div>' +
-                '<p class="md-field-hint">The sample uses unit g, which the import rejects. Use gr, kg, ml, or pcs.</p>' +
+                '<p class="md-field-hint">Required columns: category, product, qty, unit, price. Optional columns: mrp, description, sku_code.</p>' +
                 '<div class="role-drop"><input id="vendor-catalog-file" type="file" accept=".csv,text/csv" aria-label="Catalog CSV" data-vendor-catalog-file>' +
                 '<p>Drop a CSV here, or choose a file</p><p class="role-drop-file">' + esc(fileLabel) + '</p></div>' +
                 clearFile + catalogError +
@@ -2601,7 +2927,7 @@
                 : '';
             var form = '<form class="role-vendor-form" data-query="vendor-create" novalidate><div class="role-vendor-sheet">' +
                 '<p class="role-section-label">Business</p><div class="role-vendor-grid">' +
-                vendorCreateField('business_name', 'Business name', { required: true, autocomplete: 'organization' }) +
+                vendorCreateField('business_name', 'Business name', { required: true, autocomplete: 'organization', placeholder: 'SVADA Traditional Foods' }) +
                 vendorCreateField('business_type', 'Business type', {
                     required: true,
                     kind: 'select',
@@ -2616,31 +2942,34 @@
                         { value: 'Agriculture', label: 'Agriculture' }
                     ]
                 }) +
-                vendorCreateField('description', 'Description', { kind: 'textarea', wide: true }) +
+                vendorCreateField('description', 'Description', { kind: 'textarea', wide: true, placeholder: 'Homemade pickles and podi' }) +
                 '</div><p class="role-section-label">Contact</p><div class="role-vendor-grid">' +
-                vendorCreateField('owner_name', 'Owner name', { required: true, autocomplete: 'name' }) +
-                vendorCreateField('contact_person', 'Contact person', { required: true, autocomplete: 'name' }) +
+                vendorCreateField('owner_name', 'Owner name', { required: true, autocomplete: 'name', placeholder: 'Lakshmi Devi' }) +
+                vendorCreateField('contact_person', 'Contact person', { required: true, autocomplete: 'name', placeholder: 'Lakshmi Devi' }) +
                 vendorCreateField('contact_number', 'Contact number', {
                     required: true,
                     inputmode: 'numeric',
                     maxlength: '10',
                     autocomplete: 'tel',
-                    hint: '10-digit mobile number, starting with 6, 7, 8, or 9.'
+                    placeholder: '9912149002',
+                    hint: '10-digit mobile number, starting with 6, 7, 8, or 9. 9912149001 shows the duplicate-profile error.'
                 }) +
-                vendorCreateField('communication_email', 'Email', { type: 'email', autocomplete: 'email' }) +
+                vendorCreateField('communication_email', 'Email', { type: 'email', autocomplete: 'email', placeholder: 'lakshmi@example.com' }) +
                 '</div><p class="role-section-label">Address</p><div class="role-vendor-grid">' +
-                vendorCreateField('address1', 'Address', { wide: true, autocomplete: 'address-line1' }) +
-                vendorCreateField('city', 'City', { autocomplete: 'address-level2' }) +
-                vendorCreateField('district', 'District') +
-                vendorCreateField('state', 'State', { autocomplete: 'address-level1' }) +
-                vendorCreateField('zipCode', 'PIN code', { inputmode: 'numeric', maxlength: '6', autocomplete: 'postal-code', hint: '6-digit PIN code.' }) +
-                vendorCreateField('country', 'Country', { autocomplete: 'country-name' }) +
+                addressPickerHtml() +
+                vendorCreateField('city', 'City', { autocomplete: 'address-level2', placeholder: 'Mirdoddi' }) +
+                vendorCreateField('district', 'District', { placeholder: 'Siddipet' }) +
+                vendorCreateField('state', 'State', { autocomplete: 'address-level1', placeholder: 'Telangana' }) +
+                vendorCreateField('zipCode', 'PIN code', { inputmode: 'numeric', maxlength: '6', autocomplete: 'postal-code', placeholder: '502108', hint: '6-digit PIN code.' }) +
+                vendorCreateField('country', 'Country', { autocomplete: 'country-name', placeholder: 'India' }) +
                 '</div><p class="role-section-label">Referral</p><div class="role-vendor-grid">' +
                 vendorCreateField('referred_source', 'Referred source', {
                     kind: 'select',
                     options: [
                         { value: '', label: 'Choose a source' },
-                        { value: 'FIELD_SALES', label: 'Field sales' }
+                        { value: 'FIELD_SALES', label: 'Field sales' },
+                        { value: 'REFERRAL', label: 'Referral' },
+                        { value: 'WALK_IN', label: 'Walk-in' }
                     ]
                 }) +
                 vendorCreateField('referred_by', 'Referred by', { inputmode: 'numeric', placeholder: '1001', hint: 'Referrer id, for example 1001.' }) +
@@ -2797,6 +3126,7 @@
                     editor.scrollIntoView({ block: 'start' });
                 }
             }
+            mountAddressMap();
             if (vendorCreateState.scrollTo) {
                 var scrollId = vendorCreateState.scrollTo;
                 vendorCreateState.scrollTo = '';
@@ -2864,6 +3194,14 @@
                 render();
                 return;
             }
+            var addressOption = event.target.closest('[data-address-place]');
+            if (addressOption) {
+                var place = ADDRESS_PLACES[Number(addressOption.getAttribute('data-address-place'))];
+                if (place) applyAddressPlace(place);
+                vendorCreateState.restoreFocus = 'vc-address1';
+                render();
+                return;
+            }
             var vendorButton = event.target.closest('[data-vendor-action]');
             if (vendorButton && !vendorButton.disabled) {
                 var vendorAction = vendorButton.getAttribute('data-vendor-action');
@@ -2902,6 +3240,7 @@
                 }
                 if (vendorAction === 'template') {
                     downloadCatalogTemplate();
+                    render();
                     return;
                 }
                 if (vendorAction === 'clear-file') {
@@ -2972,6 +3311,42 @@
             }
             onCatalogClick(event);
         });
+        document.getElementById('role-panel').addEventListener('keydown', function (event) {
+            if (event.target.id !== 'vc-address1') return;
+            var options = Array.prototype.slice.call(document.querySelectorAll('[data-address-place]'));
+            if (event.key === 'Escape') {
+                vendorCreateState.addressSuggestionsOpen = false;
+                vendorCreateState.restoreFocus = 'vc-address1';
+                render();
+                return;
+            }
+            if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && options.length) {
+                event.preventDefault();
+                var target = event.key === 'ArrowDown' ? options[0] : options[options.length - 1];
+                target.focus();
+                return;
+            }
+            if (event.key === 'Enter' && options.length && vendorCreateState.addressSuggestionsOpen) {
+                event.preventDefault();
+                options[0].click();
+            }
+        });
+        document.getElementById('role-panel').addEventListener('keydown', function (event) {
+            var option = event.target.closest && event.target.closest('[data-address-place]');
+            if (!option) return;
+            var options = Array.prototype.slice.call(document.querySelectorAll('[data-address-place]'));
+            var index = options.indexOf(option);
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                var next = event.key === 'ArrowDown' ? Math.min(index + 1, options.length - 1) : index - 1;
+                if (next < 0) document.getElementById('vc-address1').focus();
+                else options[next].focus();
+            } else if (event.key === 'Escape') {
+                vendorCreateState.addressSuggestionsOpen = false;
+                vendorCreateState.restoreFocus = 'vc-address1';
+                render();
+            }
+        });
         document.getElementById('role-panel').addEventListener('input', function (event) {
             var catalogIdentity = event.target.getAttribute && event.target.getAttribute('data-vendor-catalog-field');
             if (catalogIdentity) {
@@ -2989,6 +3364,10 @@
             var createField = event.target.getAttribute && event.target.getAttribute('data-vendor-create');
             if (createField && event.target.tagName !== 'SELECT') {
                 vendorCreateState.fields[createField] = event.target.value;
+                if (createField === 'address1') {
+                    vendorCreateState.addressSuggestionsOpen = true;
+                    vendorCreateState.addressFilled = false;
+                }
                 if (vendorCreateState.errors[createField]) delete vendorCreateState.errors[createField];
                 if (createField === 'contact_number') vendorCreateState.errorResponse = null;
                 vendorCreateState.restoreFocus = event.target.id;

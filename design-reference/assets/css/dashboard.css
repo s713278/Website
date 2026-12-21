@@ -2381,6 +2381,88 @@ body.dash-pay-open {
   background: color-mix(in srgb, var(--md-danger) 8%, #fff);
 }
 
+.role-import-result.is-partial {
+  border-color: color-mix(in srgb, var(--md-warning) 55%, var(--md-border));
+}
+
+.role-import-result.is-partial .role-kicker {
+  color: color-mix(in srgb, var(--md-warning) 75%, var(--md-ink));
+}
+
+.role-import-steps {
+  margin-top: 1rem;
+}
+
+.role-address-picker {
+  position: relative;
+}
+
+.role-address-suggestions {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0.25rem;
+  border: 1px solid var(--md-border);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  box-shadow: var(--shadow-sm);
+}
+
+.role-address-suggestions button {
+  display: grid;
+  gap: 0.15rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.65rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.role-address-suggestions button:hover,
+.role-address-suggestions button:focus-visible {
+  background: var(--md-green-soft);
+}
+
+.role-address-suggestions strong {
+  font-size: var(--fs-sm);
+  color: var(--md-ink);
+}
+
+.role-address-suggestions span,
+.role-address-empty {
+  font-size: var(--fs-xs);
+  color: var(--md-muted);
+}
+
+.role-address-empty {
+  padding: 0.65rem;
+}
+
+.role-address-map {
+  position: relative;
+  z-index: 0;
+  height: 16rem;
+  margin-top: 0.65rem;
+  overflow: hidden;
+  border: 1px solid var(--md-border);
+  border-radius: var(--radius-lg);
+  background: var(--md-surface-alt);
+}
+
+.role-address-pin span {
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: 2px;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  background: var(--md-green, #059669);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 35%);
+  transform: rotate(-45deg);
+}
+
 .role-import-result.is-error .role-response {
   border-color: color-mix(in srgb, var(--md-danger) 35%, var(--md-border));
 }
