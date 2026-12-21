@@ -242,6 +242,14 @@ body.landing-page {
   margin-bottom: 1.25rem;
 }
 
+.hero-sell-models {
+  margin: 0 0 1.1rem;
+  max-width: 34rem;
+  color: var(--md-green-deep);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
 .trust-row {
   display: flex;
   flex-wrap: wrap;
