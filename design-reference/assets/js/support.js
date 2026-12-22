@@ -6,7 +6,7 @@
 
   var PHONE = '917207200863';
   var DISPLAY = '+91 72072 00863';
-  var DEMO_URL = 'https://dev.mithradirect.com/stores/srk_store';
+  var DEMO_URL = 'demo-stores.html';
   var ICONS = {
     setup: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" d="M5 7h14M5 12h14M5 17h10"/></svg>',
     store: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 10l8-6 8 6"/><path d="M6 10v8h12v-8"/><path d="M10 18v-5h4v5"/></svg>',
@@ -26,8 +26,8 @@
       id: 'demo',
       icon: 'store',
       label: 'Demo',
-      answer: 'Open the live sample store and browse it as a customer. It is SRK Traditional Foods and Pickles.',
-      link: { href: DEMO_URL, label: 'Open the demo', external: true },
+      answer: 'Open Demo Stores and pick a live shop like yours. Browse it as a customer. No login needed.',
+      link: { href: DEMO_URL, label: 'See demo stores' },
       reason: 'Demo'
     },
     {
