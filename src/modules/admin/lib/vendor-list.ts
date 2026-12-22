@@ -90,6 +90,7 @@ const IST_DATE_FORMAT = new Intl.DateTimeFormat('en-IN', {
 
 const DMY_PATTERN = /^(\d{2})-(\d{2})-(\d{4})$/
 const YMD_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
+const NAIVE_ISO_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/
 
 export function formatVendorPhone(raw: string | null): string | null {
   return formatIndianPhone(raw, { withCountryCode: true })
@@ -121,6 +122,14 @@ export function formatVendorJoinedDate(value: string | null): string | null {
   const ymd = YMD_PATTERN.exec(trimmed)
   if (ymd) {
     const date = validCalendarUtc(Number(ymd[1]), Number(ymd[2]), Number(ymd[3]))
+    if (date) return UTC_DATE_FORMAT.format(date)
+  }
+
+  // Backend timestamps such as 2026-12-10T21:57:40.167855 carry no zone. Keep that
+  // calendar day; parsing them as local/UTC and then formatting in IST can move the date.
+  const naiveIso = NAIVE_ISO_PATTERN.exec(trimmed)
+  if (naiveIso) {
+    const date = validCalendarUtc(Number(naiveIso[1]), Number(naiveIso[2]), Number(naiveIso[3]))
     if (date) return UTC_DATE_FORMAT.format(date)
   }
 
