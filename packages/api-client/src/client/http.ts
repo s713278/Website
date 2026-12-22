@@ -118,6 +118,9 @@ function withFlags(config?: RequestConfig): AxiosRequestConfig {
   if (config?.headers) {
     next.headers = config.headers;
   }
+  if (config?.responseType) {
+    next.responseType = config.responseType;
+  }
   return next;
 }
 

@@ -22,7 +22,7 @@ through an OpenAPI/Axios integration.
 | Customer storefront | `src/modules/storefront` | `/stores`, `/cart`, `/checkout`, `/orders` |
 | Vendor tools | `src/modules/vendor` | `/vendor`, `/vendor/plan`, `/vendor/orders`, `/vendor/products`, `/vendor/storefront`, `/vendor/settings` |
 | Vendor onboarding | `src/modules/vendor` | `/onboarding`, `/onboarding/preview/:draftSlug` |
-| Admin dashboard | `src/modules/admin` | `/admin`, `/admin/overview`, `/admin/products`, `/admin/categories`, `/admin/vendors`, `/admin/stores/:vendorId/*` |
+| Admin dashboard | `src/modules/admin` | `/admin`, `/admin/overview`, `/admin/products`, `/admin/categories`, `/admin/vendors`, `/admin/vendors/catalog`, `/admin/stores/:vendorId/*` |
 | Authentication | `src/shared/auth` | `/login`, `/vendor/login`, `/register` (redirect) |
 | Development billing preview | `src/modules/vendor` | `/dev/vendor-billing` (development only) |
 
@@ -300,7 +300,8 @@ demo-only tooling and are not the login UI. Their demo credentials are:
 | `/admin/overview` | Platform counts with a backing read, one read each: vendors, categories, products; a failed count shows as unavailable. Vendor counts by store state and orders today wait on the backend (API_GAPS) |
 | `/admin/products` | Platform products of one platform category: search and category select under the category's counts (products, need a photo, need features; each need count is also its filter), paging; a row opens the product editor (photo, description and features; a chosen photo is previewed, can be undone or chosen again, and uploads with Save before the text) |
 | `/admin/categories` | Platform categories, read once: search by name, counts (categories, need an image, need a description; each need count is also its filter), paging in the browser; edit a category's image and description |
-| `/admin/vendors` | Every vendor on the platform, read-only, as store, area and store state: search by business name, paging; no vendor total (Overview has it). No plan column yet (API_GAPS). A store row opens that managed store |
+| `/admin/vendors` | Every vendor on the platform, read-only, as store, area and store state: search by business name, paging; no vendor total (Overview has it). No plan column yet (API_GAPS). A store row opens that managed store; header includes **Import catalog** linking to `/admin/vendors/catalog` |
+| `/admin/vendors/catalog` | Import catalog (ADMIN role only): catalog template download (`vendor-catalog-import-template.csv`) and CSV format guidance, linked from `/admin/vendors` with list state preserved |
 | `/admin/stores/:vendorId/*` | Managed store (ADMIN role only): the vendor dashboard's overview, orders, customers, products, storefront and settings pages for any store, under an amber banner with **Back to all stores**; no Plan |
 | `/admin/stores/:vendorId/setup` | Managed store **Store setup**, edited one section at a time (`?section=`): categories, products, sizes, delivery, payments and store details; locks and unsaved edits are in [SESSION.md](./docs/SESSION.md#managed-setup-adminstoresvendoridsetup) |
 

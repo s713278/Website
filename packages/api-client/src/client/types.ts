@@ -28,5 +28,6 @@ export type RequestConfig = {
   skipRefresh?: boolean;
   headers?: Record<string, string>;
   params?: Record<string, unknown>;
+  responseType?: 'json' | 'text' | 'blob';
   signal?: AbortSignal;
 };

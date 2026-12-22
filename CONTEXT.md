@@ -105,6 +105,15 @@ while keeping the administrator's own identity. **Platform membership** and bill
 vendor's own sign-in.
 _Avoid_: impersonation, mimic, act-as, spoofed vendor
 
+**Catalog import**:
+The act of an **administrator** adding **vendor categories**, **vendor products**, and **sizes** to
+an existing store in bulk from a CSV file, without signing in as the vendor.
+_Avoid_: bulk upload, vendor onboarding import, product upload
+
+**Catalog template**:
+The downloadable sample CSV showing the columns and example rows expected by **catalog import**.
+_Avoid_: sample file, import sheet, product CSV
+
 ### Modes
 
 **Live API**:
