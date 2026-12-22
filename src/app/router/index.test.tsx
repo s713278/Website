@@ -478,6 +478,7 @@ describe('managed store routes (/admin/stores/:vendorId/*)', () => {
           approvalStatus: 'APPROVED',
           subscriptionStatus: 'ACTIVE',
           createdAt: '05-01-2026',
+          liveAt: '08-01-2026',
           areas: ['560038'],
         },
       ],

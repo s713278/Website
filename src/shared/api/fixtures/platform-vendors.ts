@@ -11,7 +11,8 @@ export type PlatformVendorWire = {
   status: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED'
   approval_status: 'PENDING' | 'APPROVED' | 'REJECTED'
   subscription_status: 'ACTIVE' | 'TRIAL_ACTIVE' | 'TRIAL_EXPIRED' | 'EXPIRED' | 'HALTED' | 'CANCELLED' | null
-  create_date: string
+  created_date: string
+  live_at_date: string | null
   zip_codes: string[]
 }
 
@@ -25,7 +26,8 @@ export const DEMO_PLATFORM_VENDORS: PlatformVendorWire[] = [
     status: 'ACTIVE',
     approval_status: 'APPROVED',
     subscription_status: 'ACTIVE',
-    create_date: '05-01-2026',
+    created_date: '2026-01-05T10:15:00',
+    live_at_date: '2026-01-08T18:00:00',
     zip_codes: ['560038'],
   },
   {
@@ -37,7 +39,8 @@ export const DEMO_PLATFORM_VENDORS: PlatformVendorWire[] = [
     status: 'ACTIVE',
     approval_status: 'APPROVED',
     subscription_status: 'TRIAL_ACTIVE',
-    create_date: '14-01-2026',
+    created_date: '2026-01-14T11:20:00',
+    live_at_date: '2026-01-16T09:30:00',
     zip_codes: ['560001', '560025'],
   },
   {
@@ -49,7 +52,8 @@ export const DEMO_PLATFORM_VENDORS: PlatformVendorWire[] = [
     status: 'ACTIVE',
     approval_status: 'PENDING',
     subscription_status: 'TRIAL_ACTIVE',
-    create_date: '29-01-2026',
+    created_date: '2026-01-29T08:05:00',
+    live_at_date: null,
     zip_codes: ['560043'],
   },
   {
@@ -61,7 +65,8 @@ export const DEMO_PLATFORM_VENDORS: PlatformVendorWire[] = [
     status: 'INACTIVE',
     approval_status: 'PENDING',
     subscription_status: null,
-    create_date: '04-02-2026',
+    created_date: '2026-02-04T14:40:00',
+    live_at_date: null,
     zip_codes: ['560076'],
   },
   {
@@ -73,7 +78,8 @@ export const DEMO_PLATFORM_VENDORS: PlatformVendorWire[] = [
     status: 'ACTIVE',
     approval_status: 'APPROVED',
     subscription_status: 'ACTIVE',
-    create_date: '18-02-2026',
+    created_date: '2026-02-18T16:10:00',
+    live_at_date: '2026-02-20T12:00:00',
     zip_codes: ['560011'],
   },
   {
@@ -85,7 +91,8 @@ export const DEMO_PLATFORM_VENDORS: PlatformVendorWire[] = [
     status: 'SUSPENDED',
     approval_status: 'REJECTED',
     subscription_status: 'HALTED',
-    create_date: '03-03-2026',
+    created_date: '2026-03-03T09:25:00',
+    live_at_date: null,
     zip_codes: ['560034'],
   },
   {
@@ -97,7 +104,8 @@ export const DEMO_PLATFORM_VENDORS: PlatformVendorWire[] = [
     status: 'ACTIVE',
     approval_status: 'APPROVED',
     subscription_status: 'EXPIRED',
-    create_date: '19-03-2026',
+    created_date: '2026-03-19T13:00:00',
+    live_at_date: '2026-03-21T10:45:00',
     zip_codes: ['560017'],
   },
   {
@@ -109,7 +117,8 @@ export const DEMO_PLATFORM_VENDORS: PlatformVendorWire[] = [
     status: 'ACTIVE',
     approval_status: 'REJECTED',
     subscription_status: 'CANCELLED',
-    create_date: '02-04-2026',
+    created_date: '2026-04-02T07:50:00',
+    live_at_date: null,
     zip_codes: ['560004'],
   },
   {
@@ -121,7 +130,8 @@ export const DEMO_PLATFORM_VENDORS: PlatformVendorWire[] = [
     status: 'ACTIVE',
     approval_status: 'APPROVED',
     subscription_status: 'ACTIVE',
-    create_date: '15-04-2026',
+    created_date: '2026-04-15T19:15:00',
+    live_at_date: '2026-04-18T11:05:00',
     zip_codes: ['560066'],
   },
   {
@@ -133,7 +143,8 @@ export const DEMO_PLATFORM_VENDORS: PlatformVendorWire[] = [
     status: 'INACTIVE',
     approval_status: 'PENDING',
     subscription_status: 'TRIAL_ACTIVE',
-    create_date: '27-04-2026',
+    created_date: '2026-04-27T12:30:00',
+    live_at_date: null,
     zip_codes: ['560078'],
   },
   {
@@ -145,7 +156,8 @@ export const DEMO_PLATFORM_VENDORS: PlatformVendorWire[] = [
     status: 'ACTIVE',
     approval_status: 'PENDING',
     subscription_status: 'TRIAL_EXPIRED',
-    create_date: '11-05-2026',
+    created_date: '2026-05-11T15:55:00',
+    live_at_date: null,
     zip_codes: ['560040'],
   },
   {
@@ -157,7 +169,8 @@ export const DEMO_PLATFORM_VENDORS: PlatformVendorWire[] = [
     status: 'SUSPENDED',
     approval_status: 'APPROVED',
     subscription_status: 'EXPIRED',
-    create_date: '24-05-2026',
+    created_date: '2026-05-24T18:20:00',
+    live_at_date: '2026-05-26T09:00:00',
     zip_codes: ['560095'],
   },
 ]

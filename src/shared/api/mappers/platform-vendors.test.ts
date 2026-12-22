@@ -22,7 +22,8 @@ describe('platform vendor list mapping', () => {
           status: 'ACTIVE',
           approval_status: 'APPROVED',
           subscription_status: 'ACTIVE',
-          create_date: '15-01-2026',
+          created_date: '15-01-2026',
+          live_at_date: '2026-01-16T10:00:00',
           zip_codes: ['560038', '560025'],
         }],
         page_number: 2,
@@ -43,6 +44,7 @@ describe('platform vendor list mapping', () => {
         approvalStatus: 'APPROVED',
         subscriptionStatus: 'ACTIVE',
         createdAt: '15-01-2026',
+        liveAt: '2026-01-16T10:00:00',
         areas: ['560038', '560025'],
       }],
       page: 2,
@@ -66,6 +68,7 @@ describe('platform vendor list mapping', () => {
             status: '',
             subscription: { status: 'TRIAL_ACTIVE' },
             created_at: '2026-02-04T09:15:00Z',
+            live_at: '2026-02-05T11:00:00Z',
             zip_codes: '560043, 560076',
           },
           { vendor_id: 9007, business_name: 'Sample Oils', zip_codes: [560011, ' ', null] },
@@ -87,6 +90,7 @@ describe('platform vendor list mapping', () => {
         approvalStatus: null,
         subscriptionStatus: null,
         createdAt: null,
+        liveAt: null,
         areas: [],
       },
       {
@@ -99,6 +103,7 @@ describe('platform vendor list mapping', () => {
         approvalStatus: null,
         subscriptionStatus: 'TRIAL_ACTIVE',
         createdAt: '2026-02-04T09:15:00Z',
+        liveAt: '2026-02-05T11:00:00Z',
         areas: ['560043', '560076'],
       },
       {
@@ -111,6 +116,7 @@ describe('platform vendor list mapping', () => {
         approvalStatus: null,
         subscriptionStatus: null,
         createdAt: null,
+        liveAt: null,
         areas: ['560011'],
       },
     ])
@@ -141,6 +147,23 @@ describe('platform vendor list mapping', () => {
     expect(classifyPlatformVendorBillingState('LAPSED')).toBe('LAPSED')
     expect(classifyPlatformVendorBillingState(null)).toBeNull()
     expect(classifyPlatformVendorBillingState('UNKNOWN_FUTURE')).toBeNull()
+  })
+
+  it('prefers created_date over the older create_date key and leaves a missing live_at_date empty', () => {
+    const read = mapPlatformVendorPage({
+      data: {
+        result: [{
+          vendor_id: 9008,
+          business_name: 'Sample Coffee',
+          created_date: '2026-12-10T21:57:40.167855',
+          create_date: '10-12-2026',
+        }],
+      },
+    }, REQUESTED)
+    expect(read.items[0]).toMatchObject({
+      createdAt: '2026-12-10T21:57:40.167855',
+      liveAt: null,
+    })
   })
 
   it('reads a bare list of vendors as a single page', () => {
