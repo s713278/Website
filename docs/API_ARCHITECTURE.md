@@ -965,20 +965,23 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
   `totalElements` is the platform's vendor count.
 - **`platformVendorsService.getTotal`** — the same read at page size 1, answering
   `total_elements`, or `null` when the response does not state it (never the page's row count).
-- **Row shape checked on QA, not in the contract.** The contract types the response as the generic
-  `APIResponseObject` with no example. Rows are read in the shape QA answered with an admin token
-  on 1 December 2026: `vendor_id` (else `id`), `business_name`, `contact_number`, `status` and
-  `approval_status` map to `{ id, name, phone, vendorStatus, approvalStatus }`, `owner_name`,
-  `business_type`, `subscription_status` and `create_date` (when the backend supplies them) to
-  `ownerName`, `businessType`, `subscriptionStatus` and `createdAt`, and `zip_codes`
-  (a list or a comma-separated string; blanks dropped) to `areas`, the store's pincodes, empty
-  when absent. A row without an id or business name is dropped; any other missing field is `null`
-  and the row leaves it out. The table has six columns: Store (name and formatted phone, linking to
-  the managed store), Owner, Type, Store status, Subscription status and Joined, each showing `—` when the
-  response omits its field ([gap](./API_GAPS.md#still-open)). Search runs only on the Search button,
-  Clear filters resets, and paging offers 10 or 20 rows (default 10). A
-  `PaginationResponse` or a bare list are both accepted. QA ignored `pageSize` (100 rows a page);
-  see [API_GAPS.md](./API_GAPS.md#still-open).
+- **Row shape.** The contract types the response as the generic `APIResponseObject`. OpenAPI
+  documents each `name_only=false` item as including `created_date`, `live_at_date` and
+  `subscription_status`, with an example row that also carries `id` / `vendor_id`, `business_name`,
+  `status`, `approval_status`, `owner_name`, `contact_number`, `business_type` and `zip_codes`.
+  Rows map `vendor_id` (else `id`), `business_name`, `contact_number`, `status` and
+  `approval_status` to `{ id, name, phone, vendorStatus, approvalStatus }`; `owner_name`,
+  `business_type` and `subscription_status` to `ownerName`, `businessType` and
+  `subscriptionStatus`; `created_date` (else `create_date` or `created_at`) to `createdAt`;
+  `live_at_date` (else `live_at`) to `liveAt`; and `zip_codes` (a list or a comma-separated
+  string; blanks dropped) to `areas`, the store's pincodes, empty when absent. A row without an
+  id or business name is dropped; any other missing field is `null` and the row leaves it out.
+  The table columns are Store (id beside the business name, linking to the managed store), Status,
+  Approval, Created, Live at, Subscription status and Contact, each showing `—` when the response
+  omits its field ([gap](./API_GAPS.md#still-open)). Created and Live at are shown as a human
+  date. Search runs only on the Search button, Clear filters resets, and paging offers 10 or 20
+  rows (default 10). A `PaginationResponse` or a bare list are both accepted. QA ignored
+  `pageSize` (100 rows a page); see [API_GAPS.md](./API_GAPS.md#still-open).
 - **Overview.** `/admin/overview` reads `platformVendorsService.getTotal`,
   `platformCategoriesService.getTotal` and the whole-catalog `platformProductsService.getStats`,
   each on its own, for the Vendors, Categories and Products tiles (the stats read's need counts

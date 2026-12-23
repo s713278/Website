@@ -4,8 +4,9 @@ import {
   BILLING_STATE_FILTER_OPTIONS,
   formatVendorJoinedDate,
   formatVendorPhone,
+  presentVendorAccountStatus,
+  presentVendorApprovalStatus,
   presentVendorBillingState,
-  presentVendorStoreState,
   readAdminVendorsListState,
   STORE_STATE_FILTER_OPTIONS,
   VENDOR_PAGE_SIZES,
@@ -29,39 +30,46 @@ const FIELD_LABEL = DIRECTORY_FIELD_LABEL
 const HEAD_CELL = DIRECTORY_HEAD_CELL
 const CELL = DIRECTORY_CELL
 
-/** One vendor row in the 6-column platform directory. */
+/** One vendor row in the platform directory. */
 function VendorRow({ vendor, listState }: { vendor: PlatformVendorRow; listState: AdminVendorsListState }) {
   const phone = formatVendorPhone(vendor.phone)
-  const storeState = presentVendorStoreState(vendor)
+  const accountStatus = presentVendorAccountStatus(vendor.vendorStatus)
+  const approvalStatus = presentVendorApprovalStatus(vendor.approvalStatus)
   const billingState = presentVendorBillingState(vendor.subscriptionStatus)
-  const joined = formatVendorJoinedDate(vendor.createdAt)
+  const created = formatVendorJoinedDate(vendor.createdAt)
+  const liveAt = formatVendorJoinedDate(vendor.liveAt)
 
   return (
     <tr className="border-b border-[var(--vc-edge)]">
       <th scope="row" className={cn(CELL, 'text-left font-normal')}>
-        <Link
-          to={`/admin/stores/${vendor.id}/overview`}
-          state={{ vendorsList: listState }}
-          className="block leading-snug font-medium text-foreground underline decoration-[var(--vc-tint-line)] underline-offset-4 transition hover:text-[var(--vc-tint-ink)] hover:decoration-[var(--vc-tint-ink)] [overflow-wrap:anywhere]"
-        >
-          {vendor.name}
-        </Link>
-        {phone ? <span className="vc-num block text-xs text-[var(--md-muted)]">{phone}</span> : null}
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="vc-num shrink-0 text-xs text-[var(--md-muted)]">{vendor.id}</span>
+          <Link
+            to={`/admin/stores/${vendor.id}/overview`}
+            state={{ vendorsList: listState }}
+            className="leading-snug font-medium text-foreground underline decoration-[var(--vc-tint-line)] underline-offset-4 transition hover:text-[var(--vc-tint-ink)] hover:decoration-[var(--vc-tint-ink)] [overflow-wrap:anywhere]"
+          >
+            {vendor.name}
+          </Link>
+        </span>
       </th>
-      <td className={cn(CELL, '[overflow-wrap:anywhere]')}>
-        {vendor.ownerName ?? <QuietDash />}
-      </td>
-      <td className={cn(CELL, '[overflow-wrap:anywhere]')}>
-        {vendor.businessType ?? <QuietDash />}
+      <td className={cn(CELL, 'whitespace-nowrap')}>
+        {accountStatus ? <Badge tone={accountStatus.tone}>{accountStatus.label}</Badge> : <QuietDash />}
       </td>
       <td className={cn(CELL, 'whitespace-nowrap')}>
-        {storeState ? <Badge tone={storeState.tone}>{storeState.label}</Badge> : <QuietDash />}
+        {approvalStatus ? <Badge tone={approvalStatus.tone}>{approvalStatus.label}</Badge> : <QuietDash />}
+      </td>
+      <td className={cn(CELL, 'vc-num whitespace-nowrap text-[var(--md-muted)]')}>
+        {created ?? <QuietDash />}
+      </td>
+      <td className={cn(CELL, 'vc-num whitespace-nowrap text-[var(--md-muted)]')}>
+        {liveAt ?? <QuietDash />}
       </td>
       <td className={cn(CELL, 'whitespace-nowrap')}>
         {billingState ? <Badge tone={billingState.tone}>{billingState.label}</Badge> : <QuietDash />}
       </td>
-      <td className={cn(CELL, 'vc-num whitespace-nowrap text-[var(--md-muted)]')}>
-        {joined ?? <QuietDash />}
+      <td className={cn(CELL, 'vc-num whitespace-nowrap')}>
+        {phone ?? <QuietDash />}
       </td>
     </tr>
   )
@@ -80,7 +88,7 @@ const EMPTY_FILTERS: AppliedFilters = {
 }
 
 /**
- * Every vendor on the platform: a searchable, filterable 6-column directory with explicit Search
+ * Every vendor on the platform: a searchable, filterable directory with explicit Search
  * submission and 10/20 paging. Fields not yet returned by the Live API show a quiet dash (`—`).
  */
 export function AdminVendorsPage() {
@@ -257,15 +265,16 @@ export function AdminVendorsPage() {
             >
               {vendors.items.length ? (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[44rem] border-collapse text-sm">
+                  <table className="w-full min-w-[56rem] border-collapse text-sm">
                     <thead className="border-b border-[var(--vc-edge)]">
                       <tr>
                         <th scope="col" className={HEAD_CELL}>Store</th>
-                        <th scope="col" className={HEAD_CELL}>Owner</th>
-                        <th scope="col" className={HEAD_CELL}>Type</th>
-                        <th scope="col" className={HEAD_CELL}>Store status</th>
+                        <th scope="col" className={HEAD_CELL}>Status</th>
+                        <th scope="col" className={HEAD_CELL}>Approval</th>
+                        <th scope="col" className={HEAD_CELL}>Created</th>
+                        <th scope="col" className={HEAD_CELL}>Live at</th>
                         <th scope="col" className={HEAD_CELL}>Subscription status</th>
-                        <th scope="col" className={HEAD_CELL}>Joined</th>
+                        <th scope="col" className={HEAD_CELL}>Contact</th>
                       </tr>
                     </thead>
                     <tbody>
