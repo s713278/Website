@@ -120,6 +120,10 @@ export type { RequestOptions } from '../types'
 export { platformCategoriesService } from './platform-categories.service'
 export { platformVendorsService, type PlatformVendorQuery } from './platform-vendors.service'
 export {
+  adminCatalogImportService,
+  CATALOG_IMPORT_TEMPLATE_FILENAME,
+} from './admin-catalog-import.service'
+export {
   classifyPlatformVendorBillingState,
   derivePlatformVendorStoreState,
   type PlatformVendorBillingState,

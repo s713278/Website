@@ -1,8 +1,14 @@
 import { apiDelete, apiGet, apiPost } from '../client/http';
-import type { ApiEnvelope } from '../client/types';
+import type { ApiEnvelope, RequestConfig } from '../client/types';
 
 /** Admin catalog / vendor bulk import (tag 18) */
 export const adminService = {
+  downloadCatalogTemplate: (config?: Pick<RequestConfig, 'signal'>) =>
+    apiGet<string>('/v1/admin/vendors/catalog-import/template', {
+      headers: { Accept: 'text/csv' },
+      responseType: 'text',
+      signal: config?.signal,
+    }),
   importCatalogCsv: (vendorId: number | string, body: unknown) =>
     apiPost<ApiEnvelope>(`/v1/admin/vendors/${vendorId}/catalog-import`, body),
   importCatalogJson: (vendorId: number | string, body: unknown) =>

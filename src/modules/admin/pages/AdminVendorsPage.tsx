@@ -182,7 +182,16 @@ export function AdminVendorsPage() {
   return (
     <DashboardPanel
       title="Platform vendors"
-      action={loading && vendors !== null ? <Spinner label="Updating vendors" /> : null}
+      action={(
+        <div className="flex flex-wrap items-center gap-2.5">
+          {loading && vendors !== null ? <Spinner label="Updating vendors" /> : null}
+          <Button asChild variant="outline" size="sm" className="bg-white">
+            <Link to="/admin/vendors/catalog" state={{ vendorsList: listState }}>
+              Import catalog
+            </Link>
+          </Button>
+        </div>
+      )}
     >
       <form
         role="search"

@@ -308,7 +308,7 @@
           "02. Vendors Discovery and Products Listing API"
         ],
         "summary": "Get checkout options for a vendor",
-        "description": "Returns the available fulfillment methods and their configuration for the checkout UI.\n<br><br>The vendor's <code>fulfillment_type</code> determines which options are returned:\n<br>• <b>HOME_DELIVERY</b> — delivery charges, free threshold, same-day availability, delivery slots\n<br>• <b>STORE_PICKUP</b> — list of active pickup stores with per-store ready time and pickup slots\n<br>• <b>BOTH</b> — both options returned, user selects at checkout\n<br><br><b>Delivery Scheduling Strategies:</b>\n<br>• <b>FIXED_WINDOW</b> — Eco products: 3-5 days delivery window\n<br>• <b>CUSTOMER_SELECT_DATE</b> — Milk delivery: customer picks exact date within 1-30 days\n<br>• <b>PREDEFINED_DAYS</b> — Seasonal products: delivery only on specific days (e.g., Sunday, Wednesday)\n<br>• <b>INSTANT</b> — Hotel/Restaurant: 30-60 minutes delivery\n<br><br><b>Response Structure:</b>\n<br>• <code>delivery_methods</code> — list of available methods: <code>[\"HOME_DELIVERY\"]</code>, <code>[\"STORE_PICKUP\"]</code>, or both\n<br>• <code>delivery_options</code> — home delivery config (charges, scheduling, slots) — null if not available\n<br>• <code>delivery_options.scheduling_strategy</code> — one of: FIXED_WINDOW, CUSTOMER_SELECT_DATE, PREDEFINED_DAYS, INSTANT\n<br>• <code>delivery_options.shipping_strategy_type</code> — ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED\n<br>• <code>delivery_options.shipping_config</code> — strategy-specific configuration (snake_case keys)\n<br>• <code>delivery_options.scheduling_config</code> — strategy-specific configuration\n<br>• <code>delivery_options.available_delivery_dates</code> — list of available dates based on strategy\n<br>• <code>pickup_options.stores[]</code> — pickup store list with address, ready time, slots — null if not available\n<br><br><b>Shipping Strategy Configurations:</b>\n<br>• <b>ORDER_AMOUNT_THRESHOLD</b>: delivery_charge=30, free_delivery_threshold=300\n<br>• <b>ZIPCODE_THRESHOLD</b>: free_zipcodes=[\"560001\"], free_delivery_threshold=500, default_charge=50\n<br>• <b>ZIPCODE_TIERED</b>: tiers=[{label, zipcodes[], charge}], rest_of_india_charge=80\n<br>• <b>FLAT</b>: charge=40\n<br>• <b>WEIGHT_BASED</b>: free_up_to_kg=2, charge_per_kg=20\n<br><br><b>Scheduling Strategy Configurations:</b>\n<br>• <b>FIXED_WINDOW</b>: min_delivery_days=3, max_delivery_days=5, deliveryFrequency=false\n<br>• <b>CUSTOMER_SELECT_DATE</b>: min_advance_booking_days=1, max_advance_booking_days=30, cutoff_time=18:00\n<br>• <b>PREDEFINED_DAYS</b>: available_delivery_days=[\"SUNDAY\", \"WEDNESDAY\"], max_orders_per_day=50\n<br>• <b>INSTANT</b>: minPrepTimeMinutes=30, maxPrepTimeMinutes=60, operatingUntil=23:59, orderCutoffTime=22:00\n",
+        "description": "Returns the available fulfillment methods and their configuration for the checkout UI.\n<br><br>The vendor's <code>fulfillment_type</code> determines which options are returned:\n<br>• <b>HOME_DELIVERY</b> — delivery charges, free threshold, same-day availability, delivery slots\n<br>• <b>STORE_PICKUP</b> — list of active pickup stores with per-store ready time and pickup slots\n<br>• <b>BOTH</b> — both options returned, user selects at checkout\n<br><br><b>Delivery Scheduling Strategies:</b>\n<br>• <b>FIXED_WINDOW</b> — Eco products: 3-5 days delivery window\n<br>• <b>CUSTOMER_SELECT_DATE</b> — Milk delivery: customer picks exact date within 1-30 days\n<br>• <b>PREDEFINED_DAYS</b> — Seasonal products: delivery only on specific days (e.g., Sunday, Wednesday)\n<br>• <b>INSTANT</b> — Hotel/Restaurant: 30-60 minutes delivery\n<br><br><b>Response Structure:</b>\n<br>• <code>delivery_methods</code> — list of available methods: <code>[\"HOME_DELIVERY\"]</code>, <code>[\"STORE_PICKUP\"]</code>, or both\n<br>• <code>delivery_options</code> — home delivery config (charges, scheduling, slots) — null if not available\n<br>• <code>delivery_options.scheduling_strategy</code> — one of: FIXED_WINDOW, CUSTOMER_SELECT_DATE, PREDEFINED_DAYS, INSTANT\n<br>• <code>delivery_options.shipping_strategy_type</code> — ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED\n<br>• <code>delivery_options.shipping_config</code> — strategy-specific configuration (snake_case keys)\n<br>• <code>delivery_options.scheduling_config</code> — strategy-specific configuration\n<br>• <code>delivery_options.eligible_delivery_dates</code> — list of available dates based on strategy\n<br>• <code>pickup_options.stores[]</code> — pickup store list with address, ready time, slots — null if not available\n<br><br><b>Shipping Strategy Configurations:</b>\n<br>• <b>ORDER_AMOUNT_THRESHOLD</b>: delivery_charge=30, free_delivery_threshold=300\n<br>• <b>ZIPCODE_THRESHOLD</b>: free_zipcodes=[\"560001\"], free_delivery_threshold=500, default_charge=50\n<br>• <b>ZIPCODE_TIERED</b>: tiers=[{label, zipcodes[], charge}], rest_of_india_charge=80\n<br>• <b>FLAT</b>: charge=40\n<br>• <b>WEIGHT_BASED</b>: free_up_to_kg=2, charge_per_kg=20\n<br><br><b>Scheduling Strategy Configurations:</b>\n<br>• <b>FIXED_WINDOW</b>: min_delivery_days=3, max_delivery_days=5, deliveryFrequency=false\n<br>• <b>CUSTOMER_SELECT_DATE</b>: min_advance_booking_days=1, max_advance_booking_days=30, cutoff_time=18:00\n<br>• <b>PREDEFINED_DAYS</b>: available_delivery_days=[\"SUNDAY\", \"WEDNESDAY\"], max_orders_per_day=50\n<br>• <b>INSTANT</b>: minPrepTimeMinutes=30, maxPrepTimeMinutes=60, operatingUntil=23:59, orderCutoffTime=22:00\n",
         "operationId": "getCheckoutOptions",
         "parameters": [
           {
@@ -329,160 +329,20 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "Home Delivery with Customer Select Date": {
-                    "description": "Home Delivery with Customer Select Date",
-                    "value": {
-                      "timestamp": "2026-04-16T15:30:00.123456789",
-                      "success": true,
-                      "status": 200,
-                      "data": {
-                        "delivery_methods": [
-                          "HOME_DELIVERY"
-                        ],
-                        "delivery_options": {
-                          "shipping_strategy_type": "ORDER_AMOUNT_THRESHOLD",
-                          "shipping_config": {
-                            "delivery_charge": 30,
-                            "free_delivery_threshold": 300
-                          },
-                          "same_day_delivery_enabled": false,
-                          "scheduled_max_lead_days": 30,
-                          "scheduling_strategy": "CUSTOMER_SELECT_DATE",
-                          "scheduling_config": {
-                            "min_advance_booking_days": 1,
-                            "max_advance_booking_days": 30,
-                            "cutoff_time": "18:00"
-                          },
-                          "available_delivery_dates": [
-                            "2026-04-17",
-                            "2026-04-18",
-                            "2026-04-19"
-                          ]
-                        },
-                        "pickup_options": null
-                      }
-                    }
-                  },
                   "Fixed Window Strategy": {
-                    "description": "Fixed Window Strategy",
-                    "value": {
-                      "timestamp": "2026-04-16T15:30:00.123456789",
-                      "success": true,
-                      "status": 200,
-                      "data": {
-                        "delivery_methods": [
-                          "HOME_DELIVERY"
-                        ],
-                        "delivery_options": {
-                          "scheduling_strategy": "FIXED_WINDOW",
-                          "scheduling_config": {
-                            "min_delivery_days": 3,
-                            "max_delivery_days": 5,
-                            "deliveryFrequency": false
-                          },
-                          "available_delivery_dates": [
-                            "2026-04-19",
-                            "2026-04-20",
-                            "2026-04-21"
-                          ]
-                        },
-                        "pickup_options": null
-                      }
-                    }
+                    "$ref": "#/components/examples/Resp_Checkout_Options_Fixed_Window"
+                  },
+                  "Customer Select Date Strategy": {
+                    "$ref": "#/components/examples/Resp_Checkout_Options_Customer_Select_Date"
                   },
                   "Predefined Days Strategy": {
-                    "description": "Predefined Days Strategy",
-                    "value": {
-                      "timestamp": "2026-04-16T15:30:00.123456789",
-                      "success": true,
-                      "status": 200,
-                      "data": {
-                        "delivery_methods": [
-                          "HOME_DELIVERY"
-                        ],
-                        "delivery_options": {
-                          "scheduling_strategy": "PREDEFINED_DAYS",
-                          "scheduling_config": {
-                            "available_delivery_days": [
-                              "SUNDAY",
-                              "WEDNESDAY"
-                            ],
-                            "max_orders_per_day": 50
-                          },
-                          "available_delivery_dates": [
-                            "2026-04-20",
-                            "2026-04-23"
-                          ]
-                        },
-                        "pickup_options": null
-                      }
-                    }
+                    "$ref": "#/components/examples/Resp_Checkout_Options_Predefined_Days"
                   },
                   "Instant Delivery Strategy": {
-                    "description": "Instant Delivery Strategy",
-                    "value": {
-                      "timestamp": "2026-04-16T15:30:00.123456789",
-                      "success": true,
-                      "status": 200,
-                      "data": {
-                        "delivery_methods": [
-                          "HOME_DELIVERY"
-                        ],
-                        "delivery_options": {
-                          "scheduling_strategy": "INSTANT",
-                          "scheduling_config": {
-                            "minPrepTimeMinutes": 30,
-                            "maxPrepTimeMinutes": 60,
-                            "operatingUntil": "23:59",
-                            "orderCutoffTime": "22:00"
-                          },
-                          "available_delivery_dates": [
-                            "2026-04-16"
-                          ]
-                        },
-                        "pickup_options": null
-                      }
-                    }
+                    "$ref": "#/components/examples/Resp_Checkout_Options_Instant"
                   },
                   "Both Home Delivery and Store Pickup": {
-                    "description": "Both Home Delivery and Store Pickup",
-                    "value": {
-                      "timestamp": "2026-04-16T15:30:00.123456789",
-                      "success": true,
-                      "status": 200,
-                      "data": {
-                        "delivery_methods": [
-                          "HOME_DELIVERY",
-                          "STORE_PICKUP"
-                        ],
-                        "delivery_options": {
-                          "scheduling_strategy": "CUSTOMER_SELECT_DATE",
-                          "scheduling_config": {
-                            "min_advance_booking_days": 1,
-                            "max_advance_booking_days": 30,
-                            "cutoff_time": "18:00"
-                          },
-                          "available_delivery_dates": [
-                            "2026-04-17",
-                            "2026-04-18"
-                          ]
-                        },
-                        "pickup_options": {
-                          "stores": [
-                            {
-                              "store_id": 10,
-                              "name": "Main Store",
-                              "address": "123 Main St, Hyderabad",
-                              "ready_in_minutes": 30,
-                              "pickup_slots": [
-                                "Morning",
-                                "Evening"
-                              ]
-                            }
-                          ]
-                        }
-                      }
-                    }
+                    "$ref": "#/components/examples/Resp_Checkout_Options_Both"
                   }
                 }
               }
@@ -538,6 +398,22 @@
                 "Flat shipping": {
                   "summary": "Fixed delivery charge for every order",
                   "$ref": "#/components/examples/Req_Checkout_Config_Flat"
+                },
+                "Fixed window scheduling": {
+                  "summary": "Delivery within a fixed day window (eco products)",
+                  "$ref": "#/components/examples/Req_Checkout_Config_Fixed_Window"
+                },
+                "Customer select date": {
+                  "summary": "Customer picks a date within advance-booking range",
+                  "$ref": "#/components/examples/Req_Checkout_Config_Customer_Select_Date"
+                },
+                "Predefined days (pre-order)": {
+                  "summary": "Pre-order: delivery only on fixed days of the week",
+                  "$ref": "#/components/examples/Req_Checkout_Config_Predefined_Days"
+                },
+                "Instant delivery": {
+                  "summary": "Same-day delivery within minutes",
+                  "$ref": "#/components/examples/Req_Checkout_Config_Instant"
                 }
               }
             }
@@ -3316,7 +3192,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Fetch all vendors",
-        "description": "Fetch all vendors OR Search vendors by business_name/phone number/id.<br>\n<b>Access:</b> ADMIN only; all other roles get 403.<br>\n<b>search_key</b> Used to search vendors by business name/phone number/id.<br>\n<b>name_only</b> Used to fetch only names and vendor_ids of vendors for rendering dropdowns.<br>\n<b>status</b> Optional vendor status filter: ACTIVE, INACTIVE or SUSPENDED.<br>\n<b>subscription_status</b> Optional subscription status filter: TRIAL_ACTIVE, TRIAL_EXPIRED,\nPAYMENT_PENDING, ACTIVE, PAST_DUE, HALTED, CANCELLED, EXPIRED, or NONE (vendors with no\nsubscription record).<br>\nBoth filters combine with <code>search_key</code> (AND) and apply in either\n<code>name_only</code> mode. Only APPROVED vendors are returned.\n<br><br>\nWith <code>name_only=false</code> each vendor item additionally includes:\n<ul>\n  <li><b>slug_name</b> — the store identifier used in storefront URLs.</li>\n  <li><b>created_date</b> — when the vendor profile was created.</li>\n  <li><b>live_at_date</b> — when the vendor first went live (go-live, admin approval, or\n  admin-created profile); omitted while the vendor has never been live.</li>\n  <li><b>subscription_status</b> — current subscription status (TRIAL_ACTIVE, ACTIVE,\n  PAST_DUE, ...); omitted when the vendor has no subscription.</li>\n</ul>\n",
+        "description": "Fetch all vendors OR Search vendors by business_name/phone number/id.<br>\n<b>Access:</b> ADMIN only; all other roles get 403.<br>\n<b>search_key</b> Used to search vendors by business name/phone number/id.<br>\n<b>name_only</b> Used to fetch only names and vendor_ids of vendors for rendering dropdowns.<br>\n<b>status</b> Optional vendor status filter: ACTIVE, INACTIVE or SUSPENDED.<br>\n<b>subscription_status</b> Optional subscription status filter: TRIAL_ACTIVE, TRIAL_EXPIRED,\nPAYMENT_PENDING, ACTIVE, PAST_DUE, HALTED, CANCELLED, EXPIRED, or NONE (vendors with no\nsubscription record).<br>\n<b>approval_status</b> Optional approval status filter: PENDING, APPROVED or REJECTED.<br>\nAll filters combine with <code>search_key</code> (AND) and apply in either\n<code>name_only</code> mode. Vendors of every status and approval status are returned by\ndefault, ordered by created_date DESC then live_at DESC.\n<br><br>\nWith <code>name_only=false</code> each vendor item additionally includes:\n<ul>\n  <li><b>slug_name</b> — the store identifier used in storefront URLs.</li>\n  <li><b>created_date</b> — when the vendor profile was created.</li>\n  <li><b>live_at_date</b> — when the vendor first went live (go-live, admin approval, or\n  admin-created profile); omitted while the vendor has never been live.</li>\n  <li><b>subscription_status</b> — current subscription status (TRIAL_ACTIVE, ACTIVE,\n  PAST_DUE, ...); omitted when the vendor has no subscription.</li>\n</ul>\n",
         "operationId": "getAllVendors",
         "parameters": [
           {
@@ -3346,6 +3222,14 @@
           },
           {
             "name": "subscription_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "approval_status",
             "in": "query",
             "required": false,
             "schema": {
@@ -4330,7 +4214,7 @@
           "15. Orders API"
         ],
         "summary": "Create order from cart",
-        "description": "Convert user's shopping cart into a formal order.\nSupports both <b>HOME_DELIVERY</b> and <b>STORE_PICKUP</b> fulfillment modes.\nCan be invoked by <b>USER</b>, <b>VENDOR</b>, <b>ADMIN</b>, or <b>CUSTOMER_CARE</b> roles.\n<br><br><b>Fulfillment Modes:</b>\n<br>• <b>HOME_DELIVERY</b> — requires <code>address_id</code>, <code>order_timing_type</code> (INSTANT, FIXED_WINDOW, CUSTOMER_SELECT_DATE, or PREDEFINED_DAYS).\n  FIXED_WINDOW / CUSTOMER_SELECT_DATE / PREDEFINED_DAYS require <code>delivery_date</code>. INSTANT auto-sets delivery date to today.\n  Delivery charges calculated from vendor's delivery config (charge + free threshold).\n<br>• <b>STORE_PICKUP</b> — requires <code>pickup_address_id</code> (vendor store ID) and <code>pickup_slot</code> (Morning/Evening).\n  Pickup is always free. <code>ready_in_minutes</code> is captured from the store's config.\n  Pickup slots are validated against the selected store's configured slots.\n<br><br><b>Delivery Scheduling Strategies:</b>\n<br>• <b>FIXED_WINDOW</b> — Eco products: 3-5 days delivery window. System validates delivery date is within this range.\n<br>• <b>CUSTOMER_SELECT_DATE</b> — Milk delivery: customer picks exact date within 1-30 days advance booking via <code>delivery_date</code>.\n<br>• <b>PREDEFINED_DAYS</b> — Seasonal products: delivery only on specific days (e.g., Sunday, Wednesday).\n  System validates delivery date matches configured days.\n<br>• <b>INSTANT</b> — Hotel/Restaurant: 30-60 minutes delivery. Use <code>order_timing_type</code> = \"INSTANT\".\n  Validates against cutoff time and operating hours.\n<br><br><b>Backoffice Ordering:</b>\n<br>• When called by VENDOR/ADMIN/CUSTOMER_CARE, <code>customer_id</code> is <b>required</b> to identify the customer.\n<br>• <code>order_source</code> is auto-derived from the caller role but can be overridden.\n<br>• <code>placed_by_user_id</code> is recorded automatically from the authenticated principal.\n<br><br><b>Business Rules:</b>\n<br>• Cart must exist and contain items for the specified vendor\n<br>• Current pricing applied from SKU price table\n<br>• Per-item fulfillment eligibility validated (SKU <code>home_delivery</code> / <code>store_pickup</code> flags)\n<br>• Cart can be optionally cleared after order creation\n<br>• Delivery scheduling validation based on vendor's configured strategy\n<br>• <code>payment_type_id</code> must be a valid <code>VendorPaymentConfig.id</code> from the checkout-options API.\n  If omitted, the vendor's default payment option is used. Each vendor can support different payment methods (COD, PRE_PAID, ONLINE, IN_STORE_PAYMENT).\n<br><br><b>Process Flow:</b>\n<br>1. Validate request fields based on delivery method\n<br>2. Validate against vendor's <code>fulfillment_type</code> (HOME_DELIVERY / STORE_PICKUP / BOTH)\n<br>3. For HOME_DELIVERY: load delivery config, validate timing based on scheduling strategy\n<br>4. For STORE_PICKUP: validate pickup store exists and belongs to vendor\n<br>5. Retrieve and validate cart from Redis\n<br>6. Per-item fulfillment eligibility + price validation\n<br>7. Create order, calculate totals, persist, send notifications\n<br>8. Optionally clear cart\n",
+        "description": "Convert user's shopping cart into a formal order.\nSupports both <b>HOME_DELIVERY</b> and <b>STORE_PICKUP</b> fulfillment modes.\nCan be invoked by <b>USER</b>, <b>VENDOR</b>, <b>ADMIN</b>, or <b>CUSTOMER_CARE</b> roles.\n<br><br><b>Fulfillment Modes:</b>\n<br>• <b>HOME_DELIVERY</b> — requires <code>address_id</code>, <code>order_timing_type</code> (INSTANT, FIXED_WINDOW, CUSTOMER_SELECT_DATE, or PREDEFINED_DAYS).\n  FIXED_WINDOW / CUSTOMER_SELECT_DATE / PREDEFINED_DAYS require <code>delivery_date</code>. INSTANT auto-sets delivery date to today.\n  Delivery charges calculated from vendor's delivery config (charge + free threshold).\n<br>• <b>STORE_PICKUP</b> — requires <code>pickup_address_id</code> (vendor store ID) and <code>pickup_slot</code>\n  (one of the store's configured <code>pickup_slots</code> from checkout-options, e.g. \"1:00 PM\").\n  Pickup is always free. <code>ready_in_minutes</code> is captured from the store's config.\n  Pickup slots are validated against the selected store's configured slots.\n<br><br><b>Delivery Scheduling Strategies:</b>\n<br>• <b>FIXED_WINDOW</b> — Eco products: 3-5 days delivery window. System validates delivery date is within this range.\n<br>• <b>CUSTOMER_SELECT_DATE</b> — Milk delivery: customer picks exact date within 1-30 days advance booking via <code>delivery_date</code>.\n<br>• <b>PREDEFINED_DAYS</b> — Seasonal products: delivery only on specific days (e.g., Sunday, Wednesday).\n  System validates delivery date matches configured days.\n<br>• <b>INSTANT</b> — Hotel/Restaurant: 30-60 minutes delivery. Use <code>order_timing_type</code> = \"INSTANT\".\n  Validates against cutoff time and operating hours.\n<br><br><b>Backoffice Ordering:</b>\n<br>• When called by VENDOR/ADMIN/CUSTOMER_CARE, <code>customer_id</code> is <b>required</b> to identify the customer.\n<br>• <code>order_source</code> is auto-derived from the caller role but can be overridden.\n<br>• <code>placed_by_user_id</code> is recorded automatically from the authenticated principal.\n<br><br><b>Business Rules:</b>\n<br>• Cart must exist and contain items for the specified vendor\n<br>• Current pricing applied from SKU price table\n<br>• Per-item fulfillment eligibility validated (SKU <code>home_delivery</code> / <code>store_pickup</code> flags)\n<br>• Cart can be optionally cleared after order creation\n<br>• Delivery scheduling validation based on vendor's configured strategy\n<br>• <code>payment_type_id</code> must be a valid <code>VendorPaymentConfig.id</code> from the checkout-options API.\n  If omitted, the vendor's default payment option is used. Each vendor can support different payment methods (COD, PRE_PAID, ONLINE, IN_STORE_PAYMENT).\n<br><br><b>Process Flow:</b>\n<br>1. Validate request fields based on delivery method\n<br>2. Validate against vendor's <code>fulfillment_type</code> (HOME_DELIVERY / STORE_PICKUP / BOTH)\n<br>3. For HOME_DELIVERY: load delivery config, validate timing based on scheduling strategy\n<br>4. For STORE_PICKUP: validate pickup store exists and belongs to vendor\n<br>5. Retrieve and validate cart from Redis\n<br>6. Per-item fulfillment eligibility + price validation\n<br>7. Create order, calculate totals, persist, send notifications\n<br>8. Optionally clear cart\n",
         "operationId": "createOrderFromCart",
         "requestBody": {
           "description": "Order creation from cart parameters",
@@ -4401,7 +4285,7 @@
                     "vendor_id": 123,
                     "delivery_method": "STORE_PICKUP",
                     "pickup_address_id": 10,
-                    "pickup_slot": "Morning",
+                    "pickup_slot": "1:00 PM",
                     "payment_type_id": 1,
                     "clear_cart": true
                   }
@@ -5531,7 +5415,7 @@
           "18. Admin API"
         ],
         "summary": "Import Catalog for Existing Vendor (Simple CSV)",
-        "description": "Simplified catalog import designed for small business owners. The vendor must already\nexist (create via <code>POST /v1/vendors/</code>). Delivery/payment defaults are seeded\nautomatically when missing.\n<br><br>\n<b>CSV columns</b> (see <code>GET /v1/admin/vendors/catalog-import/template</code>):\n<ul>\n  <li><b>category</b> (required) — must already exist in the platform catalog\n      (predefined categories; names are globally unique). Unknown categories are\n      reported per row with the valid names.</li>\n  <li><b>product</b> (required) — matched case-insensitively inside the category;\n      auto-created when missing. <code>measurement_unit_id</code> is derived from\n      <code>unit</code>.</li>\n  <li><b>qty</b> (required) — pack size number, e.g. <code>2</code>, <code>250</code>,\n      <code>0.5</code>.</li>\n  <li><b>unit</b> (required) — a unit from tb_measurement_unit, e.g.\n      <code>pcs</code>, <code>dozen</code>, <code>kg</code>, <code>gr</code>,\n      <code>L</code>, <code>ml</code>. <code>qty</code>+<code>unit</code> form the\n      SKU identity.</li>\n  <li><b>price</b> (required) — selling price. <code>₹</code>/<code>Rs</code>/commas are\n      tolerated.</li>\n  <li><b>mrp</b> (optional) — list price; defaults to <code>price</code>.</li>\n  <li><b>description</b> (optional) — used only when a new product is created.</li>\n  <li><b>sku_code</b> (optional) — vendor's own code, stored on the SKU.</li>\n</ul>\n<br><b>CSV quoting:</b> any field containing a comma must be wrapped in double quotes,\ne.g. <code>\"Pickles, podi &amp; more\"</code> — otherwise the row fails with a column-count\nerror.\n</ul>\n<b>Header aliases</b> like <code>category_name</code>, <code>product_name</code>,\n<code>quantity</code>, <code>selling_price</code>, <code>list_price</code> are accepted;\nUTF-8 BOMs (Excel exports) are handled.\n<br><br>\n<b>Idempotent:</b> a row whose (product, qty, unit) already exists for the vendor is\nskipped and counted under <code>skus_existing</code> — re-uploading the file is safe.\n<br><b>Row-level errors:</b> bad rows are listed under <code>errors</code> with their\nline number; the rest of the file still imports and the status becomes\n<code>PARTIAL</code>.\n",
+        "description": "Simplified catalog import designed for small business owners. The vendor must already\nexist (create via <code>POST /v1/vendors/</code>). Delivery/payment defaults are seeded\nautomatically when missing.\n<br><br>\n<b>CSV columns</b> (see <code>GET /v1/admin/vendors/catalog-import/template</code>):\n<ul>\n  <li><b>category</b> (required) — must already exist in the platform catalog\n      (predefined categories; names are globally unique). Unknown categories are\n      reported per row with the valid names.</li>\n  <li><b>product</b> (required) — matched case-insensitively inside the category;\n      auto-created when missing. <code>measurement_unit_id</code> is derived from\n      <code>unit</code>.</li>\n  <li><b>qty</b> (required) — pack size number, e.g. <code>2</code>, <code>250</code>,\n      <code>0.5</code>.</li>\n  <li><b>unit</b> (required) — a unit token from tb_measurement_unit, matched\n      case-insensitively, e.g. <code>pcs</code>, <code>dozen</code>,\n      <code>kg</code>, <code>gr</code>, <code>L</code>, <code>ml</code> — see\n      <code>GET /v1/measurements/</code> for the current list.\n      <code>qty</code>+<code>unit</code> form the SKU identity.</li>\n  <li><b>price</b> (required) — selling price. <code>₹</code>/<code>Rs</code>/commas are\n      tolerated.</li>\n  <li><b>mrp</b> (optional) — list price; defaults to <code>price</code>.</li>\n  <li><b>description</b> (optional) — used only when a new product is created.</li>\n  <li><b>sku_code</b> (optional) — vendor's own code, stored on the SKU.</li>\n</ul>\n<br><b>CSV quoting:</b> any field containing a comma must be wrapped in double quotes,\ne.g. <code>\"Pickles, podi &amp; more\"</code> — otherwise the row fails with a column-count\nerror.\n</ul>\n<b>Header aliases</b> like <code>category_name</code>, <code>product_name</code>,\n<code>quantity</code>, <code>selling_price</code>, <code>list_price</code> are accepted;\nUTF-8 BOMs (Excel exports) are handled.\n<br><br>\n<b>Idempotent:</b> a row whose (product, qty, unit) already exists for the vendor is\nskipped and counted under <code>skus_existing</code> — re-uploading the file is safe.\n<br><b>Row-level errors:</b> bad rows are listed under <code>errors</code> with their\nline number; the rest of the file still imports and the status becomes\n<code>PARTIAL</code>.\n",
         "operationId": "importCatalogFromCsv",
         "parameters": [
           {
@@ -8948,9 +8832,17 @@
           "20. Vendor Storefront API"
         ],
         "summary": "Get vendor storefront",
-        "description": "Returns the complete storefront payload for a single vendor including profile, theme, badges, fulfillment, categories (with icon), products, trust strip and share link.\n<br><br>The <code>identifier</code> path variable accepts either a numeric vendor ID (e.g. <code>91</code>) or the vendor's store slug/store_identifier (e.g. <code>mirdoddi-farm-fresh-91</code>).",
+        "description": "Returns the complete storefront payload for a single vendor including profile, theme, badges, fulfillment, categories (with icon), products, trust strip and share link.\n<br><br>The <code>identifier</code> path variable accepts either a numeric vendor ID (e.g. <code>91</code>) or the vendor's store slug/store_identifier (e.g. <code>mirdoddi-farm-fresh-91</code>).\n<br><br><b>Public endpoint</b> — no bearer token required. The <code>X-API-Key</code> header is optional; when sent it must be valid, otherwise <code>401</code> is returned.\n<br><br>Unavailable storefronts return <code>404</code> with a machine-readable <code>reason_code</code> so the UI can show a status-specific page: <code>STORE_NOT_FOUND</code> (unknown id/slug or rejected), <code>STORE_PENDING_APPROVAL</code> (registered, awaiting approval) and <code>STORE_INACTIVE</code> (store exists but is not taking orders).",
         "operationId": "getStorefront",
         "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "description": "Optional public API key. If supplied, it must be a valid key.",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "identifier",
             "in": "path",
@@ -8973,12 +8865,33 @@
               }
             }
           },
-          "404": {
-            "description": "Vendor not found or not active/approved",
+          "401": {
+            "description": "An X-API-Key header was sent but it is not a valid key",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/APIResponseObject"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Storefront unavailable — reason_code is STORE_NOT_FOUND, STORE_PENDING_APPROVAL or STORE_INACTIVE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIResponse"
+                },
+                "examples": {
+                  "Store not found": {
+                    "$ref": "#/components/examples/Resp_Storefront_Not_Found"
+                  },
+                  "Store pending approval": {
+                    "$ref": "#/components/examples/Resp_Storefront_Pending_Approval"
+                  },
+                  "Store inactive": {
+                    "$ref": "#/components/examples/Resp_Storefront_Inactive"
+                  }
                 }
               }
             }
@@ -9057,7 +8970,7 @@
             }
           },
           "404": {
-            "description": "Vendor not found or not active/approved",
+            "description": "Vendor storefront unavailable — reason_code is STORE_NOT_FOUND, STORE_PENDING_APPROVAL or STORE_INACTIVE",
             "content": {
               "*/*": {
                 "schema": {
@@ -9145,7 +9058,7 @@
             }
           },
           "404": {
-            "description": "Vendor not found/not ACTIVE+APPROVED, or product not found/has no active variants",
+            "description": "Vendor storefront unavailable (reason_code: STORE_NOT_FOUND / STORE_PENDING_APPROVAL / STORE_INACTIVE), or product not found/has no active variants (reason_code: 404)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11910,7 +11823,7 @@
           "18. Admin API"
         ],
         "summary": "Download Catalog Import CSV Template",
-        "description": "Returns a ready-to-fill CSV template for\n<code>POST /v1/admin/vendors/{vendorId}/catalog-import</code>.\n<br><br>\n<b>Required columns:</b> <code>category</code>, <code>product</code>, <code>qty</code>,\n<code>unit</code>, <code>price</code>.\n<br><b>Optional columns:</b> <code>mrp</code>, <code>description</code>,\n<code>sku_code</code>.\n",
+        "description": "Returns a ready-to-fill CSV template for\n<code>POST /v1/admin/vendors/{vendorId}/catalog-import</code>.\n<br><br>\n<b>Required columns:</b> <code>category</code>, <code>product</code>, <code>qty</code>,\n<code>unit</code>, <code>price</code>.\n<br><b>Optional columns:</b> <code>mrp</code>, <code>description</code>,\n<code>sku_code</code>.\n<br><br>\n<b><code>unit</code> values:</b> a unit token from <code>tb_measurement_unit</code>,\nmatched case-insensitively — e.g. <code>pcs</code>, <code>dozen</code>,\n<code>kg</code>, <code>gr</code>, <code>L</code>, <code>ml</code>. The current list\n(each row may expose several comma-separated aliases) is available via\n<code>GET /v1/measurements/</code>.\n",
         "operationId": "downloadCatalogImportTemplate",
         "responses": {
           "200": {
@@ -14530,12 +14443,8 @@
           },
           "pickup_slot": {
             "type": "string",
-            "description": "Pickup slot — required when fulfillment_mode is STORE_PICKUP",
-            "enum": [
-              "Morning",
-              "Evening"
-            ],
-            "example": "MORNING"
+            "description": "Pickup slot — required when fulfillment_mode is STORE_PICKUP; must be one of the store's configured pickup_slots",
+            "example": "1:00 PM"
           },
           "payment_type_id": {
             "type": "integer",
@@ -17186,6 +17095,32 @@
           "api_details": []
         }
       },
+      "Req_Checkout_Config_Predefined_Days": {
+        "value": {
+          "fulfillment_type": "HOME_DELIVERY",
+          "scheduling_strategy": "PREDEFINED_DAYS",
+          "scheduling_config": {
+            "available_delivery_days": [
+              "SUNDAY",
+              "WEDNESDAY"
+            ],
+            "max_orders_per_day": 50
+          },
+          "shipping_strategy_type": "FLAT",
+          "shipping_config": {
+            "charge": 40
+          },
+          "order_acceptance_policy": "AUTO_ACCEPT",
+          "payment_options": [
+            {
+              "type": "PRE_PAID",
+              "label": "Pre Paid",
+              "is_default": true,
+              "display_order": 1
+            }
+          ]
+        }
+      },
       "Resp_Vendor_Subscription_Current_Success": {
         "value": {
           "timestamp": "2026-09-26T10:10:00.000000",
@@ -17549,6 +17484,48 @@
             "last_name": "Kunta",
             "refresh_token": "<<12345-2152-4c3e-b9d8-898989>>",
             "active_subscriptions": []
+          }
+        }
+      },
+      "Resp_Checkout_Options_Predefined_Days": {
+        "value": {
+          "timestamp": "2026-12-20T15:30:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "delivery_methods": [
+              "HOME_DELIVERY"
+            ],
+            "delivery_options": {
+              "scheduling_strategy": "PREDEFINED_DAYS",
+              "eligible_delivery_dates": [
+                "2026-12-20",
+                "2026-12-23",
+                "2026-12-27",
+                "2026-12-30"
+              ],
+              "scheduling_config": {
+                "available_delivery_days": [
+                  "SUNDAY",
+                  "WEDNESDAY"
+                ],
+                "max_orders_per_day": 50
+              },
+              "shipping_strategy_type": "FLAT",
+              "shipping_config": {
+                "charge": 40
+              }
+            },
+            "payment_options": [
+              {
+                "id": 11,
+                "type": "PRE_PAID",
+                "label": "Pre Paid",
+                "is_default": true
+              }
+            ],
+            "fulfillment_type": "HOME_DELIVERY",
+            "order_acceptance_policy": "AUTO_ACCEPT"
           }
         }
       },
@@ -18217,6 +18194,31 @@
           }
         }
       },
+      "Req_Checkout_Config_Fixed_Window": {
+        "value": {
+          "fulfillment_type": "HOME_DELIVERY",
+          "scheduling_strategy": "FIXED_WINDOW",
+          "scheduling_config": {
+            "min_delivery_days": 3,
+            "max_delivery_days": 5,
+            "deliveryFrequency": false
+          },
+          "shipping_strategy_type": "ORDER_AMOUNT_THRESHOLD",
+          "shipping_config": {
+            "delivery_charge": 30,
+            "free_delivery_threshold": 300
+          },
+          "order_acceptance_policy": "MANUAL_APPROVAL",
+          "payment_options": [
+            {
+              "type": "CASH_ON_DELIVERY",
+              "label": "Cash on Delivery",
+              "is_default": true,
+              "display_order": 1
+            }
+          ]
+        }
+      },
       "Res_Create_Subscription": {
         "value": {
           "success": true,
@@ -18246,6 +18248,44 @@
             }
           ],
           "eligible_sub_plans": []
+        }
+      },
+      "Resp_Checkout_Options_Instant": {
+        "value": {
+          "timestamp": "2026-12-20T15:30:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "delivery_methods": [
+              "HOME_DELIVERY"
+            ],
+            "delivery_options": {
+              "scheduling_strategy": "INSTANT",
+              "eligible_delivery_dates": [
+                "2026-12-20"
+              ],
+              "scheduling_config": {
+                "min_prep_time_minutes": 30,
+                "max_prep_time_minutes": 60,
+                "operating_until": "23:59",
+                "order_cutoff_time": "22:00"
+              },
+              "shipping_strategy_type": "FLAT",
+              "shipping_config": {
+                "charge": 40
+              }
+            },
+            "payment_options": [
+              {
+                "id": 10,
+                "type": "CASH_ON_DELIVERY",
+                "label": "Cash on Delivery",
+                "is_default": true
+              }
+            ],
+            "fulfillment_type": "HOME_DELIVERY",
+            "order_acceptance_policy": "AUTO_ACCEPT"
+          }
         }
       },
       "Req_User_Request_OTP": {
@@ -18279,6 +18319,17 @@
               "max_skus": 25
             }
           }
+        }
+      },
+      "Resp_Storefront_Inactive": {
+        "value": {
+          "success": false,
+          "status": "404",
+          "failure_reason": "Vendor storefront is inactive (status=INACTIVE, approval=APPROVED) for: mirdoddi-farm-fresh-91",
+          "user_message": "This store is not accepting orders today. Please check back later. We look forward to serving you again!",
+          "timestamp": "2026-12-17T10:14:25.123456789",
+          "api_details": [],
+          "reason_code": "STORE_INACTIVE"
         }
       },
       "Req_Update_Vendor_Profile": {
@@ -18339,6 +18390,17 @@
               "vendor_id": "91"
             }
           ]
+        }
+      },
+      "Resp_Storefront_Not_Found": {
+        "value": {
+          "success": false,
+          "status": "404",
+          "failure_reason": "Vendor storefront not found for: no-such-store-999",
+          "user_message": "Oops! We couldn't find this store. The store link you followed may be incorrect, unavailable, or the store may no longer exist.",
+          "timestamp": "2026-12-17T10:14:25.123456789",
+          "api_details": [],
+          "reason_code": "STORE_NOT_FOUND"
         }
       },
       "Resp_Catalog_Category_Image_Success": {
@@ -18412,6 +18474,17 @@
           }
         }
       },
+      "Resp_Storefront_Pending_Approval": {
+        "value": {
+          "success": false,
+          "status": "404",
+          "failure_reason": "Vendor storefront is pending approval (status=INACTIVE, approval=PENDING) for: new-store-105",
+          "user_message": "This business has registered with MithraDirect and is currently awaiting approval. The store will be available to customers once the verification process is complete.",
+          "timestamp": "2026-12-17T10:14:25.123456789",
+          "api_details": [],
+          "reason_code": "STORE_PENDING_APPROVAL"
+        }
+      },
       "Req_Update_Vendor_Service_Area": {
         "value": {
           "service_areas": {
@@ -18445,6 +18518,60 @@
           ]
         }
       },
+      "Resp_Checkout_Options_Both": {
+        "value": {
+          "timestamp": "2026-12-20T15:30:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "delivery_methods": [
+              "HOME_DELIVERY",
+              "STORE_PICKUP"
+            ],
+            "delivery_options": {
+              "scheduling_strategy": "CUSTOMER_SELECT_DATE",
+              "eligible_delivery_dates": [
+                "2026-12-21",
+                "2026-12-22"
+              ],
+              "scheduling_config": {
+                "min_advance_booking_days": 1,
+                "max_advance_booking_days": 30,
+                "cutoff_time": "18:00"
+              }
+            },
+            "pickup_options": {
+              "stores": [
+                {
+                  "id": 10,
+                  "type": "MAIN_BRANCH",
+                  "name": "H2A2 Farms Main Store",
+                  "code": "H2A2-MAIN",
+                  "address": {
+                    "city": "Hyderabad",
+                    "state": "Telangana",
+                    "zip_code": "500049"
+                  },
+                  "latitude": 17.4965,
+                  "longitude": 78.377,
+                  "ready_in_minutes": 30,
+                  "pickup_slots": [
+                    "9:00 AM",
+                    "1:00 PM"
+                  ],
+                  "contact": {
+                    "name": "Store Manager",
+                    "phone": "+919912149049"
+                  }
+                }
+              ],
+              "pickup_message": "Pickup is free. Your order will be ready for pickup."
+            },
+            "fulfillment_type": "BOTH",
+            "order_acceptance_policy": "MANUAL_APPROVAL"
+          }
+        }
+      },
       "Resp_Vendor_Subscription_Unauthorized": {
         "value": {
           "success": false,
@@ -18462,6 +18589,46 @@
           "shipping_strategy_type": "FLAT",
           "shipping_config": {
             "charge": 40
+          }
+        }
+      },
+      "Resp_Checkout_Options_Customer_Select_Date": {
+        "value": {
+          "timestamp": "2026-12-20T15:30:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "delivery_methods": [
+              "HOME_DELIVERY"
+            ],
+            "delivery_options": {
+              "scheduling_strategy": "CUSTOMER_SELECT_DATE",
+              "eligible_delivery_dates": [
+                "2026-12-21",
+                "2026-12-22",
+                "2026-12-23"
+              ],
+              "scheduling_config": {
+                "min_advance_booking_days": 1,
+                "max_advance_booking_days": 30,
+                "cutoff_time": "18:00"
+              },
+              "shipping_strategy_type": "ORDER_AMOUNT_THRESHOLD",
+              "shipping_config": {
+                "delivery_charge": 30,
+                "free_delivery_threshold": 300
+              }
+            },
+            "payment_options": [
+              {
+                "id": 10,
+                "type": "CASH_ON_DELIVERY",
+                "label": "Cash on Delivery",
+                "is_default": true
+              }
+            ],
+            "fulfillment_type": "HOME_DELIVERY",
+            "order_acceptance_policy": "MANUAL_APPROVAL"
           }
         }
       },
@@ -18571,6 +18738,46 @@
           }
         }
       },
+      "Resp_Checkout_Options_Fixed_Window": {
+        "value": {
+          "timestamp": "2026-12-20T15:30:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "delivery_methods": [
+              "HOME_DELIVERY"
+            ],
+            "delivery_options": {
+              "scheduling_strategy": "FIXED_WINDOW",
+              "eligible_delivery_dates": [
+                "2026-12-23",
+                "2026-12-24",
+                "2026-12-25"
+              ],
+              "scheduling_config": {
+                "min_delivery_days": 3,
+                "max_delivery_days": 5,
+                "deliveryFrequency": false
+              },
+              "shipping_strategy_type": "ORDER_AMOUNT_THRESHOLD",
+              "shipping_config": {
+                "delivery_charge": 30,
+                "free_delivery_threshold": 300
+              }
+            },
+            "payment_options": [
+              {
+                "id": 10,
+                "type": "CASH_ON_DELIVERY",
+                "label": "Cash on Delivery",
+                "is_default": true
+              }
+            ],
+            "fulfillment_type": "HOME_DELIVERY",
+            "order_acceptance_policy": "MANUAL_APPROVAL"
+          }
+        }
+      },
       "Req_Vendor_Request_OTP": {
         "value": {
           "country_code": "+91",
@@ -18623,6 +18830,31 @@
           "measurement_unit_id": 1
         }
       },
+      "Req_Checkout_Config_Customer_Select_Date": {
+        "value": {
+          "fulfillment_type": "HOME_DELIVERY",
+          "scheduling_strategy": "CUSTOMER_SELECT_DATE",
+          "scheduling_config": {
+            "min_advance_booking_days": 1,
+            "max_advance_booking_days": 30,
+            "cutoff_time": "18:00"
+          },
+          "shipping_strategy_type": "ORDER_AMOUNT_THRESHOLD",
+          "shipping_config": {
+            "delivery_charge": 30,
+            "free_delivery_threshold": 300
+          },
+          "order_acceptance_policy": "MANUAL_APPROVAL",
+          "payment_options": [
+            {
+              "type": "CASH_ON_DELIVERY",
+              "label": "Cash on Delivery",
+              "is_default": true,
+              "display_order": 1
+            }
+          ]
+        }
+      },
       "Req_Checkout_Config_Order_Amount": {
         "value": {
           "fulfillment_type": "HOME_DELIVERY",
@@ -18657,6 +18889,31 @@
           "user_message": "Please check the input request and try again.",
           "api_details": [],
           "reason_code": "400"
+        }
+      },
+      "Req_Checkout_Config_Instant": {
+        "value": {
+          "fulfillment_type": "HOME_DELIVERY",
+          "scheduling_strategy": "INSTANT",
+          "scheduling_config": {
+            "min_prep_time_minutes": 30,
+            "max_prep_time_minutes": 60,
+            "operating_until": "23:59",
+            "order_cutoff_time": "22:00"
+          },
+          "shipping_strategy_type": "FLAT",
+          "shipping_config": {
+            "charge": 40
+          },
+          "order_acceptance_policy": "AUTO_ACCEPT",
+          "payment_options": [
+            {
+              "type": "CASH_ON_DELIVERY",
+              "label": "Cash on Delivery",
+              "is_default": true,
+              "display_order": 1
+            }
+          ]
         }
       },
       "Resp_User_Request_OTP_Success": {

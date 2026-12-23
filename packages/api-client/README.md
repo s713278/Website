@@ -39,6 +39,7 @@ Run those two commands separately until the root `sync:api` script stops delegat
 | Public storefront product | Done | `storefrontService.getProduct(identifier, productId)` |
 | Public storefront contact |`storefrontService.getContact(identifier)` |
 | Vendor platform billing | Done (Live API Plan, chrome and history via `liveBillingService`) | `vendorBillingService.getSubscription` / `subscribe` / `confirm` / `cancel` / `getHistory` / `listPaidPlans` |
+| Admin catalog template | Done | `adminService.downloadCatalogTemplate(config?)` |
 
 Gaps / workarounds: `docs/API_GAPS.md`.
 

@@ -34,7 +34,7 @@ export function DashboardPanel({
   return (
     <Card className={cn('p-[clamp(0.9rem,2vw,1.15rem)]', className)}>
       {title ? (
-        <div className="mb-3.5 flex items-center justify-between gap-3">
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
           <h2 id={titleId} className="font-display text-base font-semibold">
             {title}
           </h2>

@@ -82,6 +82,7 @@ function renderPage(initialEntry: string | { pathname: string; state?: unknown }
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/admin/vendors" element={<AdminVendorsPage />} />
+        <Route path="/admin/vendors/catalog" element={<ManagedTarget />} />
         <Route path="/admin/stores/:vendorId/overview" element={<ManagedTarget />} />
       </Routes>
     </MemoryRouter>,
@@ -149,15 +150,50 @@ describe('AdminVendorsPage', () => {
     expect(cells.map((rowCells) => rowCells[2])).toEqual(['Approved', 'Pending', 'Pending', 'Approved', 'Rejected', '—'])
   })
 
-  it('offers no Add vendor, Import catalog, or vendor-mutating controls', async () => {
+  it('links to Import catalog with active list state and offers no Add vendor or vendor-mutating controls', async () => {
     renderPage()
     const pickles = await vendorRow('Sample Pickle House')
     expect(within(pickles).queryByRole('button')).toBeNull()
+    expect(within(pickles).queryByRole('link', { name: /catalog/i })).toBeNull()
     expect(within(pickles).getByRole('link', { name: 'Sample Pickle House' }).getAttribute('href')).toBe(
       '/admin/stores/9001/overview',
     )
     expect(screen.queryByRole('button', { name: /add vendor/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: /import catalog/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /add vendor/i })).toBeNull()
+
+    const importLink = screen.getByRole('link', { name: 'Import catalog' })
+    expect(importLink.getAttribute('href')).toBe('/admin/vendors/catalog')
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search vendors' }), { target: { value: 'Pickle' } })
+    fireEvent.change(screen.getByLabelText('Store status'), { target: { value: 'ACTIVE' } })
+    fireEvent.change(screen.getByLabelText('Subscription status'), { target: { value: 'ACTIVE' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await waitFor(() => expect(lastQuery()).toMatchObject({
+      searchKey: 'Pickle',
+      status: 'ACTIVE',
+      subscriptionStatus: 'ACTIVE',
+      page: 0,
+      pageSize: 10,
+    }))
+
+    fireEvent.change(screen.getByLabelText('Rows per page'), { target: { value: '20' } })
+    await waitFor(() => expect(lastQuery()).toMatchObject({ page: 0, pageSize: 20 }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(lastQuery()).toMatchObject({ page: 1, pageSize: 20 }))
+
+    fireEvent.click(importLink)
+
+    expect((await screen.findByLabelText('Target path')).textContent).toBe('/admin/vendors/catalog')
+    expect(JSON.parse(screen.getByLabelText('Target state').textContent ?? 'null')).toEqual({
+      vendorsList: {
+        searchKey: 'Pickle',
+        status: 'ACTIVE',
+        subscriptionStatus: 'ACTIVE',
+        page: 1,
+        pageSize: 20,
+      },
+    })
   })
 
   it('links each store name to its managed overview carrying active search, filters, page, and page size', async () => {
