@@ -122,7 +122,22 @@ export { platformVendorsService, type PlatformVendorQuery } from './platform-ven
 export {
   adminCatalogImportService,
   CATALOG_IMPORT_TEMPLATE_FILENAME,
+  resetDemoCatalogImports,
+  type AdminCatalogImportCsvInput,
 } from './admin-catalog-import.service'
+export {
+  extractStructuredCatalogImportError,
+  isValidCatalogImportMobile,
+  mapAdminCatalogImportOutcome,
+  mapAdminCatalogImportVendor,
+  normalizeVendorMobileInput,
+  type AdminCatalogImportDetail,
+  type AdminCatalogImportOutcome,
+  type AdminCatalogImportResult,
+  type AdminCatalogImportRowError,
+  type AdminCatalogImportStatus,
+  type AdminCatalogImportVendor,
+} from '../mappers/admin-catalog-import'
 export {
   classifyPlatformVendorBillingState,
   derivePlatformVendorStoreState,

@@ -9,8 +9,11 @@ export const adminService = {
       responseType: 'text',
       signal: config?.signal,
     }),
-  importCatalogCsv: (vendorId: number | string, body: unknown) =>
-    apiPost<ApiEnvelope>(`/v1/admin/vendors/${vendorId}/catalog-import`, body),
+  importCatalogCsv: (
+    vendorId: number | string,
+    body: FormData,
+    config?: Pick<RequestConfig, 'signal'>,
+  ) => apiPost<ApiEnvelope>(`/v1/admin/vendors/${vendorId}/catalog-import`, body, config),
   importCatalogJson: (vendorId: number | string, body: unknown) =>
     apiPost<ApiEnvelope>(`/v1/admin/vendors/${vendorId}/catalog-import-json`, body),
   catalogSummary: (vendorId: number | string) =>

@@ -119,7 +119,7 @@ src/shared/api/
     platform-products.service.ts   # admin: platform products: list, stats, details, save, photo
     platform-categories.service.ts # admin: platform categories, business types, category edits
     platform-vendors.service.ts    # admin: every vendor (paged, searchable; Demo-only state filters) + vendor total
-    admin-catalog-import.service.ts # admin: catalog import CSV template download
+    admin-catalog-import.service.ts # admin: catalog import template download, vendor lookup, CSV upload
     platform-request.ts            # admin: request config type + demo page slice
     index.ts
   client.ts   errors.ts   tokens.ts   types.ts    # ← thin re-export shims only
@@ -213,7 +213,7 @@ One object per backend domain, all thin wrappers over the primitives above.
 | `platform.ts` | `platformService`, `imagesService`, `pricesService`, `courierService` | FAQs, authenticated measurement list/detail reads, SKU pricing, vendor image upload, courier admin. |
 | `billing.ts` | `vendorBillingService` | Vendor platform billing: the subscription read, subscribe, `confirm`, cancel and history under `/v1/vendors/{vendorId}/subscription`, and the paid plans list `GET /v1/subscription-plans`. See [Live API billing](./api/vendor-dashboard-and-billing.md#vendor-platform-billing-live-api). |
 | `social.ts` | `socialService` | Social OAuth connect/callback, profile/media sync. |
-| `admin.ts` | `adminService` | Bulk catalog/vendor import, catalog summary/delete, and `downloadCatalogTemplate` (`GET /v1/admin/vendors/catalog-import/template`, `Accept: text/csv`, `responseType: 'text'`, `AbortSignal`). |
+| `admin.ts` | `adminService` | Bulk catalog/vendor import, catalog summary/delete, `downloadCatalogTemplate` (`GET /v1/admin/vendors/catalog-import/template`, `Accept: text/csv`, `responseType: 'text'`, `AbortSignal`), and `importCatalogCsv(vendorId, body: FormData, config?)` (`POST /v1/admin/vendors/{vendorId}/catalog-import`, optional `AbortSignal`). |
 
 ### 3.3 App services (`src/shared/api/services/*.service.ts`)
 
@@ -248,7 +248,7 @@ which is the default — so the bug shows up as an empty screen, not an error.
 | `cart.service.ts` | `get`, `clear`, `addItem`, `setItemQty`, `removeItem` | Service returns empty snapshots/no-ops; cart orchestration mutates Zustand locally | `/v1/vendors/{vendorId}/cart/*`, mapped by `mapCartPayload`; called by storefront `cart-actions.ts` |
 | `live-billing.service.ts` | `liveBillingService` | In development, the [local Razorpay Test backend](./api/vendor-dashboard-and-billing.md#local-razorpay-test-backend-development-demo); a production demo build routes Plan to the billing panel instead | The package's `vendorBillingService`; see [Live API billing](./api/vendor-dashboard-and-billing.md#vendor-platform-billing-live-api) |
 | `vendor-onboarding.service.ts` | Public catalog reads plus vendor setup account reads and writes | Wire-shaped vendor-context fixture mounts the console; catalog reads and writes use the store's [Demo catalog](./api/admin-and-managed-setup.md#demo-catalog). The vendor's own wizard still uses the explicitly selected sample catalog | Package `catalogService`, `vendorsService`, and `platformService`; strict mappers normalize references, account resources, checkout options, and measurements |
-| `admin-catalog-import.service.ts` | `adminCatalogImportService.downloadTemplate`, `CATALOG_IMPORT_TEMPLATE_FILENAME` | Built-in 8-column starter CSV with 3 rows (abort-aware delay, zero HTTP requests) | `GET /v1/admin/vendors/catalog-import/template` through package `adminService.downloadCatalogTemplate` |
+| `admin-catalog-import.service.ts` | `adminCatalogImportService` (`downloadTemplate`, `lookupVendor`, `importCsv`), `resetDemoCatalogImports`, `CATALOG_IMPORT_TEMPLATE_FILENAME` | Built-in 8-column starter CSV with 3 rows; fixture vendor lookup; client-side RFC-4180 CSV simulator with in-memory idempotency | `GET /v1/admin/vendors/catalog-import/template`, `GET /v1/vendors/{vendor_id}`, `POST /v1/admin/vendors/{vendorId}/catalog-import` |
 
 In Live API mode, the onboarding service reads the platform catalog and uses vendor-scoped account
 reads and writes. In Demo mode, `getVendorContext` returns a wire-shaped completed-account fixture

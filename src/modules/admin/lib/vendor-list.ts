@@ -18,6 +18,31 @@ export type AdminVendorsListState = {
   pageSize: number
 }
 
+export type AdminCatalogVendorState = {
+  id: number
+  name: string
+  mobile: string | null
+}
+
+/**
+ * Extracts a validated `catalogVendor` prefill snapshot from React Router location state.
+ * Returns `null` when arriving via direct link, cold reload, or malformed state.
+ */
+export function readAdminCatalogVendorState(state: unknown): AdminCatalogVendorState | null {
+  if (!state || typeof state !== 'object' || !('catalogVendor' in state)) return null
+  const raw = (state as { catalogVendor?: unknown }).catalogVendor
+  if (!raw || typeof raw !== 'object') return null
+  const record = raw as Record<string, unknown>
+  if (typeof record.id !== 'number' || !Number.isSafeInteger(record.id) || record.id <= 0) {
+    return null
+  }
+  return {
+    id: record.id,
+    name: typeof record.name === 'string' ? record.name : '',
+    mobile: typeof record.mobile === 'string' ? record.mobile : null,
+  }
+}
+
 /**
  * Extracts a validated `/admin/vendors` filter/paging snapshot from React Router location state.
  * Returns `null` when arriving via direct link, cold reload, or malformed state.

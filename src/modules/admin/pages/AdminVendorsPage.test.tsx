@@ -78,6 +78,7 @@ function renderPage(initialEntry: string | { pathname: string; state?: unknown }
       <Routes>
         <Route path="/admin/vendors" element={<AdminVendorsPage />} />
         <Route path="/admin/vendors/catalog" element={<ManagedTarget />} />
+        <Route path="/admin/vendors/catalog/:vendorId" element={<ManagedTarget />} />
         <Route path="/admin/stores/:vendorId/overview" element={<ManagedTarget />} />
       </Routes>
     </MemoryRouter>,
@@ -97,6 +98,7 @@ describe('AdminVendorsPage', () => {
       'Live at',
       'Subscription status',
       'Contact',
+      'Actions',
     ])
     expect(cellsOf(await vendorRow('Sample Pickle House'))).toEqual([
       '9001Sample Pickle House',
@@ -106,6 +108,7 @@ describe('AdminVendorsPage', () => {
       '8 Jan 2026',
       'Paid',
       '+91 55500 00101',
+      'Catalog',
     ])
 
     // Fields omitted by the Live API show a quiet dash, never guessed values.
@@ -117,6 +120,7 @@ describe('AdminVendorsPage', () => {
       '—',
       '—',
       '—',
+      'Catalog',
     ])
 
     expect(lastQuery()).toEqual({ page: 0, pageSize: 10, searchKey: '', status: '', subscriptionStatus: '' })
@@ -149,9 +153,11 @@ describe('AdminVendorsPage', () => {
     renderPage()
     const pickles = await vendorRow('Sample Pickle House')
     expect(within(pickles).queryByRole('button')).toBeNull()
-    expect(within(pickles).queryByRole('link', { name: /catalog/i })).toBeNull()
     expect(within(pickles).getByRole('link', { name: 'Sample Pickle House' }).getAttribute('href')).toBe(
       '/admin/stores/9001/overview',
+    )
+    expect(within(pickles).getByRole('link', { name: 'Catalog' }).getAttribute('href')).toBe(
+      '/admin/vendors/catalog/9001',
     )
     expect(screen.queryByRole('button', { name: /add vendor/i })).toBeNull()
     expect(screen.queryByRole('link', { name: /add vendor/i })).toBeNull()
@@ -187,6 +193,34 @@ describe('AdminVendorsPage', () => {
         subscriptionStatus: 'ACTIVE',
         page: 1,
         pageSize: 20,
+      },
+    })
+  })
+
+  it('links each row Catalog action to /admin/vendors/catalog/:vendorId carrying vendorsList and catalogVendor', async () => {
+    renderPage()
+    await vendorRow('Sample Pickle House')
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search vendors' }), { target: { value: 'Pickle' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await waitFor(() => expect(lastQuery()).toMatchObject({ searchKey: 'Pickle', page: 0 }))
+
+    const pickles = await vendorRow('Sample Pickle House')
+    fireEvent.click(within(pickles).getByRole('link', { name: 'Catalog' }))
+
+    expect((await screen.findByLabelText('Target path')).textContent).toBe('/admin/vendors/catalog/9001')
+    expect(JSON.parse(screen.getByLabelText('Target state').textContent ?? 'null')).toEqual({
+      vendorsList: {
+        searchKey: 'Pickle',
+        status: '',
+        subscriptionStatus: '',
+        page: 0,
+        pageSize: 10,
+      },
+      catalogVendor: {
+        id: 9001,
+        name: 'Sample Pickle House',
+        mobile: '5550000101',
       },
     })
   })
