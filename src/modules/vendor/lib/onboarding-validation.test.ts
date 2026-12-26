@@ -11,7 +11,7 @@ import {
   type VendorOnboardingDraftV1,
 } from '../types/onboarding'
 import type { MeasurementCatalog } from './onboarding-measurement'
-import { approvedSizeIssues, readinessIssues, validateStep, validateDraftSku } from './onboarding-validation'
+import { approvedSizeIssues, readinessIssues, validateStep } from './onboarding-validation'
 
 function product(id: number, name: string): SelectedProduct {
   return {
@@ -498,13 +498,6 @@ describe('validateStep — step 5 needs a product in every chosen category', () 
       products: [productIn(1, 10), productIn(2, 20)],
     }
     expect(validateStep(5, draft, runtime)).toEqual([])
-  })
-})
-
-describe('validateDraftSku — a size not chosen yet', () => {
-  it('reports one problem, on the field the row shows', () => {
-    const blank = sku({ id: 'draft-sku-1-1', productId: 1, measurementType: 'SIZE', unit: '', quantity: null })
-    expect(validateDraftSku(blank, [blank]).map((item) => item.field)).toEqual(['sku-draft-sku-1-1-quantity'])
   })
 })
 

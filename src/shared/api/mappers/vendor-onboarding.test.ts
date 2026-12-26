@@ -116,7 +116,7 @@ describe('measurement catalog detail enrichment', () => {
     expect(mergeMeasurementCatalogDetails(list, [
       { data: { ...row, unit_options: ['S', 'M', 'L', 'XL', 'XXL'] } },
     ])).toEqual([
-      { id: 8, type: 'SIZE', units: ['S', 'M', 'L', 'XL', 'XXL'], unitOptions: [], namedSizes: true },
+      { id: 8, type: 'SIZE', units: ['S', 'M', 'L', 'XL', 'XXL'], unitOptions: [] },
     ])
   })
 })

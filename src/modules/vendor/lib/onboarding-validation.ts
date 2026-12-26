@@ -152,8 +152,7 @@ export function validateDraftSku(
   if (duplicateSize) {
     issues.push(issue(6, `${prefix}-quantity`, 'Each size needs a unique quantity and unit.'))
   }
-  // A size not chosen yet has neither; one problem on its first field is enough.
-  if (!sku.unit.trim() && sku.quantity !== null) issues.push(issue(6, `${prefix}-unit`, 'Choose a unit.'))
+  if (!sku.unit.trim()) issues.push(issue(6, `${prefix}-unit`, 'Choose a unit.'))
   if (sku.quantity === null) {
     issues.push(issue(6, `${prefix}-quantity`, 'Required field.'))
   } else if (!positive(sku.quantity)) {

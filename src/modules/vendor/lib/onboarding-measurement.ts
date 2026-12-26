@@ -117,28 +117,19 @@ export function unitsForMeasurement(
   return measurementEntryByType(catalog, type)?.units ?? []
 }
 
-/** Whether a size of this type is picked by name (S, M, L) rather than typed as a quantity. */
-export function hasNamedSizes(type: MeasurementType, catalog: MeasurementCatalog): boolean {
-  return measurementEntryByType(catalog, type)?.namedSizes === true
-}
-
-/**
- * The unit a newly created size opens with — the first the catalog offers for this type, or
- * blank for a named size, which the vendor must choose.
- */
+/** The unit a newly created size opens with — the first the catalog offers for this type. */
 export function defaultUnitForMeasurement(
   type: MeasurementType,
   catalog: MeasurementCatalog,
 ): string {
-  return hasNamedSizes(type, catalog) ? '' : unitsForMeasurement(type, catalog)[0] ?? ''
+  return unitsForMeasurement(type, catalog)[0] ?? ''
 }
 
 /**
  * A unit valid for this measurement: the one already stored when the catalog still offers
  * it, otherwise the measurement's first unit. When the catalog lists no units for the
  * measurement — because nothing has been fetched, or it does not carry this type — there is
- * nothing to fall back to, so the stored unit is left as-is rather than blanked. A named size
- * is never swapped for another one: it is blanked for the vendor to choose.
+ * nothing to fall back to, so the stored unit is left as-is rather than blanked.
  */
 export function reconcileUnitForMeasurement(
   type: MeasurementType,
@@ -147,17 +138,7 @@ export function reconcileUnitForMeasurement(
 ): string {
   const units = unitsForMeasurement(type, catalog)
   if (units.length === 0) return unit
-  return units.includes(unit) ? unit : defaultUnitForMeasurement(type, catalog)
-}
-
-/** The unit, with the quantity cleared alongside a named size that had to be blanked. */
-export function reconcileSizeForMeasurement(
-  type: MeasurementType,
-  size: Pick<DraftSku, 'unit' | 'quantity'>,
-  catalog: MeasurementCatalog,
-): Pick<DraftSku, 'unit' | 'quantity'> {
-  const unit = reconcileUnitForMeasurement(type, size.unit, catalog)
-  return { unit, quantity: !unit && hasNamedSizes(type, catalog) ? null : size.quantity }
+  return units.includes(unit) ? unit : units[0]
 }
 
 /**
@@ -190,9 +171,9 @@ export function reconcileSkuToProductMeasurement(
 ): DraftSku {
   const measurementType = expectedMeasurementFor(product, catalog)
   if (!measurementType) return sku
-  const { unit, quantity } = reconcileSizeForMeasurement(measurementType, sku, catalog)
-  if (sku.measurementType === measurementType && sku.unit === unit && sku.quantity === quantity) return sku
-  return { ...sku, measurementType, unit, quantity }
+  const unit = reconcileUnitForMeasurement(measurementType, sku.unit, catalog)
+  if (sku.measurementType === measurementType && sku.unit === unit) return sku
+  return { ...sku, measurementType, unit }
 }
 
 /** A human label for any measurement type code: `SERVICE_UNIT` reads as "Service unit". */

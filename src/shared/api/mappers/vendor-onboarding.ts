@@ -579,11 +579,6 @@ export type MeasurementCatalogEntry = {
   type: SkuMeasurementType
   units: string[]
   unitOptions: number[]
-  /**
-   * The units are sizes with names, such as S, M and L: a vendor picks one instead of typing a
-   * quantity, and it is saved as a quantity of 1 in that unit. See docs/API_GAPS.md.
-   */
-  namedSizes?: true
 }
 
 export type MeasurementCatalog = MeasurementCatalogEntry[]
@@ -602,9 +597,10 @@ function mapMeasurementRow(value: unknown): MeasurementCatalogEntry | null {
     // them, so it is not offered as a unit unless the detail read confirms there are none.
     return { id, type, units: units.filter((unit) => unit !== type), unitOptions: [] }
   }
+  // Text options (S, M, L) are the units a size is sold in, not quantity suggestions.
   const names = value.unit_options.flatMap((option) =>
     typeof option === 'string' && option.trim() ? [option.trim()] : [])
-  if (names.length) return { id, type, units: [...new Set(names)], unitOptions: [], namedSizes: true }
+  if (names.length) return { id, type, units: [...new Set(names)], unitOptions: [] }
   const unitOptions = value.unit_options.filter(
     (option): option is number => typeof option === 'number' && Number.isFinite(option),
   )
@@ -614,7 +610,7 @@ function mapMeasurementRow(value: unknown): MeasurementCatalogEntry | null {
 /**
  * Maps `GET /v1/measurements/`. The operation is typed as a bare `APIResponseObject`, so this
  * reads the shape verified live on 2026-08-28 defensively: `id`, a measurement type code, a
- * comma-separated `unit`, and optional `unit_options` (quantities, or size names). Identifiers are not
+ * comma-separated `unit`, and optional `unit_options` (quantities, or unit names). Identifiers are not
  * contiguous and are never assumed. Any type the platform sends is kept; only an entry missing
  * an id or a type is dropped.
  */

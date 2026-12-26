@@ -216,20 +216,6 @@ describe('reconcileSkuToProductMeasurement', () => {
     expect(reconciled.unit).toBe('gr')
   })
 
-  it('keeps a valid named size, and clears a value that is not one so the vendor chooses', () => {
-    const catalog: MeasurementCatalog = [
-      ...CATALOG,
-      { id: 8, type: 'SIZE', units: ['S', 'M', 'L'], unitOptions: [], namedSizes: true },
-    ]
-    const product = { measurementId: 8, measurementName: null }
-    const medium = { ...baseSku, measurementType: 'SIZE', unit: 'M' }
-    expect(reconcileSkuToProductMeasurement(medium, product, catalog)).toBe(medium)
-
-    const cleared = reconcileSkuToProductMeasurement(baseSku, product, catalog)
-    expect(cleared).toMatchObject({ measurementType: 'SIZE', unit: '', quantity: null })
-    expect(reconcileSkuToProductMeasurement(cleared, product, catalog)).toBe(cleared)
-  })
-
   it('returns the same reference when nothing needs to change', () => {
     const sku = { ...baseSku, measurementType: 'WEIGHT' as const, unit: 'kg' }
     const product = { measurementId: 1, measurementName: null } // WEIGHT
