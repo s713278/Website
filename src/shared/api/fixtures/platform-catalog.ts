@@ -40,6 +40,7 @@ export const DEMO_MEASUREMENTS = [
   { id: 4, measurement_type: 'AREA', unit: 'Acre,sqft', unit_options: [50, 100, 500, 1000] },
   { id: 5, measurement_type: 'SERVICE_UNIT', unit: 'Per Wash,Per Visit', unit_options: [] },
   { id: 7, measurement_type: 'SLOT', unit: 'Time Slot', unit_options: [] },
+  { id: 8, measurement_type: 'SIZE', unit: 'SIZE', unit_options: ['S', 'M', 'L', 'XL', 'XXL'] },
 ]
 
 export const DEMO_PLATFORM_CATEGORIES: PlatformCategoryWire[] = [

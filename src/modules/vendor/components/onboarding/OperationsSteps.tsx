@@ -461,6 +461,8 @@ export function SkuStep({ issues, markMissing = false }: {
       )
     }
     const measurement = expectedMeasurement ?? sku.measurementType
+    // Without units to offer, the size's own unit still shows instead of an empty picker.
+    const units = unitsForMeasurement(measurement, measurementCatalog)
     const inputId = (key: string) => `sku-${sku.id}-${key}`
     const issueFor = (key: string) => issues.find((item) => item.field === inputId(key))?.message
     const fieldA11y = (key: (typeof SKU_FIELDS)[number]['key']) => ({
@@ -522,7 +524,7 @@ export function SkuStep({ issues, markMissing = false }: {
               onChange={(event) => updateSku(sku.id, { unit: event.target.value })}
               className={cn(skuFieldClass, 'pr-1', changed('unit') && skuChangedClass)}
             >
-              {unitsForMeasurement(measurement, measurementCatalog).map((unit) => (
+              {(units.length || !sku.unit ? units : [sku.unit]).map((unit) => (
                 <option key={unit} value={unit}>{unit}</option>
               ))}
             </select>

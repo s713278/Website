@@ -563,32 +563,14 @@ export type VendorSkuRef = {
   unit: string
 }
 
-/** SKU price measurements, matching the backend's measurement_type enum. */
-export type SkuMeasurementType =
-  | 'WEIGHT'
-  | 'VOLUME'
-  | 'COUNT'
-  | 'AREA'
-  | 'SERVICE_UNIT'
-  | 'DURATION'
-  | 'PER_PERSON'
-  | 'SLOT'
-
-const MEASUREMENT_TYPES = new Set<SkuMeasurementType>([
-  'WEIGHT',
-  'VOLUME',
-  'COUNT',
-  'AREA',
-  'SERVICE_UNIT',
-  'DURATION',
-  'PER_PERSON',
-  'SLOT',
-])
+/**
+ * A measurement type code such as `WEIGHT`. The backend owns the list, so this is open: a type
+ * the platform adds is offered without a frontend change.
+ */
+export type SkuMeasurementType = string
 
 function measurementTypeOf(value: unknown): SkuMeasurementType | null {
-  return typeof value === 'string' && MEASUREMENT_TYPES.has(value as SkuMeasurementType)
-    ? (value as SkuMeasurementType)
-    : null
+  return typeof value === 'string' && value.trim() ? value.trim() : null
 }
 
 /** One platform measurement: its id, type, the units it is priced in, and quantity suggestions. */
@@ -604,26 +586,33 @@ export type MeasurementCatalog = MeasurementCatalogEntry[]
 function mapMeasurementRow(value: unknown): MeasurementCatalogEntry | null {
   if (!isRecord(value)) return null
   const id = optionalInteger(value.id)
-  const type = measurementTypeOf(value.measurement_type ?? value.type ?? value.name)
+  const type = measurementTypeOf(value.measurement_type ?? value.type)
   if (id == null || type == null) return null
   const units =
     typeof value.unit === 'string'
       ? value.unit.split(',').map((unit) => unit.trim()).filter((unit) => unit.length > 0)
       : []
-  const unitOptions = Array.isArray(value.unit_options)
-    ? value.unit_options.filter(
-        (option): option is number => typeof option === 'number' && Number.isFinite(option),
-      )
-    : []
+  if (!Array.isArray(value.unit_options)) {
+    // A list row has no options yet. A unit that only repeats the type (`SIZE`) stands in for
+    // them, so it is not offered as a unit unless the detail read confirms there are none.
+    return { id, type, units: units.filter((unit) => unit !== type), unitOptions: [] }
+  }
+  // Text options (S, M, L) are the units a size is sold in, not quantity suggestions.
+  const names = value.unit_options.flatMap((option) =>
+    typeof option === 'string' && option.trim() ? [option.trim()] : [])
+  if (names.length) return { id, type, units: [...new Set(names)], unitOptions: [] }
+  const unitOptions = value.unit_options.filter(
+    (option): option is number => typeof option === 'number' && Number.isFinite(option),
+  )
   return { id, type, units, unitOptions }
 }
 
 /**
  * Maps `GET /v1/measurements/`. The operation is typed as a bare `APIResponseObject`, so this
- * reads the shape verified live on 2026-08-28 defensively: `id`, a `measurement_type` enum, a
- * comma-separated `unit`, and an optional numeric `unit_options`. Identifiers are not
- * contiguous and are never assumed. An entry missing an id or a recognised type is dropped
- * rather than guessed at — a measurement the frontend cannot place is worse than one it omits.
+ * reads the shape verified live on 2026-08-28 defensively: `id`, a measurement type code, a
+ * comma-separated `unit`, and optional `unit_options` (quantities, or unit names). Identifiers are not
+ * contiguous and are never assumed. Any type the platform sends is kept; only an entry missing
+ * an id or a type is dropped.
  */
 export function mapMeasurementCatalog(payload: unknown): MeasurementCatalog {
   if (!isRecord(payload)) return []
@@ -942,7 +931,8 @@ export function mapSkuCreateRequest(
     home_delivery: input.homeDelivery,
     store_pickup: input.storePickup,
     price_list: input.sizes.map((size) => ({
-      measurement_type: size.measurementType,
+      // The code came from the backend's own catalog, which can be newer than the generated enum.
+      measurement_type: size.measurementType as components['schemas']['SkuPriceDTO']['measurement_type'],
       unit: size.unit,
       quantity_value: size.quantity,
       effective_date: effectiveDate,
