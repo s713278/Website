@@ -96,6 +96,12 @@ describe('measurement catalog detail enrichment', () => {
       { id: 7, type: 'SLOT', units: ['Time Slot'], unitOptions: [] },
     ])
   })
+
+  it('keeps the SIZE measurement the platform offers', () => {
+    expect(mapMeasurementCatalog({
+      data: [{ id: 8, unit: 'SIZE', display_name: 'SIZE with SIZE', type: 'SIZE' }],
+    })).toEqual([{ id: 8, type: 'SIZE', units: ['SIZE'], unitOptions: [] }])
+  })
 })
 
 /**

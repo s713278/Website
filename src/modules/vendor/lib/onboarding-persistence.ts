@@ -43,6 +43,7 @@ const MEASUREMENTS = new Set([
   'DURATION',
   'PER_PERSON',
   'SLOT',
+  'SIZE',
 ])
 const FULFILLMENT_TYPES = new Set(['HOME_DELIVERY', 'STORE_PICKUP', 'BOTH'])
 const SCHEDULING_STRATEGIES = new Set([

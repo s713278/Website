@@ -50,6 +50,7 @@ export type MeasurementType =
   | 'DURATION'
   | 'PER_PERSON'
   | 'SLOT'
+  | 'SIZE'
 export type FulfillmentType = 'HOME_DELIVERY' | 'STORE_PICKUP' | 'BOTH'
 export type SchedulingStrategy =
   | 'FIXED_WINDOW'

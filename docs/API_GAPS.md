@@ -284,6 +284,17 @@ migrated by this work. Reconciling those stored units requires a separate backen
 or an explicit update contract; the frontend must not claim that replacing its picker also
 changed existing account data.
 
+### Letter sizes have no documented SKU encoding
+
+QA, 26 December 2026: `GET /v1/measurements/8` returns type `SIZE`, unit `SIZE` and string
+`unit_options` (`S`, `M`, `L`, `XL`, `XXL`). `SkuPriceDTO.measurement_type` accepts `SIZE`, but
+`quantity_value` is numeric and nothing documents where the chosen letter goes. The frontend offers
+the `SIZE` measurement with its `SIZE` unit and a numeric quantity; it ignores the letters, so a
+vendor cannot yet pick `M`.
+
+**Needed:** the create, update and read contract for a letter size: either `unit: "M"` with a fixed
+`quantity_value`, or a dedicated option field. Step 6 can then offer the letters.
+
 ### Approved-store profile updates
 
 Step 9 saves an approved store the way setup does: pending images, then the storefront PUT, which

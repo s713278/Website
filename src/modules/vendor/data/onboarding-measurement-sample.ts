@@ -16,4 +16,5 @@ export const SAMPLE_MEASUREMENT_CATALOG: MeasurementCatalog = [
   { id: 4, type: 'AREA', units: ['Acre', 'sqft'], unitOptions: [50, 100, 500, 1000] },
   { id: 5, type: 'SERVICE_UNIT', units: ['Per Wash', 'Per Visit'], unitOptions: [] },
   { id: 7, type: 'SLOT', units: ['Time Slot'], unitOptions: [] },
+  { id: 8, type: 'SIZE', units: ['SIZE'], unitOptions: [] },
 ]

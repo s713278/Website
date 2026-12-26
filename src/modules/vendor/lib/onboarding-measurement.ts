@@ -58,6 +58,7 @@ const MEASUREMENT_LABELS: Record<MeasurementType, string> = {
   DURATION: 'Duration',
   PER_PERSON: 'Per person',
   SLOT: 'Slot',
+  SIZE: 'Size',
 }
 
 function measurementTypeFromName(name: string | null): MeasurementType | null {

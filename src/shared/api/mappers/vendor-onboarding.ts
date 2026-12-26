@@ -573,6 +573,7 @@ export type SkuMeasurementType =
   | 'DURATION'
   | 'PER_PERSON'
   | 'SLOT'
+  | 'SIZE'
 
 const MEASUREMENT_TYPES = new Set<SkuMeasurementType>([
   'WEIGHT',
@@ -583,6 +584,7 @@ const MEASUREMENT_TYPES = new Set<SkuMeasurementType>([
   'DURATION',
   'PER_PERSON',
   'SLOT',
+  'SIZE',
 ])
 
 function measurementTypeOf(value: unknown): SkuMeasurementType | null {
