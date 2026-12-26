@@ -1,4 +1,4 @@
-import { getErrorMessage, isApiError, isLiveApi } from '@/shared/api'
+import { getErrorMessage, isApiError } from '@/shared/api'
 
 /**
  * Customer-facing storefront availability when the public store payload cannot load.
@@ -18,7 +18,7 @@ export type StorefrontAvailability = {
 }
 
 export function storefrontDemoStorePath(): string {
-  return isLiveApi() ? '/stores/srk_store' : '/stores/r1'
+  return '/demo-stores'
 }
 
 const TITLES: Record<StorefrontAvailabilityKind, string> = {
