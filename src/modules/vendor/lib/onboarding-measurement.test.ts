@@ -3,6 +3,7 @@ import type { MeasurementCatalog } from './onboarding-measurement'
 import {
   defaultUnitForMeasurement,
   measurementFromProduct,
+  measurementLabel,
   parseMeasurementUnits,
   productMeasurementSummary,
   reconcileSkuToProductMeasurement,
@@ -75,10 +76,15 @@ describe('productMeasurementSummary', () => {
       { measurementId: 999, measurementName: 'LENGTH' },
       CATALOG,
     )).toEqual({
-      measurement: null,
+      measurement: 'Length',
       units: [],
       additionalUnitCount: 0,
     })
+    // A display name is not a type code, so it is never shown as one.
+    expect(productMeasurementSummary(
+      { measurementId: null, measurementName: 'LENGTH with cm' },
+      CATALOG,
+    ).measurement).toBeNull()
     expect(productMeasurementSummary(
       { measurementId: null, measurementName: null },
       CATALOG,
@@ -87,6 +93,13 @@ describe('productMeasurementSummary', () => {
       units: [],
       additionalUnitCount: 0,
     })
+  })
+})
+
+describe('measurementLabel', () => {
+  it('reads any backend type code as words', () => {
+    expect(measurementLabel('SERVICE_UNIT')).toBe('Service unit')
+    expect(measurementLabel('LENGTH')).toBe('Length')
   })
 })
 
@@ -201,6 +214,20 @@ describe('reconcileSkuToProductMeasurement', () => {
     const reconciled = reconcileSkuToProductMeasurement(sku, product, CATALOG)
     expect(reconciled.measurementType).toBe('WEIGHT')
     expect(reconciled.unit).toBe('gr')
+  })
+
+  it('keeps a valid named size, and clears a value that is not one so the vendor chooses', () => {
+    const catalog: MeasurementCatalog = [
+      ...CATALOG,
+      { id: 8, type: 'SIZE', units: ['S', 'M', 'L'], unitOptions: [], namedSizes: true },
+    ]
+    const product = { measurementId: 8, measurementName: null }
+    const medium = { ...baseSku, measurementType: 'SIZE', unit: 'M' }
+    expect(reconcileSkuToProductMeasurement(medium, product, catalog)).toBe(medium)
+
+    const cleared = reconcileSkuToProductMeasurement(baseSku, product, catalog)
+    expect(cleared).toMatchObject({ measurementType: 'SIZE', unit: '', quantity: null })
+    expect(reconcileSkuToProductMeasurement(cleared, product, catalog)).toBe(cleared)
   })
 
   it('returns the same reference when nothing needs to change', () => {

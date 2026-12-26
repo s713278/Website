@@ -34,17 +34,6 @@ export type DraftReadResult =
   | { kind: 'unavailable' }
 
 const STEPS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-const MEASUREMENTS = new Set([
-  'WEIGHT',
-  'VOLUME',
-  'COUNT',
-  'AREA',
-  'SERVICE_UNIT',
-  'DURATION',
-  'PER_PERSON',
-  'SLOT',
-  'SIZE',
-])
 const FULFILLMENT_TYPES = new Set(['HOME_DELIVERY', 'STORE_PICKUP', 'BOTH'])
 const SCHEDULING_STRATEGIES = new Set([
   'FIXED_WINDOW',
@@ -191,7 +180,7 @@ function isDraftSku(value: unknown): value is DraftSku {
     isString(value.description) &&
     value.skuType === 'ITEM' &&
     isString(value.measurementType) &&
-    MEASUREMENTS.has(value.measurementType) &&
+    value.measurementType.trim().length > 0 &&
     isString(value.unit) &&
     isNullableFiniteNumber(value.quantity) &&
     isNullableFiniteNumber(value.listPrice) &&

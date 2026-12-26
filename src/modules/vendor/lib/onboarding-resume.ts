@@ -21,7 +21,7 @@ import { isStoreSubmitted } from './onboarding-account-status'
 import { loadMeasurementCatalog } from './measurement-catalog-cache'
 import { loadOnboardingResource, type OnboardingResourceData } from './onboarding-resource-cache'
 import { accountSkuId } from './onboarding-sku-id'
-import { measurementFromProduct, reconcileUnitForMeasurement } from './onboarding-measurement'
+import { measurementFromProduct, reconcileSizeForMeasurement } from './onboarding-measurement'
 import { SAMPLE_MEASUREMENT_CATALOG } from '../data/onboarding-measurement-sample'
 import type {
   DraftSku,
@@ -321,8 +321,7 @@ function draftSkus(
       description: sku.description,
       skuType: 'ITEM' as const,
       measurementType,
-      unit: reconcileUnitForMeasurement(measurementType, sku.unit, measurements),
-      quantity: sku.quantity,
+      ...reconcileSizeForMeasurement(measurementType, sku, measurements),
       listPrice: sku.listPrice,
       salePrice: sku.salePrice,
       active: sku.isActive,

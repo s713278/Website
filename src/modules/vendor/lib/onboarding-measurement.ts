@@ -49,23 +49,12 @@ export type ProductMeasurementSummary = {
 }
 
 const MAX_SUMMARY_UNITS = 3
-const MEASUREMENT_LABELS: Record<MeasurementType, string> = {
-  WEIGHT: 'Weight',
-  VOLUME: 'Volume',
-  COUNT: 'Count',
-  AREA: 'Area',
-  SERVICE_UNIT: 'Service unit',
-  DURATION: 'Duration',
-  PER_PERSON: 'Per person',
-  SLOT: 'Slot',
-  SIZE: 'Size',
-}
+/** Type codes are upper-case words; a display name such as `VOLUME with L` is not one. */
+const TYPE_CODE = /^[A-Z][A-Z0-9_]*$/
 
 function measurementTypeFromName(name: string | null): MeasurementType | null {
   const normalized = name?.trim().toUpperCase()
-  return normalized && normalized in MEASUREMENT_LABELS
-    ? normalized as MeasurementType
-    : null
+  return normalized && TYPE_CODE.test(normalized) ? normalized : null
 }
 
 function measurementEntryForProduct(
@@ -128,19 +117,28 @@ export function unitsForMeasurement(
   return measurementEntryByType(catalog, type)?.units ?? []
 }
 
-/** The unit a newly created size opens with — the first the catalog offers for this type. */
+/** Whether a size of this type is picked by name (S, M, L) rather than typed as a quantity. */
+export function hasNamedSizes(type: MeasurementType, catalog: MeasurementCatalog): boolean {
+  return measurementEntryByType(catalog, type)?.namedSizes === true
+}
+
+/**
+ * The unit a newly created size opens with — the first the catalog offers for this type, or
+ * blank for a named size, which the vendor must choose.
+ */
 export function defaultUnitForMeasurement(
   type: MeasurementType,
   catalog: MeasurementCatalog,
 ): string {
-  return unitsForMeasurement(type, catalog)[0] ?? ''
+  return hasNamedSizes(type, catalog) ? '' : unitsForMeasurement(type, catalog)[0] ?? ''
 }
 
 /**
  * A unit valid for this measurement: the one already stored when the catalog still offers
  * it, otherwise the measurement's first unit. When the catalog lists no units for the
  * measurement — because nothing has been fetched, or it does not carry this type — there is
- * nothing to fall back to, so the stored unit is left as-is rather than blanked.
+ * nothing to fall back to, so the stored unit is left as-is rather than blanked. A named size
+ * is never swapped for another one: it is blanked for the vendor to choose.
  */
 export function reconcileUnitForMeasurement(
   type: MeasurementType,
@@ -149,7 +147,17 @@ export function reconcileUnitForMeasurement(
 ): string {
   const units = unitsForMeasurement(type, catalog)
   if (units.length === 0) return unit
-  return units.includes(unit) ? unit : units[0]
+  return units.includes(unit) ? unit : defaultUnitForMeasurement(type, catalog)
+}
+
+/** The unit, with the quantity cleared alongside a named size that had to be blanked. */
+export function reconcileSizeForMeasurement(
+  type: MeasurementType,
+  size: Pick<DraftSku, 'unit' | 'quantity'>,
+  catalog: MeasurementCatalog,
+): Pick<DraftSku, 'unit' | 'quantity'> {
+  const unit = reconcileUnitForMeasurement(type, size.unit, catalog)
+  return { unit, quantity: !unit && hasNamedSizes(type, catalog) ? null : size.quantity }
 }
 
 /**
@@ -182,12 +190,13 @@ export function reconcileSkuToProductMeasurement(
 ): DraftSku {
   const measurementType = expectedMeasurementFor(product, catalog)
   if (!measurementType) return sku
-  const unit = reconcileUnitForMeasurement(measurementType, sku.unit, catalog)
-  if (sku.measurementType === measurementType && sku.unit === unit) return sku
-  return { ...sku, measurementType, unit }
+  const { unit, quantity } = reconcileSizeForMeasurement(measurementType, sku, catalog)
+  if (sku.measurementType === measurementType && sku.unit === unit && sku.quantity === quantity) return sku
+  return { ...sku, measurementType, unit, quantity }
 }
 
-/** A human label for a measurement type in the Step 6 unit picker and the authoring form. */
+/** A human label for any measurement type code: `SERVICE_UNIT` reads as "Service unit". */
 export function measurementLabel(type: MeasurementType): string {
-  return MEASUREMENT_LABELS[type] ?? type
+  const words = type.replaceAll('_', ' ').toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }

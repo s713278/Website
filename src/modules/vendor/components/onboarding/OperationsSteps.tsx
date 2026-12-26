@@ -37,6 +37,7 @@ import type {
 import {
   defaultUnitForMeasurement,
   expectedMeasurementFor,
+  hasNamedSizes,
   measurementFromProduct,
   productMeasurementSummary,
   reconcileSkuToProductMeasurement,
@@ -108,14 +109,19 @@ function makeSku(
   }
 }
 
+/** A named size reads as its name alone ("M"); any other as its quantity and unit ("2 kg"). */
+function sizeText(sku: DraftSku, named: boolean): string {
+  return named && sku.quantity === 1 ? sku.unit : `${sku.quantity ?? '—'} ${sku.unit}`
+}
+
 /**
  * A size's visible heading. It is derived from quantity and unit rather than the hidden
  * name, and falls back to a neutral sequential label while a new or cleared size cannot yet
  * be identified.
  */
-function skuHeading(sku: DraftSku, index: number): string {
+function skuHeading(sku: DraftSku, index: number, named: boolean): string {
   return sku.quantity != null && sku.quantity > 0 && sku.unit.trim()
-    ? `${sku.quantity} ${sku.unit}`
+    ? sizeText(sku, named)
     : `Size ${index + 1}`
 }
 
@@ -249,11 +255,10 @@ type SkuSavedField = (typeof SKU_SAVED_FIELDS)[number]
 /** A changed field of a saved size: a light brand fill and tinted border, nothing else. */
 const skuChangedClass = 'border-[var(--ob-brand)]/45 bg-[var(--ob-brand-soft)]'
 
-function SkuHeaderRow() {
+function SkuHeaderRow({ named }: { named: boolean }) {
   return (
     <div aria-hidden="true" className={cn(SKU_ROW_GRID, 'mb-1.5 items-end px-0.5 text-[0.7rem] leading-tight text-[var(--ob-ink-soft)]')}>
-      <span>Qty</span>
-      <span>Unit</span>
+      {named ? <span className="col-span-2">Size</span> : <><span>Qty</span><span>Unit</span></>}
       <span>MRP</span>
       <span>Discounted price</span>
       <span className="w-12 text-center max-[30rem]:w-10">On</span>
@@ -267,10 +272,10 @@ function SkuHeaderRow() {
  * text. Quantity and unit share one cell so the size reads as one value ("1 L"). Its status
  * switch and remove action stay disabled until approval.
  */
-function SkuReadOnlyRow({ sku, heading }: { sku: DraftSku; heading: string }) {
+function SkuReadOnlyRow({ sku, heading, named }: { sku: DraftSku; heading: string; named: boolean }) {
   return (
     <div className={cn(SKU_ROW_GRID, 'min-h-9 px-0.5 text-[0.8rem] text-[var(--ob-ink)]', !sku.active && 'opacity-55')}>
-      <span className="col-span-2 truncate font-semibold">{`${sku.quantity ?? '—'} ${sku.unit}`}</span>
+      <span className="col-span-2 truncate font-semibold">{sizeText(sku, named)}</span>
       {/* The header row is hidden from assistive tech, so each price names itself. */}
       <span className="truncate"><span className="sr-only">MRP </span><span>{formatSkuPrice(sku.listPrice)}</span></span>
       <span className="truncate"><span className="sr-only">Discounted price </span><span>{formatSkuPrice(sku.salePrice)}</span></span>
@@ -448,7 +453,9 @@ export function SkuStep({ issues, markMissing = false }: {
     productSkus: DraftSku[],
     expectedMeasurement: ReturnType<typeof expectedMeasurementFor>,
   ) => {
-    const heading = skuHeading(sku, index)
+    const measurement = expectedMeasurement ?? sku.measurementType
+    const named = hasNamedSizes(measurement, measurementCatalog)
+    const heading = skuHeading(sku, index, named)
     // Product-qualified so two products' "1 L" sizes stay distinguishable.
     const groupLabel = `${product.name}, ${heading} size`
     // A store under review keeps its saved sizes locked in the read-only row. An approved
@@ -456,11 +463,14 @@ export function SkuStep({ issues, markMissing = false }: {
     if (storeIsSubmitted && !storeIsApproved && isAccountSkuId(sku.id)) {
       return (
         <fieldset key={sku.id} disabled className="min-w-0 border-0 p-0" aria-label={groupLabel}>
-          <SkuReadOnlyRow sku={sku} heading={heading} />
+          <SkuReadOnlyRow sku={sku} heading={heading} named={named} />
         </fieldset>
       )
     }
-    const measurement = expectedMeasurement ?? sku.measurementType
+    const units = unitsForMeasurement(measurement, measurementCatalog)
+    // A saved unit the catalog cannot place still shows, rather than the first option in its place.
+    const unitChoices = sku.unit && !units.includes(sku.unit) && (named || !units.length) ? [sku.unit, ...units] : units
+    const takenUnits = new Set(productSkus.filter((item) => item.id !== sku.id).map((item) => item.unit))
     const inputId = (key: string) => `sku-${sku.id}-${key}`
     const issueFor = (key: string) => issues.find((item) => item.field === inputId(key))?.message
     const fieldA11y = (key: (typeof SKU_FIELDS)[number]['key']) => ({
@@ -501,33 +511,54 @@ export function SkuStep({ issues, markMissing = false }: {
         aria-describedby={rowIssue ? `${rowId}-error` : undefined}
       >
         <div className={cn(SKU_ROW_GRID, 'items-start', !sku.active && 'opacity-55')}>
-          <div className="min-w-0">
-            <input
-              {...fieldA11y('quantity')}
-              type="number"
-              min={measurement === 'COUNT' ? '1' : '0.000001'}
-              step={measurement === 'COUNT' ? '1' : 'any'}
-              placeholder="Qty"
-              value={sku.quantity ?? ''}
-              onChange={(event) => updateSku(sku.id, { quantity: parseDraftNumber(event.target.value) })}
-              onWheel={(event) => event.currentTarget.blur()}
-              className={cn(skuNumberClass, changed('quantity') && skuChangedClass)}
-            />
-            {fieldError('quantity')}
-          </div>
-          <div className="min-w-0">
-            <select
-              {...fieldA11y('unit')}
-              value={sku.unit}
-              onChange={(event) => updateSku(sku.id, { unit: event.target.value })}
-              className={cn(skuFieldClass, 'pr-1', changed('unit') && skuChangedClass)}
-            >
-              {unitsForMeasurement(measurement, measurementCatalog).map((unit) => (
-                <option key={unit} value={unit}>{unit}</option>
-              ))}
-            </select>
-            {fieldError('unit')}
-          </div>
+          {named ? (
+            // Takes the quantity's id, so errors and focus land here as they do on a typed quantity.
+            <div className="col-span-2 min-w-0">
+              <select
+                {...fieldA11y('quantity')}
+                aria-label="Size"
+                value={sku.unit}
+                onChange={(event) => updateSku(sku.id, { unit: event.target.value, quantity: 1 })}
+                className={cn(skuFieldClass, 'pr-1', (changed('unit') || changed('quantity')) && skuChangedClass)}
+              >
+                <option value="" disabled>Choose size</option>
+                {unitChoices.map((unit) => (
+                  <option key={unit} value={unit} disabled={takenUnits.has(unit)}>{unit}</option>
+                ))}
+              </select>
+              {fieldError('quantity')}
+            </div>
+          ) : (
+            <>
+              <div className="min-w-0">
+                <input
+                  {...fieldA11y('quantity')}
+                  type="number"
+                  min={measurement === 'COUNT' ? '1' : '0.000001'}
+                  step={measurement === 'COUNT' ? '1' : 'any'}
+                  placeholder="Qty"
+                  value={sku.quantity ?? ''}
+                  onChange={(event) => updateSku(sku.id, { quantity: parseDraftNumber(event.target.value) })}
+                  onWheel={(event) => event.currentTarget.blur()}
+                  className={cn(skuNumberClass, changed('quantity') && skuChangedClass)}
+                />
+                {fieldError('quantity')}
+              </div>
+              <div className="min-w-0">
+                <select
+                  {...fieldA11y('unit')}
+                  value={sku.unit}
+                  onChange={(event) => updateSku(sku.id, { unit: event.target.value })}
+                  className={cn(skuFieldClass, 'pr-1', changed('unit') && skuChangedClass)}
+                >
+                  {unitChoices.map((unit) => (
+                    <option key={unit} value={unit}>{unit}</option>
+                  ))}
+                </select>
+                {fieldError('unit')}
+              </div>
+            </>
+          )}
           <div className="min-w-0">
             <input
               {...fieldA11y('list-price')}
@@ -632,7 +663,7 @@ export function SkuStep({ issues, markMissing = false }: {
           </Button>
         </div>
         <FieldError issues={issues} field={`product-${product.id}`} />
-        <SkuHeaderRow />
+        <SkuHeaderRow named={expectedMeasurement !== undefined && hasNamedSizes(expectedMeasurement, measurementCatalog)} />
         <div className="space-y-2">
           {productSkus.map((sku, index) => renderSkuRow(product, sku, index, productSkus, expectedMeasurement))}
         </div>

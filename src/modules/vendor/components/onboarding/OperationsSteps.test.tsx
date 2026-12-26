@@ -781,3 +781,27 @@ describe('SkuStep on a provided setup store', () => {
     expect(panel(dairy.id).open).toBe(true)
   })
 })
+
+describe('named sizes', () => {
+  const shirt = { ...product(601, 'T-shirt', fruits.id), measurementId: 8 }
+  const blank = { ...sizeFor(shirt.id, { listPrice: 500, salePrice: 400 }), measurementType: 'SIZE', unit: '', quantity: null }
+  const medium = { ...blank, id: localSkuId(shirt.id, [blank]), unit: 'M', quantity: 1 }
+
+  it('offers the backend letters in place of quantity and unit, and saves the choice as one of that unit', () => {
+    seedDraft([shirt], [blank, medium], [fruits])
+    render(<SkuStep issues={[]} />)
+
+    const row = document.getElementById(`sku-${blank.id}`)
+    if (!row) throw new Error('Expected the size row')
+    const picker = within(row).getByLabelText<HTMLSelectElement>('Size')
+    expect([...picker.options].map((option) => option.text)).toEqual(['Choose size', 'S', 'M', 'L', 'XL', 'XXL'])
+    // M already belongs to the other size of this product.
+    expect([...picker.options].filter((option) => option.disabled).map((option) => option.text)).toEqual(['Choose size', 'M'])
+    expect(within(row).queryByLabelText('Quantity')).toBeNull()
+    expect(within(row).queryByLabelText('Unit')).toBeNull()
+
+    fireEvent.change(picker, { target: { value: 'XL' } })
+    expect(useOnboardingStore.getState().draft.skus[0]).toMatchObject({ measurementType: 'SIZE', unit: 'XL', quantity: 1 })
+    expect(screen.getByRole('group', { name: 'T-shirt, XL size' })).toBeTruthy()
+  })
+})

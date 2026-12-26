@@ -286,14 +286,22 @@ changed existing account data.
 
 ### Letter sizes have no documented SKU encoding
 
-QA, 26 December 2026: `GET /v1/measurements/8` returns type `SIZE`, unit `SIZE` and string
+QA, 26 December 2026: `GET /v1/measurements/8` returns type `SIZE`, unit `SIZE` and text
 `unit_options` (`S`, `M`, `L`, `XL`, `XXL`). `SkuPriceDTO.measurement_type` accepts `SIZE`, but
-`quantity_value` is numeric and nothing documents where the chosen letter goes. The frontend offers
-the `SIZE` measurement with its `SIZE` unit and a numeric quantity; it ignores the letters, so a
-vendor cannot yet pick `M`.
+`quantity_value` is numeric and nothing documents where the chosen letter goes.
 
-**Needed:** the create, update and read contract for a letter size: either `unit: "M"` with a fixed
-`quantity_value`, or a dedicated option field. Step 6 can then offer the letters.
+**Temporary behaviour:** a measurement whose `unit_options` are text is sold by name. Step 6 offers
+the options in one Size picker and saves the choice as `unit: "M"`, `quantity_value: 1`. This has
+not been tried against the deployed backend. Known limits:
+
+- Changing a saved letter uses the quantity/unit PATCH, which on the deployed backend accepts only a
+  measurement's whole `unit` string ([Updated SKU contract](#updated-sku-contract)), so it is
+  expected to fail; adding a new size and removing the old one avoids it.
+- Vendor and storefront SKU reads carry no measurement type, so outside Step 6 a size reads `1 M`.
+  The `1` cannot be dropped safely there: `1 L` may be one litre.
+
+**Needed:** confirm this encoding or document another for create, update and read; accept each option
+in the PATCH; and return `measurement_type` on SKU reads. Then remove this entry.
 
 ### Approved-store profile updates
 
