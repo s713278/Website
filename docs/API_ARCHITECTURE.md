@@ -545,6 +545,9 @@ step; a sample-catalog draft makes no account reads.
 Measurements mean one authenticated `GET /v1/measurements/` followed by one authenticated
 `GET /v1/measurements/{id}` per list row. Detail calls fan out together and enrich the list because
 the deployed list omits `unit_options`; an individual failed detail retains its usable list row.
+Measurement types are not checked against a frontend list: any type the backend sends is offered.
+Text `unit_options` (S, M, L) become the measurement's units in Step 6
+([encoding gap](./API_GAPS.md#letter-sizes-have-no-documented-sku-encoding)).
 The measurement catalog is platform reference data, so `measurement-catalog-cache` keeps one
 successful read per session: a later visit reuses it without a request, and only sign-out drops it.
 Steps 5, 6 and an unsubmitted Step 10 read it when they open, and their page loader waits for it.

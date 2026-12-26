@@ -3,6 +3,7 @@ import type { MeasurementCatalog } from './onboarding-measurement'
 import {
   defaultUnitForMeasurement,
   measurementFromProduct,
+  measurementLabel,
   parseMeasurementUnits,
   productMeasurementSummary,
   reconcileSkuToProductMeasurement,
@@ -75,10 +76,15 @@ describe('productMeasurementSummary', () => {
       { measurementId: 999, measurementName: 'LENGTH' },
       CATALOG,
     )).toEqual({
-      measurement: null,
+      measurement: 'Length',
       units: [],
       additionalUnitCount: 0,
     })
+    // A display name is not a type code, so it is never shown as one.
+    expect(productMeasurementSummary(
+      { measurementId: null, measurementName: 'LENGTH with cm' },
+      CATALOG,
+    ).measurement).toBeNull()
     expect(productMeasurementSummary(
       { measurementId: null, measurementName: null },
       CATALOG,
@@ -87,6 +93,13 @@ describe('productMeasurementSummary', () => {
       units: [],
       additionalUnitCount: 0,
     })
+  })
+})
+
+describe('measurementLabel', () => {
+  it('reads any backend type code as words', () => {
+    expect(measurementLabel('SERVICE_UNIT')).toBe('Service unit')
+    expect(measurementLabel('LENGTH')).toBe('Length')
   })
 })
 

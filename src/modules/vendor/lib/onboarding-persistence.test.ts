@@ -115,6 +115,13 @@ describe('persisted draft — version 4, catalog source and pending entries', ()
     expect(parsePersistedEnvelope(envelope(positiveOnly))).not.toBeNull()
   })
 
+  it('restores a draft whose size uses any backend measurement type, but not a blank one', () => {
+    const withType = (measurementType: string) => envelope(accountDraft({ skus: [{ ...sku, measurementType }] }))
+    expect(parsePersistedEnvelope(withType('SIZE'))).not.toBeNull()
+    expect(parsePersistedEnvelope(withType('LENGTH'))).not.toBeNull()
+    expect(parsePersistedEnvelope(withType(''))).toBeNull()
+  })
+
   it('keeps catalog icons on selected categories and products', () => {
     const categoryIcon = 'https://cdn.example.test/categories/icon.svg'
     const productIcon = 'https://cdn.example.test/products/icon.svg'

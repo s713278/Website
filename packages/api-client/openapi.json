@@ -13370,7 +13370,8 @@
               "SERVICE_UNIT",
               "DURATION",
               "PER_PERSON",
-              "SLOT"
+              "SLOT",
+              "SIZE"
             ],
             "example": "WEIGHT"
           },

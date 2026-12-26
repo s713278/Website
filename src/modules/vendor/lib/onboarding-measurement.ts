@@ -49,22 +49,12 @@ export type ProductMeasurementSummary = {
 }
 
 const MAX_SUMMARY_UNITS = 3
-const MEASUREMENT_LABELS: Record<MeasurementType, string> = {
-  WEIGHT: 'Weight',
-  VOLUME: 'Volume',
-  COUNT: 'Count',
-  AREA: 'Area',
-  SERVICE_UNIT: 'Service unit',
-  DURATION: 'Duration',
-  PER_PERSON: 'Per person',
-  SLOT: 'Slot',
-}
+/** Type codes are upper-case words; a display name such as `VOLUME with L` is not one. */
+const TYPE_CODE = /^[A-Z][A-Z0-9_]*$/
 
 function measurementTypeFromName(name: string | null): MeasurementType | null {
   const normalized = name?.trim().toUpperCase()
-  return normalized && normalized in MEASUREMENT_LABELS
-    ? normalized as MeasurementType
-    : null
+  return normalized && TYPE_CODE.test(normalized) ? normalized : null
 }
 
 function measurementEntryForProduct(
@@ -186,7 +176,8 @@ export function reconcileSkuToProductMeasurement(
   return { ...sku, measurementType, unit }
 }
 
-/** A human label for a measurement type in the Step 6 unit picker and the authoring form. */
+/** A human label for any measurement type code: `SERVICE_UNIT` reads as "Service unit". */
 export function measurementLabel(type: MeasurementType): string {
-  return MEASUREMENT_LABELS[type] ?? type
+  const words = type.replaceAll('_', ' ').toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
