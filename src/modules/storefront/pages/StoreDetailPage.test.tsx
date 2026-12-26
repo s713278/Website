@@ -43,7 +43,7 @@ describe('StoreDetailPage', () => {
     expect(screen.getByText(/not accepting orders today/i)).toBeTruthy()
     expect(screen.queryByText('Could not load this page')).toBeNull()
     expect(screen.queryByText(/No data found/i)).toBeNull()
-    expect(screen.getByRole('link', { name: 'Explore Demo Store' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Explore Demo Store' }).getAttribute('href')).toBe('/demo-stores')
   })
 
   it('shows the pending-approval card from STORE_PENDING_APPROVAL', async () => {
