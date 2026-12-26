@@ -36,6 +36,7 @@ beforeAll(async () => {
     import('@/modules/admin/components/AdminShell'),
     import('@/modules/admin/pages/AdminOverviewPage'),
     import('@/modules/admin/pages/AdminVendorsPage'),
+    import('@/modules/admin/pages/AdminCatalogImportPage'),
     import('@/modules/admin/pages/AdminCategoriesPage'),
     import('@/modules/admin/pages/AdminProductsPage'),
     import('@/modules/admin/components/ManagedStoreShell'),
@@ -284,6 +285,100 @@ describe('admin routes', () => {
 
     await waitFor(() => expect(window.location.pathname).toBe('/admin/overview'))
   })
+
+  it('opens Import catalog inside AdminShell keeping Vendors active and round-trips vendor list state', async () => {
+    const listVendors = vi.spyOn(platformVendorsService, 'list').mockResolvedValue({
+      items: [
+        {
+          id: 9001,
+          name: 'Sample Pickle House',
+          phone: '5550000101',
+          ownerName: 'Meera Nair',
+          businessType: 'Traditional Foods',
+          vendorStatus: 'ACTIVE',
+          approvalStatus: 'APPROVED',
+          subscriptionStatus: 'ACTIVE',
+          createdAt: '05-01-2026',
+          liveAt: '08-01-2026',
+          areas: ['560038'],
+        },
+      ],
+      page: 0,
+      pageSize: 20,
+      totalElements: 25,
+      totalPages: 2,
+    })
+
+    signIn({ role: 'admin', roles: ['admin'] })
+    window.history.pushState({}, '', '/admin/vendors')
+    render(<AppRouter />)
+
+    await screen.findByRole('link', { name: 'Sample Pickle House' })
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search vendors' }), { target: { value: 'Pickle' } })
+    fireEvent.change(screen.getByLabelText('Store status'), { target: { value: 'ACTIVE' } })
+    fireEvent.change(screen.getByLabelText('Subscription status'), { target: { value: 'ACTIVE' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await waitFor(() => expect(listVendors.mock.lastCall?.[0]).toEqual({
+      page: 0,
+      pageSize: 10,
+      searchKey: 'Pickle',
+      status: 'ACTIVE',
+      subscriptionStatus: 'ACTIVE',
+    }))
+
+    fireEvent.change(screen.getByLabelText('Rows per page'), { target: { value: '20' } })
+    await waitFor(() => expect(listVendors.mock.lastCall?.[0]).toMatchObject({ page: 0, pageSize: 20 }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(listVendors.mock.lastCall?.[0]).toMatchObject({ page: 1, pageSize: 20 }))
+
+    fireEvent.click(screen.getByRole('link', { name: 'Import catalog' }))
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Import catalog' })).toBeTruthy()
+    expect(window.location.pathname).toBe('/admin/vendors/catalog')
+    expect(screen.getByRole('heading', { level: 1, name: 'Vendors' })).toBeTruthy()
+    const rail = screen.getByRole('complementary', { name: 'Admin navigation' })
+    expect(within(rail).getByRole('link', { name: 'Vendors' }).getAttribute('aria-current')).toBe('page')
+
+    fireEvent.click(screen.getByRole('link', { name: 'All vendors' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Vendors' })).toBeTruthy()
+    expect(window.location.pathname).toBe('/admin/vendors')
+    await waitFor(() => expect(listVendors.mock.lastCall?.[0]).toEqual({
+      page: 1,
+      pageSize: 20,
+      searchKey: 'Pickle',
+      status: 'ACTIVE',
+      subscriptionStatus: 'ACTIVE',
+    }))
+    expect((screen.getByRole('searchbox', { name: 'Search vendors' }) as HTMLInputElement).value).toBe('Pickle')
+    expect((screen.getByLabelText('Store status') as HTMLSelectElement).value).toBe('ACTIVE')
+    expect((screen.getByLabelText('Subscription status') as HTMLSelectElement).value).toBe('ACTIVE')
+    expect((screen.getByLabelText('Rows per page') as HTMLSelectElement).value).toBe('20')
+  })
+
+  it.each([
+    ['a vendor', { role: 'vendor', roles: ['vendor'] }, '/vendor'],
+    ['a customer', { role: 'customer', roles: ['customer'] }, '/cart'],
+  ] as const)('sends %s without ADMIN away from /admin/vendors/catalog', async (_who, user, home) => {
+    signIn({ role: user.role, roles: [...user.roles] })
+    window.history.pushState({}, '', '/admin/vendors/catalog')
+
+    render(<AppRouter />)
+
+    await waitFor(() => expect(window.location.pathname).toBe(home))
+    expect(screen.queryByRole('complementary', { name: 'Admin navigation' })).toBeNull()
+  })
+
+  it('sends a signed-out visitor on /admin/vendors/catalog to sign in', async () => {
+    useAuthStore.getState().clearSession()
+    window.history.pushState({}, '', '/admin/vendors/catalog')
+
+    render(<AppRouter />)
+
+    await waitFor(() => expect(window.location.pathname).toBe('/vendor/login'))
+  })
 })
 
 describe('an administrator has no vendor side', () => {
@@ -478,6 +573,7 @@ describe('managed store routes (/admin/stores/:vendorId/*)', () => {
           approvalStatus: 'APPROVED',
           subscriptionStatus: 'ACTIVE',
           createdAt: '05-01-2026',
+          liveAt: '08-01-2026',
           areas: ['560038'],
         },
       ],

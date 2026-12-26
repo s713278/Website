@@ -781,3 +781,20 @@ describe('SkuStep on a provided setup store', () => {
     expect(panel(dairy.id).open).toBe(true)
   })
 })
+
+it('sells a product measured in SIZE by quantity and letter, so a pack of three M can be priced', () => {
+  const shirt = { ...product(601, 'T-shirt', fruits.id), measurementId: 8 }
+  const size = { ...sizeFor(shirt.id, { listPrice: 500, salePrice: 400 }), measurementType: 'SIZE', unit: 'S', quantity: null }
+  seedDraft([shirt], [size], [fruits])
+  render(<SkuStep issues={[]} />)
+
+  const row = document.getElementById(`sku-${size.id}`)
+  if (!row) throw new Error('Expected the size row')
+  const unit = within(row).getByLabelText<HTMLSelectElement>('Unit')
+  expect([...unit.options].map((option) => option.text)).toEqual(['S', 'M', 'L', 'XL', 'XXL'])
+
+  fireEvent.change(within(row).getByLabelText('Quantity'), { target: { value: '3' } })
+  fireEvent.change(unit, { target: { value: 'M' } })
+  expect(useOnboardingStore.getState().draft.skus[0]).toMatchObject({ measurementType: 'SIZE', unit: 'M', quantity: 3 })
+  expect(screen.getByRole('group', { name: 'T-shirt, 3 M size' })).toBeTruthy()
+})

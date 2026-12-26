@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/shared/api'
-import { isLiveApi } from '@/shared/api'
 import {
   availabilityForMissingStore,
   availabilityFromStoreError,
@@ -77,7 +76,7 @@ describe('availabilityFromStoreError', () => {
 })
 
 describe('storefrontDemoStorePath', () => {
-  it('opens the fixture shop in demo mode and the published SRK shop in live mode', () => {
-    expect(storefrontDemoStorePath()).toBe(isLiveApi() ? '/stores/srk_store' : '/stores/r1')
+  it('opens the Demo Stores page', () => {
+    expect(storefrontDemoStorePath()).toBe('/demo-stores')
   })
 })

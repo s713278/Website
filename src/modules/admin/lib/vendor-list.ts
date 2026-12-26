@@ -1,9 +1,4 @@
-import {
-  classifyPlatformVendorBillingState,
-  derivePlatformVendorStoreState,
-  type PlatformVendorRow,
-  type PlatformVendorStoreState,
-} from '@/shared/api'
+import { classifyPlatformVendorBillingState } from '@/shared/api'
 import { formatIndianPhone } from '@/shared/lib/phone'
 
 export type VendorBadgeTone = 'neutral' | 'success' | 'warning' | 'danger'
@@ -67,12 +62,16 @@ export const BILLING_STATE_FILTER_OPTIONS = [
   { value: 'NONE', label: 'None' },
 ] as const
 
-const STORE_STATE_PRESENTATION: Record<PlatformVendorStoreState, VendorBadgePresentation> = {
-  OPEN: { label: 'Open', tone: 'success' },
-  SETTING_UP: { label: 'Setting up', tone: 'neutral' },
-  UNDER_REVIEW: { label: 'Under review', tone: 'warning' },
-  REJECTED: { label: 'Rejected', tone: 'danger' },
+const ACCOUNT_STATUS_PRESENTATION: Record<string, VendorBadgePresentation> = {
+  ACTIVE: { label: 'Active', tone: 'success' },
+  INACTIVE: { label: 'Inactive', tone: 'neutral' },
   SUSPENDED: { label: 'Suspended', tone: 'danger' },
+}
+
+const APPROVAL_STATUS_PRESENTATION: Record<string, VendorBadgePresentation> = {
+  APPROVED: { label: 'Approved', tone: 'success' },
+  PENDING: { label: 'Pending', tone: 'warning' },
+  REJECTED: { label: 'Rejected', tone: 'danger' },
 }
 
 const UTC_DATE_FORMAT = new Intl.DateTimeFormat('en-IN', {
@@ -91,6 +90,7 @@ const IST_DATE_FORMAT = new Intl.DateTimeFormat('en-IN', {
 
 const DMY_PATTERN = /^(\d{2})-(\d{2})-(\d{4})$/
 const YMD_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
+const NAIVE_ISO_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/
 
 export function formatVendorPhone(raw: string | null): string | null {
   return formatIndianPhone(raw, { withCountryCode: true })
@@ -125,6 +125,14 @@ export function formatVendorJoinedDate(value: string | null): string | null {
     if (date) return UTC_DATE_FORMAT.format(date)
   }
 
+  // Backend timestamps such as 2026-12-10T21:57:40.167855 carry no zone. Keep that
+  // calendar day; parsing them as local/UTC and then formatting in IST can move the date.
+  const naiveIso = NAIVE_ISO_PATTERN.exec(trimmed)
+  if (naiveIso) {
+    const date = validCalendarUtc(Number(naiveIso[1]), Number(naiveIso[2]), Number(naiveIso[3]))
+    if (date) return UTC_DATE_FORMAT.format(date)
+  }
+
   const parsed = Date.parse(trimmed)
   if (Number.isFinite(parsed)) {
     return IST_DATE_FORMAT.format(new Date(parsed))
@@ -133,11 +141,21 @@ export function formatVendorJoinedDate(value: string | null): string | null {
   return trimmed
 }
 
-export function presentVendorStoreState(
-  vendor: Pick<PlatformVendorRow, 'vendorStatus' | 'approvalStatus'>,
+function presentListedStatus(
+  value: string | null,
+  known: Record<string, VendorBadgePresentation>,
 ): VendorBadgePresentation | null {
-  const state = derivePlatformVendorStoreState(vendor)
-  return state ? STORE_STATE_PRESENTATION[state] : null
+  const trimmed = value?.trim()
+  if (!trimmed) return null
+  return known[trimmed.toUpperCase()] ?? { label: trimmed, tone: 'neutral' }
+}
+
+export function presentVendorAccountStatus(status: string | null): VendorBadgePresentation | null {
+  return presentListedStatus(status, ACCOUNT_STATUS_PRESENTATION)
+}
+
+export function presentVendorApprovalStatus(status: string | null): VendorBadgePresentation | null {
+  return presentListedStatus(status, APPROVAL_STATUS_PRESENTATION)
 }
 
 export function presentVendorBillingState(status: string | null): VendorBadgePresentation | null {

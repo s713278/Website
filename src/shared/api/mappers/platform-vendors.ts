@@ -2,9 +2,10 @@
  * Platform vendor list (GET /v1/vendors/) → admin dashboard view models.
  *
  * The contract types this response as the generic `APIResponseObject`. Rows are read in the
- * shape QA answered with an admin token on 1 December 2026 (`vendor_id`, `business_name`,
- * `contact_number`, `owner_name`, `business_type`, `status`, `approval_status`, `zip_codes`),
- * plus optional `subscription_status` and `create_date` when the backend supplies them.
+ * documented `name_only=false` item shape (`vendor_id` or `id`, `business_name`, `contact_number`,
+ * `owner_name`, `business_type`, `status`, `approval_status`, `zip_codes`, `created_date`,
+ * `live_at_date`, `subscription_status`), and older QA keys `create_date` / `created_at` still fill
+ * the created date when `created_date` is absent.
  */
 
 import { mapPlatformPage, type PlatformPage } from './platform-catalog'
@@ -35,6 +36,7 @@ export type PlatformVendorRow = {
   approvalStatus: string | null
   subscriptionStatus: string | null
   createdAt: string | null
+  liveAt: string | null
   /** The pincodes the store serves, in the order the response listed them. */
   areas: string[]
 }
@@ -107,7 +109,8 @@ export function mapPlatformVendorRow(item: UnknownRecord): PlatformVendorRow | n
     vendorStatus: text(item.status),
     approvalStatus: text(item.approval_status),
     subscriptionStatus: subscriptionStatusText(item),
-    createdAt: text(item.create_date) ?? text(item.created_at),
+    createdAt: text(item.created_date) ?? text(item.create_date) ?? text(item.created_at),
+    liveAt: text(item.live_at_date) ?? text(item.live_at),
     areas: areas(item.zip_codes),
   }
 }

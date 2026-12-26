@@ -105,11 +105,31 @@ export function logApiError(error: ApiError) {
   }
 }
 
+function parseJsonObjectString(value: unknown): Record<string, unknown> | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.replace(/^\uFEFF/, '').trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 function messageFromBody(body: unknown): string {
   if (!body) return '';
-  if (typeof body === 'string' && body.trim()) return body.trim();
-  if (typeof body === 'object') {
-    const record = body as Record<string, unknown>;
+  const parsed = parseJsonObjectString(body);
+  const source = parsed ?? body;
+  if (typeof source === 'string') {
+    const trimmed = source.trim();
+    return trimmed;
+  }
+  if (typeof source === 'object') {
+    const record = source as Record<string, unknown>;
     // Prefer user_message for UI — failure_reason is often technical/internal.
     const candidates = [
       record.user_message,
@@ -281,6 +301,8 @@ export function toApiError(
     kind = kindFromStatus(nextStatus);
   }
 
+  nextBody = parseJsonObjectString(nextBody) ?? nextBody;
+
   const message = resolveUserMessage(kind, nextStatus, nextBody, rawMessage);
   const apiError = new ApiError(message, nextStatus, nextBody, nextPath, kind);
   logApiError(apiError);
@@ -288,9 +310,10 @@ export function toApiError(
 }
 
 export function apiErrorFromResponse(status: number, body: unknown, path?: string): ApiError {
+  const normalizedBody = parseJsonObjectString(body) ?? body;
   const kind = kindFromStatus(status);
-  const message = resolveUserMessage(kind, status, body);
-  const apiError = new ApiError(message, status, body, path, kind);
+  const message = resolveUserMessage(kind, status, normalizedBody);
+  const apiError = new ApiError(message, status, normalizedBody, path, kind);
   logApiError(apiError);
   return apiError;
 }
@@ -309,18 +332,15 @@ export function getErrorMessage(error: unknown, fallback = 'Something went wrong
  * Normalize those to ApiError so UI never treats them as success.
  */
 export function assertApiSuccess<T>(data: T, path?: string): T {
-  if (
-    data &&
-    typeof data === 'object' &&
-    'success' in (data as object) &&
-    (data as { success?: boolean }).success === false
-  ) {
-    const record = data as Record<string, unknown>;
+  const envelope =
+    parseJsonObjectString(data) ??
+    (data && typeof data === 'object' ? (data as Record<string, unknown>) : null);
+  if (envelope && 'success' in envelope && envelope.success === false) {
     const numericStatus =
-      typeof record.status === 'number' && Number.isFinite(record.status)
-        ? record.status
+      typeof envelope.status === 'number' && Number.isFinite(envelope.status)
+        ? envelope.status
         : null;
-    const label = String(record.status ?? record.reason_code ?? '');
+    const label = String(envelope.status ?? envelope.reason_code ?? '');
     let status = numericStatus ?? 400;
     if (numericStatus == null) {
       if (/unauthorized/i.test(label)) status = 401;
@@ -328,7 +348,7 @@ export function assertApiSuccess<T>(data: T, path?: string): T {
       else if (/not[_ ]?found/i.test(label)) status = 404;
       else if (/valid/i.test(label)) status = 422;
     }
-    throw apiErrorFromResponse(status, data, path);
+    throw apiErrorFromResponse(status, envelope, path);
   }
   return data;
 }

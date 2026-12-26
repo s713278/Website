@@ -96,6 +96,29 @@ describe('measurement catalog detail enrichment', () => {
       { id: 7, type: 'SLOT', units: ['Time Slot'], unitOptions: [] },
     ])
   })
+
+  it('keeps a measurement type the frontend has never seen, and drops a row without one', () => {
+    expect(mapMeasurementCatalog({
+      data: [
+        { id: 20, unit: 'cm,m', type: 'LENGTH' },
+        { id: 21, unit: 'x', type: ' ' },
+        { id: 22, unit: 'x' },
+      ],
+    })).toEqual([{ id: 20, type: 'LENGTH', units: ['cm', 'm'], unitOptions: [] }])
+  })
+
+  it('offers text unit_options as the units themselves', () => {
+    const row = { id: 8, unit: 'SIZE', display_name: 'SIZE with SIZE', type: 'SIZE' }
+    const list = mapMeasurementCatalog({ data: [row] })
+    // Until its detail is read, `SIZE` is only the type's own name, not a unit to sell in.
+    expect(list).toEqual([{ id: 8, type: 'SIZE', units: [], unitOptions: [] }])
+
+    expect(mergeMeasurementCatalogDetails(list, [
+      { data: { ...row, unit_options: ['S', 'M', 'L', 'XL', 'XXL'] } },
+    ])).toEqual([
+      { id: 8, type: 'SIZE', units: ['S', 'M', 'L', 'XL', 'XXL'], unitOptions: [] },
+    ])
+  })
 })
 
 /**

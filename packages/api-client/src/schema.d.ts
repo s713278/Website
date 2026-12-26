@@ -90,7 +90,7 @@ export interface paths {
          *     <br>• <code>delivery_options.shipping_strategy_type</code> — ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED
          *     <br>• <code>delivery_options.shipping_config</code> — strategy-specific configuration (snake_case keys)
          *     <br>• <code>delivery_options.scheduling_config</code> — strategy-specific configuration
-         *     <br>• <code>delivery_options.available_delivery_dates</code> — list of available dates based on strategy
+         *     <br>• <code>delivery_options.eligible_delivery_dates</code> — list of available dates based on strategy
          *     <br>• <code>pickup_options.stores[]</code> — pickup store list with address, ready time, slots — null if not available
          *     <br><br><b>Shipping Strategy Configurations:</b>
          *     <br>• <b>ORDER_AMOUNT_THRESHOLD</b>: delivery_charge=30, free_delivery_threshold=300
@@ -869,8 +869,10 @@ export interface paths {
          *     <b>subscription_status</b> Optional subscription status filter: TRIAL_ACTIVE, TRIAL_EXPIRED,
          *     PAYMENT_PENDING, ACTIVE, PAST_DUE, HALTED, CANCELLED, EXPIRED, or NONE (vendors with no
          *     subscription record).<br>
-         *     Both filters combine with <code>search_key</code> (AND) and apply in either
-         *     <code>name_only</code> mode. Only APPROVED vendors are returned.
+         *     <b>approval_status</b> Optional approval status filter: PENDING, APPROVED or REJECTED.<br>
+         *     All filters combine with <code>search_key</code> (AND) and apply in either
+         *     <code>name_only</code> mode. Vendors of every status and approval status are returned by
+         *     default, ordered by created_date DESC then live_at DESC.
          *     <br><br>
          *     With <code>name_only=false</code> each vendor item additionally includes:
          *     <ul>
@@ -1056,7 +1058,8 @@ export interface paths {
          *     <br>• <b>HOME_DELIVERY</b> — requires <code>address_id</code>, <code>order_timing_type</code> (INSTANT, FIXED_WINDOW, CUSTOMER_SELECT_DATE, or PREDEFINED_DAYS).
          *       FIXED_WINDOW / CUSTOMER_SELECT_DATE / PREDEFINED_DAYS require <code>delivery_date</code>. INSTANT auto-sets delivery date to today.
          *       Delivery charges calculated from vendor's delivery config (charge + free threshold).
-         *     <br>• <b>STORE_PICKUP</b> — requires <code>pickup_address_id</code> (vendor store ID) and <code>pickup_slot</code> (Morning/Evening).
+         *     <br>• <b>STORE_PICKUP</b> — requires <code>pickup_address_id</code> (vendor store ID) and <code>pickup_slot</code>
+         *       (one of the store's configured <code>pickup_slots</code> from checkout-options, e.g. "1:00 PM").
          *       Pickup is always free. <code>ready_in_minutes</code> is captured from the store's config.
          *       Pickup slots are validated against the selected store's configured slots.
          *     <br><br><b>Delivery Scheduling Strategies:</b>
@@ -1354,10 +1357,11 @@ export interface paths {
          *           <code>unit</code>.</li>
          *       <li><b>qty</b> (required) — pack size number, e.g. <code>2</code>, <code>250</code>,
          *           <code>0.5</code>.</li>
-         *       <li><b>unit</b> (required) — a unit from tb_measurement_unit, e.g.
-         *           <code>pcs</code>, <code>dozen</code>, <code>kg</code>, <code>gr</code>,
-         *           <code>L</code>, <code>ml</code>. <code>qty</code>+<code>unit</code> form the
-         *           SKU identity.</li>
+         *       <li><b>unit</b> (required) — a unit token from tb_measurement_unit, matched
+         *           case-insensitively, e.g. <code>pcs</code>, <code>dozen</code>,
+         *           <code>kg</code>, <code>gr</code>, <code>L</code>, <code>ml</code> — see
+         *           <code>GET /v1/measurements/</code> for the current list.
+         *           <code>qty</code>+<code>unit</code> form the SKU identity.</li>
          *       <li><b>price</b> (required) — selling price. <code>₹</code>/<code>Rs</code>/commas are
          *           tolerated.</li>
          *       <li><b>mrp</b> (optional) — list price; defaults to <code>price</code>.</li>
@@ -2359,6 +2363,8 @@ export interface paths {
          * Get vendor storefront
          * @description Returns the complete storefront payload for a single vendor including profile, theme, badges, fulfillment, categories (with icon), products, trust strip and share link.
          *     <br><br>The <code>identifier</code> path variable accepts either a numeric vendor ID (e.g. <code>91</code>) or the vendor's store slug/store_identifier (e.g. <code>mirdoddi-farm-fresh-91</code>).
+         *     <br><br><b>Public endpoint</b> — no bearer token required. The <code>X-API-Key</code> header is optional; when sent it must be valid, otherwise <code>401</code> is returned.
+         *     <br><br>Unavailable storefronts return <code>404</code> with a machine-readable <code>reason_code</code> so the UI can show a status-specific page: <code>STORE_NOT_FOUND</code> (unknown id/slug or rejected), <code>STORE_PENDING_APPROVAL</code> (registered, awaiting approval) and <code>STORE_INACTIVE</code> (store exists but is not taking orders).
          */
         get: operations["getStorefront"];
         put?: never;
@@ -3299,6 +3305,12 @@ export interface paths {
          *     <code>unit</code>, <code>price</code>.
          *     <br><b>Optional columns:</b> <code>mrp</code>, <code>description</code>,
          *     <code>sku_code</code>.
+         *     <br><br>
+         *     <b><code>unit</code> values:</b> a unit token from <code>tb_measurement_unit</code>,
+         *     matched case-insensitively — e.g. <code>pcs</code>, <code>dozen</code>,
+         *     <code>kg</code>, <code>gr</code>, <code>L</code>, <code>ml</code>. The current list
+         *     (each row may expose several comma-separated aliases) is available via
+         *     <code>GET /v1/measurements/</code>.
          */
         get: operations["downloadCatalogImportTemplate"];
         put?: never;
@@ -4206,7 +4218,7 @@ export interface components {
              * @example WEIGHT
              * @enum {string}
              */
-            measurement_type?: "WEIGHT" | "VOLUME" | "COUNT" | "AREA" | "SERVICE_UNIT" | "DURATION" | "PER_PERSON" | "SLOT";
+            measurement_type?: "WEIGHT" | "VOLUME" | "COUNT" | "AREA" | "SERVICE_UNIT" | "DURATION" | "PER_PERSON" | "SLOT" | "SIZE";
             /**
              * @description Numeric quantity represented by this SKU
              * @example 0.5
@@ -4769,11 +4781,10 @@ export interface components {
             /** Format: int64 */
             pickup_address_id?: number;
             /**
-             * @description Pickup slot — required when fulfillment_mode is STORE_PICKUP
-             * @example MORNING
-             * @enum {string}
+             * @description Pickup slot — required when fulfillment_mode is STORE_PICKUP; must be one of the store's configured pickup_slots
+             * @example 1:00 PM
              */
-            pickup_slot?: "Morning" | "Evening";
+            pickup_slot?: string;
             /**
              * Format: int64
              * @description Payment Type ID
@@ -7700,6 +7711,7 @@ export interface operations {
                 name_only?: boolean;
                 status?: string;
                 subscription_status?: string;
+                approval_status?: string;
                 pageNumber?: number;
                 pageSize?: number;
                 sortBy?: string;
@@ -10392,7 +10404,10 @@ export interface operations {
     getStorefront: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional public API key. If supplied, it must be a valid key. */
+                "X-API-Key"?: string;
+            };
             path: {
                 /**
                  * @description Vendor identifier — either a numeric vendor ID or the store_identifier slug
@@ -10413,13 +10428,22 @@ export interface operations {
                     "application/json": components["schemas"]["VendorStorefrontResponse"];
                 };
             };
-            /** @description Vendor not found or not active/approved */
-            404: {
+            /** @description An X-API-Key header was sent but it is not a valid key */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "*/*": components["schemas"]["APIResponseObject"];
+                };
+            };
+            /** @description Storefront unavailable — reason_code is STORE_NOT_FOUND, STORE_PENDING_APPROVAL or STORE_INACTIVE */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIResponse"];
                 };
             };
             /** @description Internal server error */
@@ -10461,7 +10485,7 @@ export interface operations {
                     "application/json": components["schemas"]["PaginationResponse"];
                 };
             };
-            /** @description Vendor not found or not active/approved */
+            /** @description Vendor storefront unavailable — reason_code is STORE_NOT_FOUND, STORE_PENDING_APPROVAL or STORE_INACTIVE */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10522,7 +10546,7 @@ export interface operations {
                     "*/*": components["schemas"]["APIResponseStorefrontProductResponse"];
                 };
             };
-            /** @description Vendor not found/not ACTIVE+APPROVED, or product not found/has no active variants */
+            /** @description Vendor storefront unavailable (reason_code: STORE_NOT_FOUND / STORE_PENDING_APPROVAL / STORE_INACTIVE), or product not found/has no active variants (reason_code: 404) */
             404: {
                 headers: {
                     [name: string]: unknown;

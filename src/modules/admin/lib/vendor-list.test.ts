@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   formatVendorJoinedDate,
   formatVendorPhone,
+  presentVendorAccountStatus,
+  presentVendorApprovalStatus,
   presentVendorBillingState,
-  presentVendorStoreState,
   readAdminVendorsListState,
 } from './vendor-list'
 
@@ -21,18 +22,23 @@ describe('admin vendor list presentation helpers', () => {
     expect(formatVendorJoinedDate('05-01-2026')).toBe('5 Jan 2026')
     expect(formatVendorJoinedDate('2026-03-19')).toBe('19 Mar 2026')
     expect(formatVendorJoinedDate('2026-02-04T09:15:00Z')).toBe('4 Feb 2026')
+    expect(formatVendorJoinedDate('2026-12-10T21:57:40.167855')).toBe('10 Dec 2026')
     expect(formatVendorJoinedDate('Q1 2026')).toBe('Q1 2026')
     expect(formatVendorJoinedDate('   ')).toBeNull()
     expect(formatVendorJoinedDate(null)).toBeNull()
   })
 
-  it('presents store states with glossary labels and semantic badge tones', () => {
-    expect(presentVendorStoreState({ vendorStatus: 'ACTIVE', approvalStatus: 'APPROVED' })).toEqual({ label: 'Open', tone: 'success' })
-    expect(presentVendorStoreState({ vendorStatus: 'INACTIVE', approvalStatus: 'PENDING' })).toEqual({ label: 'Setting up', tone: 'neutral' })
-    expect(presentVendorStoreState({ vendorStatus: 'ACTIVE', approvalStatus: 'PENDING' })).toEqual({ label: 'Under review', tone: 'warning' })
-    expect(presentVendorStoreState({ vendorStatus: 'ACTIVE', approvalStatus: 'REJECTED' })).toEqual({ label: 'Rejected', tone: 'danger' })
-    expect(presentVendorStoreState({ vendorStatus: 'SUSPENDED', approvalStatus: 'APPROVED' })).toEqual({ label: 'Suspended', tone: 'danger' })
-    expect(presentVendorStoreState({ vendorStatus: null, approvalStatus: null })).toBeNull()
+  it('presents account status and approval status as separate listing badges', () => {
+    expect(presentVendorAccountStatus('ACTIVE')).toEqual({ label: 'Active', tone: 'success' })
+    expect(presentVendorAccountStatus('INACTIVE')).toEqual({ label: 'Inactive', tone: 'neutral' })
+    expect(presentVendorAccountStatus('SUSPENDED')).toEqual({ label: 'Suspended', tone: 'danger' })
+    expect(presentVendorAccountStatus('PAUSED')).toEqual({ label: 'PAUSED', tone: 'neutral' })
+    expect(presentVendorAccountStatus(null)).toBeNull()
+    expect(presentVendorApprovalStatus('APPROVED')).toEqual({ label: 'Approved', tone: 'success' })
+    expect(presentVendorApprovalStatus('PENDING')).toEqual({ label: 'Pending', tone: 'warning' })
+    expect(presentVendorApprovalStatus('REJECTED')).toEqual({ label: 'Rejected', tone: 'danger' })
+    expect(presentVendorApprovalStatus('  ')).toBeNull()
+    expect(presentVendorApprovalStatus(null)).toBeNull()
   })
 
   it('presents billing states with glossary labels and falls back cleanly on unknown or missing values', () => {

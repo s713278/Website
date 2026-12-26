@@ -21,6 +21,7 @@ import {
 } from '@/app/router/vendor-dashboard-chunks'
 import { MarketingLayout } from '@/modules/marketing/components/MarketingLayout'
 import { MarketingHomePage } from '@/modules/marketing/pages/MarketingHomePage'
+import { DemoStoresPage } from '@/modules/marketing/pages/DemoStoresPage'
 import { NotFoundPage } from '@/modules/marketing/pages/NotFoundPage'
 import { StorefrontLayout } from '@/modules/storefront/components'
 import { CartPage } from '@/modules/storefront/pages/CartPage'
@@ -83,6 +84,9 @@ const AdminOverviewPage = lazy(() =>
 )
 const AdminVendorsPage = lazy(() =>
   import('@/modules/admin/pages/AdminVendorsPage').then((module) => ({ default: module.AdminVendorsPage })),
+)
+const AdminCatalogImportPage = lazy(() =>
+  import('@/modules/admin/pages/AdminCatalogImportPage').then((module) => ({ default: module.AdminCatalogImportPage })),
 )
 
 const VendorOverviewPage = shellPage(loadVendorOverviewPage, (module) => module.VendorOverviewPage)
@@ -158,6 +162,7 @@ export function AppRouter() {
               <Route path="categories" element={<AdminCategoriesPage />} />
               <Route path="products" element={<AdminProductsPage />} />
               <Route path="vendors" element={<AdminVendorsPage />} />
+              <Route path="vendors/catalog" element={<AdminCatalogImportPage />} />
             </Route>
             <Route
               path="admin/stores/:vendorId"
@@ -185,6 +190,7 @@ export function AppRouter() {
           <Route element={<MarketingLayout />}>
             <Route index element={<MarketingHomePage />} />
             <Route path="stores" element={<StoreListPage />} />
+            <Route path="demo-stores" element={<DemoStoresPage />} />
           </Route>
 
           <Route path="login" element={<LoginPage />} />

@@ -7,6 +7,23 @@
  */
 const DEMO_LATENCY_MS = 150
 
-export function demoDelay(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, DEMO_LATENCY_MS))
+function abortReason(signal?: AbortSignal): unknown {
+  return signal?.reason ?? new DOMException('Aborted', 'AbortError')
+}
+
+export function demoDelay(signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(abortReason(signal))
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(abortReason(signal))
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, DEMO_LATENCY_MS)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
 }

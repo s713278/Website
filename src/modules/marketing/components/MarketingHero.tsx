@@ -322,18 +322,17 @@ export function MarketingHero() {
                 Start Your Store Free
               </Button>
             </Link>
-            {/* Hidden for the first production phase (/stores is hidden); restore with the block below.
             <Link
-              to="/stores"
+              to="/demo-stores"
               className="inline-flex h-12 items-center gap-2 rounded-full border-2 border-emerald-600 bg-white px-5 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-                <path d="M8 5v14l11-7z" />
-              </svg>
-              View Demo Store
+              See a store like yours
             </Link>
-            */}
           </div>
+
+          <p className="mt-5 max-w-xl text-sm font-semibold text-emerald-800">
+            For small vendors: store website, pre-order, subscription, home delivery, and store pickup.
+          </p>
 
           <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3">
             {trustItems.map((item) => (

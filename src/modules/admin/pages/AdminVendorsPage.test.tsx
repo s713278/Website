@@ -31,6 +31,7 @@ const PICKLES: PlatformVendorRow = {
   approvalStatus: 'APPROVED',
   subscriptionStatus: 'ACTIVE',
   createdAt: '05-01-2026',
+  liveAt: '08-01-2026',
   areas: ['560038'],
 }
 
@@ -44,11 +45,12 @@ const BARE: PlatformVendorRow = {
   approvalStatus: null,
   subscriptionStatus: null,
   createdAt: null,
+  liveAt: null,
   areas: [],
 }
 
 function vendorRow(name: string) {
-  return screen.findByRole('row', { name: new RegExp(`^${name}`) })
+  return screen.findByRole('row', { name: new RegExp(name) })
 }
 
 function cellsOf(row: HTMLElement) {
@@ -80,6 +82,7 @@ function renderPage(initialEntry: string | { pathname: string; state?: unknown }
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/admin/vendors" element={<AdminVendorsPage />} />
+        <Route path="/admin/vendors/catalog" element={<ManagedTarget />} />
         <Route path="/admin/stores/:vendorId/overview" element={<ManagedTarget />} />
       </Routes>
     </MemoryRouter>,
@@ -87,30 +90,33 @@ function renderPage(initialEntry: string | { pathname: string; state?: unknown }
 }
 
 describe('AdminVendorsPage', () => {
-  it('lists vendors in 6 columns with formatted phone and quiet dashes for omitted fields', async () => {
+  it('lists vendors with id beside the name, created and live dates, and quiet dashes for omitted fields', async () => {
     renderPage()
 
     const table = await screen.findByRole('table')
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
       'Store',
-      'Owner',
-      'Type',
-      'Store status',
+      'Status',
+      'Approval',
+      'Created',
+      'Live at',
       'Subscription status',
-      'Joined',
+      'Contact',
     ])
     expect(cellsOf(await vendorRow('Sample Pickle House'))).toEqual([
-      'Sample Pickle House+91 55500 00101',
-      'Meera Nair',
-      'Traditional Foods',
-      'Open',
-      'Paid',
+      '9001Sample Pickle House',
+      'Active',
+      'Approved',
       '5 Jan 2026',
+      '8 Jan 2026',
+      'Paid',
+      '+91 55500 00101',
     ])
 
     // Fields omitted by the Live API show a quiet dash, never guessed values.
     expect(cellsOf(await vendorRow('Sample Spice Corner'))).toEqual([
-      'Sample Spice Corner',
+      '9002Sample Spice Corner',
+      '—',
       '—',
       '—',
       '—',
@@ -121,7 +127,7 @@ describe('AdminVendorsPage', () => {
     expect(lastQuery()).toEqual({ page: 0, pageSize: 10, searchKey: '', status: '', subscriptionStatus: '' })
   })
 
-  it('reads all store states from account and approval status with quiet dash when unknown', async () => {
+  it('shows account status and approval status as separate columns', async () => {
     const row = (id: number, vendorStatus: string | null, approvalStatus: string | null): PlatformVendorRow => ({
       ...BARE,
       id,
@@ -139,19 +145,55 @@ describe('AdminVendorsPage', () => {
     ]))
     renderPage()
 
-    const states = await Promise.all([1, 2, 3, 4, 5, 6].map(async (id) => cellsOf(await vendorRow(`Store ${id}`))[3]))
-    expect(states).toEqual(['Open', 'Setting up', 'Under review', 'Suspended', 'Rejected', '—'])
+    const cells = await Promise.all([1, 2, 3, 4, 5, 6].map(async (id) => cellsOf(await vendorRow(`Store ${id}`))))
+    expect(cells.map((rowCells) => rowCells[1])).toEqual(['Active', 'Inactive', 'Active', 'Suspended', 'Active', 'Active'])
+    expect(cells.map((rowCells) => rowCells[2])).toEqual(['Approved', 'Pending', 'Pending', 'Approved', 'Rejected', '—'])
   })
 
-  it('offers no Add vendor, Import catalog, or vendor-mutating controls', async () => {
+  it('links to Import catalog with active list state and offers no Add vendor or vendor-mutating controls', async () => {
     renderPage()
     const pickles = await vendorRow('Sample Pickle House')
     expect(within(pickles).queryByRole('button')).toBeNull()
+    expect(within(pickles).queryByRole('link', { name: /catalog/i })).toBeNull()
     expect(within(pickles).getByRole('link', { name: 'Sample Pickle House' }).getAttribute('href')).toBe(
       '/admin/stores/9001/overview',
     )
     expect(screen.queryByRole('button', { name: /add vendor/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: /import catalog/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /add vendor/i })).toBeNull()
+
+    const importLink = screen.getByRole('link', { name: 'Import catalog' })
+    expect(importLink.getAttribute('href')).toBe('/admin/vendors/catalog')
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search vendors' }), { target: { value: 'Pickle' } })
+    fireEvent.change(screen.getByLabelText('Store status'), { target: { value: 'ACTIVE' } })
+    fireEvent.change(screen.getByLabelText('Subscription status'), { target: { value: 'ACTIVE' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await waitFor(() => expect(lastQuery()).toMatchObject({
+      searchKey: 'Pickle',
+      status: 'ACTIVE',
+      subscriptionStatus: 'ACTIVE',
+      page: 0,
+      pageSize: 10,
+    }))
+
+    fireEvent.change(screen.getByLabelText('Rows per page'), { target: { value: '20' } })
+    await waitFor(() => expect(lastQuery()).toMatchObject({ page: 0, pageSize: 20 }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(lastQuery()).toMatchObject({ page: 1, pageSize: 20 }))
+
+    fireEvent.click(importLink)
+
+    expect((await screen.findByLabelText('Target path')).textContent).toBe('/admin/vendors/catalog')
+    expect(JSON.parse(screen.getByLabelText('Target state').textContent ?? 'null')).toEqual({
+      vendorsList: {
+        searchKey: 'Pickle',
+        status: 'ACTIVE',
+        subscriptionStatus: 'ACTIVE',
+        page: 1,
+        pageSize: 20,
+      },
+    })
   })
 
   it('links each store name to its managed overview carrying active search, filters, page, and page size', async () => {

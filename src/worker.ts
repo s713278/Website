@@ -1,3 +1,4 @@
+import { demoFrameResponse } from './modules/marketing/lib/demo-store-frame'
 import { DEFAULT_API_BASE, productCrawlerHtml } from './shared/lib/share-crawler'
 
 type AssetBinding = {
@@ -11,6 +12,14 @@ type Env = {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    if (new URL(request.url).pathname.startsWith('/demo-frame/')) {
+      try {
+        const framed = await demoFrameResponse(request)
+        if (framed) return framed
+      } catch {
+        return new Response('Demo store preview is unavailable.', { status: 502 })
+      }
+    }
     if (request.method === 'GET' || request.method === 'HEAD') {
       try {
         const html = await productCrawlerHtml(request, env.API_BASE_URL || DEFAULT_API_BASE)

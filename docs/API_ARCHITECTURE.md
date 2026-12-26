@@ -118,6 +118,7 @@ src/shared/api/
     platform-products.service.ts   # admin: platform products: list, stats, details, save, photo
     platform-categories.service.ts # admin: platform categories, business types, category edits
     platform-vendors.service.ts    # admin: every vendor (paged, searchable; Demo-only state filters) + vendor total
+    admin-catalog-import.service.ts # admin: catalog import CSV template download
     platform-request.ts            # admin: request config type + demo page slice
     index.ts
   client.ts   errors.ts   tokens.ts   types.ts    # ← thin re-export shims only
@@ -172,12 +173,19 @@ package, and edits to it are picked up by `vite dev` immediately.
 | `errors.ts` | `ApiError` + `toApiError` / `getErrorMessage` / `apiErrorFromResponse` / `assertApiSuccess`, plus a pluggable logger (`setApiErrorLogger`). |
 | `types.ts` | `ApiEnvelope<T>`, `RequestConfig`, `TokenPair`, `AuthTokensResponse`, `HttpMethod`. |
 
-**`RequestConfig` flags** (`client/types.ts:24-32`) — the two that carry real behaviour:
+**`RequestConfig` flags** (`client/types.ts:24-33`) — the options that carry transport behaviour:
 
 - `skipAuth` — don't attach the `Authorization` header. Use for genuinely public endpoints
   (storefront/catalog reads). Also suppresses the 401-refresh path.
 - `skipRefresh` — don't attempt refresh-and-retry on a 401. Used by sign-out, so a dead
   session can't trigger `401 → refresh → fail → logout` recursion.
+- `responseType` — optional `'json' | 'text' | 'blob'` passed through to Axios for non-JSON payloads
+  such as CSV downloads (`'text'`).
+
+**JSON error-string parsing** (`client/errors.ts`) — when a request uses `responseType: 'text'`,
+error payloads arrive as strings rather than parsed objects. `messageFromBody`, `toApiError`,
+`apiErrorFromResponse`, and `assertApiSuccess` parse JSON-object strings (stripping an optional
+UTF-8 BOM) before reading `user_message`, `failure_reason`, `reason_code`, or `success: false`.
 
 **`unwrapData(res)`** — the backend wraps most responses as `{ data: … }`. `unwrapData`
 returns `res.data` when a `data` key is present and the value unchanged otherwise, so it's
@@ -207,7 +215,7 @@ One object per backend domain, all thin wrappers over the primitives above.
 | `platform.ts` | `platformService`, `imagesService`, `pricesService`, `courierService` | FAQs, authenticated measurement list/detail reads, SKU pricing, vendor image upload, courier admin. |
 | `billing.ts` | `vendorBillingService` | Vendor platform billing: the subscription read, subscribe, `confirm`, cancel and history under `/v1/vendors/{vendorId}/subscription`, and the paid plans list `GET /v1/subscription-plans`. See [Live API billing](#vendor-platform-billing-live-api). |
 | `social.ts` | `socialService` | Social OAuth connect/callback, profile/media sync. |
-| `admin.ts` | `adminService` | Bulk catalog/vendor import, catalog summary/delete. |
+| `admin.ts` | `adminService` | Bulk catalog/vendor import, catalog summary/delete, and `downloadCatalogTemplate` (`GET /v1/admin/vendors/catalog-import/template`, `Accept: text/csv`, `responseType: 'text'`, `AbortSignal`). |
 | `legacy.ts` | flat functions | Back-compat wrappers (`getVendor`, `getCart`, `createOrderFromCart`, `loadVendorStorefront`, …). Also re-declares `VendorStorefront`/`StorefrontProduct`/`DeliveryEligibility` types that overlap `schema.d.ts` — treat those as convenience, not source of truth. |
 
 ### 3.3 App services (`src/shared/api/services/*.service.ts`)
@@ -243,6 +251,7 @@ which is the default — so the bug shows up as an empty screen, not an error.
 | `cart.service.ts` | `get`, `clear`, `addItem`, `setItemQty`, `removeItem` | Service returns empty snapshots/no-ops; cart orchestration mutates Zustand locally | `/v1/vendors/{vendorId}/cart/*`, mapped by `mapCartPayload`; called by storefront `cart-actions.ts` |
 | `live-billing.service.ts` | `liveBillingService` | In development, the [local Razorpay Test backend](#local-razorpay-test-backend-development-demo); a production demo build routes Plan to the billing panel instead | The package's `vendorBillingService`; see [Live API billing](#vendor-platform-billing-live-api) |
 | `vendor-onboarding.service.ts` | Public catalog reads plus vendor setup account reads and writes | Wire-shaped vendor-context fixture mounts the console; catalog reads and writes use the store's [Demo catalog](#demo-catalog). The vendor's own wizard still uses the explicitly selected sample catalog | Package `catalogService`, `vendorsService`, and `platformService`; strict mappers normalize references, account resources, checkout options, and measurements |
+| `admin-catalog-import.service.ts` | `adminCatalogImportService.downloadTemplate`, `CATALOG_IMPORT_TEMPLATE_FILENAME` | Built-in 8-column starter CSV with 3 rows (abort-aware delay, zero HTTP requests) | `GET /v1/admin/vendors/catalog-import/template` through package `adminService.downloadCatalogTemplate` |
 
 In Live API mode, the onboarding service reads the platform catalog and uses vendor-scoped account
 reads and writes. In Demo mode, `getVendorContext` returns a wire-shaped completed-account fixture
@@ -536,6 +545,9 @@ step; a sample-catalog draft makes no account reads.
 Measurements mean one authenticated `GET /v1/measurements/` followed by one authenticated
 `GET /v1/measurements/{id}` per list row. Detail calls fan out together and enrich the list because
 the deployed list omits `unit_options`; an individual failed detail retains its usable list row.
+Measurement types are not checked against a frontend list: any type the backend sends is offered.
+Text `unit_options` (S, M, L) become the measurement's units in Step 6
+([encoding gap](./API_GAPS.md#letter-sizes-have-no-documented-sku-encoding)).
 The measurement catalog is platform reference data, so `measurement-catalog-cache` keeps one
 successful read per session: a later visit reuses it without a request, and only sign-out drops it.
 Steps 5, 6 and an unsubmitted Step 10 read it when they open, and their page loader waits for it.
@@ -965,20 +977,23 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
   `totalElements` is the platform's vendor count.
 - **`platformVendorsService.getTotal`** — the same read at page size 1, answering
   `total_elements`, or `null` when the response does not state it (never the page's row count).
-- **Row shape checked on QA, not in the contract.** The contract types the response as the generic
-  `APIResponseObject` with no example. Rows are read in the shape QA answered with an admin token
-  on 1 December 2026: `vendor_id` (else `id`), `business_name`, `contact_number`, `status` and
-  `approval_status` map to `{ id, name, phone, vendorStatus, approvalStatus }`, `owner_name`,
-  `business_type`, `subscription_status` and `create_date` (when the backend supplies them) to
-  `ownerName`, `businessType`, `subscriptionStatus` and `createdAt`, and `zip_codes`
-  (a list or a comma-separated string; blanks dropped) to `areas`, the store's pincodes, empty
-  when absent. A row without an id or business name is dropped; any other missing field is `null`
-  and the row leaves it out. The table has six columns: Store (name and formatted phone, linking to
-  the managed store), Owner, Type, Store status, Subscription status and Joined, each showing `—` when the
-  response omits its field ([gap](./API_GAPS.md#still-open)). Search runs only on the Search button,
-  Clear filters resets, and paging offers 10 or 20 rows (default 10). A
-  `PaginationResponse` or a bare list are both accepted. QA ignored `pageSize` (100 rows a page);
-  see [API_GAPS.md](./API_GAPS.md#still-open).
+- **Row shape.** The contract types the response as the generic `APIResponseObject`. OpenAPI
+  documents each `name_only=false` item as including `created_date`, `live_at_date` and
+  `subscription_status`, with an example row that also carries `id` / `vendor_id`, `business_name`,
+  `status`, `approval_status`, `owner_name`, `contact_number`, `business_type` and `zip_codes`.
+  Rows map `vendor_id` (else `id`), `business_name`, `contact_number`, `status` and
+  `approval_status` to `{ id, name, phone, vendorStatus, approvalStatus }`; `owner_name`,
+  `business_type` and `subscription_status` to `ownerName`, `businessType` and
+  `subscriptionStatus`; `created_date` (else `create_date` or `created_at`) to `createdAt`;
+  `live_at_date` (else `live_at`) to `liveAt`; and `zip_codes` (a list or a comma-separated
+  string; blanks dropped) to `areas`, the store's pincodes, empty when absent. A row without an
+  id or business name is dropped; any other missing field is `null` and the row leaves it out.
+  The table columns are Store (id beside the business name, linking to the managed store), Status,
+  Approval, Created, Live at, Subscription status and Contact, each showing `—` when the response
+  omits its field ([gap](./API_GAPS.md#still-open)). Created and Live at are shown as a human
+  date. Search runs only on the Search button, Clear filters resets, and paging offers 10 or 20
+  rows (default 10). A `PaginationResponse` or a bare list are both accepted. QA ignored
+  `pageSize` (100 rows a page); see [API_GAPS.md](./API_GAPS.md#still-open).
 - **Overview.** `/admin/overview` reads `platformVendorsService.getTotal`,
   `platformCategoriesService.getTotal` and the whole-catalog `platformProductsService.getStats`,
   each on its own, for the Vendors, Categories and Products tiles (the stats read's need counts
@@ -989,6 +1004,22 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
   shows it is platform-wide for an admin token.
 - **Demo.** The sample vendors are searched (name or phone contains, exact id) and paged in memory,
   then passed through the same mapper. Every sample phone number starts with 555.
+
+#### Admin catalog import
+
+The admin Import catalog screen (`/admin/vendors/catalog`) uses `adminCatalogImportService`
+(`src/shared/api/services/admin-catalog-import.service.ts`), which also exports
+`CATALOG_IMPORT_TEMPLATE_FILENAME` (`vendor-catalog-import-template.csv`).
+
+- **Live API.** `adminCatalogImportService.downloadTemplate` calls
+  `adminService.downloadCatalogTemplate` (`GET /v1/admin/vendors/catalog-import/template`,
+  `Accept: text/csv`, `responseType: 'text'`, optional `AbortSignal`). It rejects non-string or
+  empty, whitespace-only, or BOM-only responses with a 502 `ApiError` (`kind: 'server'`), ensures a single leading UTF-8
+  BOM idempotently, and relies on `client/errors.ts` JSON error-string parsing to normalize text
+  error bodies (including HTTP 200 `success: false` envelopes).
+- **Demo.** Returns a built-in 8-column starter CSV (`category,product,qty,unit,price,mrp,description,sku_code`)
+  with 3 sample rows and an idempotent leading UTF-8 BOM, after an abort-aware `demoDelay`, with
+  zero HTTP requests.
 
 #### Demo catalog
 
