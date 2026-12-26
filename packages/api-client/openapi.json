@@ -13371,7 +13371,9 @@
               "DURATION",
               "PER_PERSON",
               "SLOT",
-              "SIZE"
+              "SIZE",
+              "COLOR",
+              "FABRIC"
             ],
             "example": "WEIGHT"
           },

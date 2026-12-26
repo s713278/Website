@@ -17,4 +17,6 @@ export const SAMPLE_MEASUREMENT_CATALOG: MeasurementCatalog = [
   { id: 5, type: 'SERVICE_UNIT', units: ['Per Wash', 'Per Visit'], unitOptions: [] },
   { id: 7, type: 'SLOT', units: ['Time Slot'], unitOptions: [] },
   { id: 8, type: 'SIZE', units: ['S', 'M', 'L', 'XL', 'XXL'], unitOptions: [] },
+  { id: 9, type: 'COLOR', units: ['Red', 'Green', 'Blue', 'Black', 'White', 'Pink', 'Yellow', 'Orange', 'Purple', 'Maroon', 'Brown', 'Grey', 'Beige', 'Gold', 'Silver', 'Multicolor'], unitOptions: [] },
+  { id: 10, type: 'FABRIC', units: ['Cotton', 'Silk', 'Pure Silk', 'Art Silk', 'Georgette', 'Chiffon', 'Crepe', 'Linen', 'Polyester', 'Rayon', 'Net', 'Velvet', 'Satin', 'Organza', 'Tissue', 'Cotton Silk'], unitOptions: [] },
 ]

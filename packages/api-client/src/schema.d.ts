@@ -4218,7 +4218,7 @@ export interface components {
              * @example WEIGHT
              * @enum {string}
              */
-            measurement_type?: "WEIGHT" | "VOLUME" | "COUNT" | "AREA" | "SERVICE_UNIT" | "DURATION" | "PER_PERSON" | "SLOT" | "SIZE";
+            measurement_type?: "WEIGHT" | "VOLUME" | "COUNT" | "AREA" | "SERVICE_UNIT" | "DURATION" | "PER_PERSON" | "SLOT" | "SIZE" | "COLOR" | "FABRIC";
             /**
              * @description Numeric quantity represented by this SKU
              * @example 0.5

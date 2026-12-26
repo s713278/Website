@@ -284,21 +284,25 @@ migrated by this work. Reconciling those stored units requires a separate backen
 or an explicit update contract; the frontend must not claim that replacing its picker also
 changed existing account data.
 
-### Letter sizes have no documented SKU encoding
+### Named measurement options have no documented SKU encoding
 
 QA, 26 December 2026: `GET /v1/measurements/8` returns type `SIZE`, unit `SIZE` and text
-`unit_options` (`S`, `M`, `L`, `XL`, `XXL`). `SkuPriceDTO.measurement_type` accepts `SIZE`, but
-`quantity_value` is numeric and nothing documents where the chosen letter goes.
+`unit_options` (`S`, `M`, `L`, `XL`, `XXL`). Production, 27 December 2026:
+`GET /v1/measurements/9` returns type `COLOR`, unit `COLOR` and color names (`Red`, `Green`, …);
+`GET /v1/measurements/10` returns type `FABRIC`, unit `FABRIC` and fabric names (`Cotton`, `Silk`,
+…). `SkuPriceDTO.measurement_type` accepts `SIZE`, `COLOR` and `FABRIC`, but `quantity_value` is
+numeric and nothing documents where the chosen name goes.
 
 **Temporary behaviour:** text `unit_options` become the measurement's units. Step 6 offers them in the
 Unit picker beside Quantity, as for any measurement, so a pack of three medium shirts is saved as
-`unit: "M"`, `quantity_value: 3`. This has not been tried against the deployed backend. Known limits:
+`unit: "M"`, `quantity_value: 3`, and a pack of three red scarves as `unit: "Red"`,
+`quantity_value: 3`. This has not been tried against the deployed backend. Known limits:
 
-- Changing a saved letter uses the quantity/unit PATCH, which on the deployed backend accepts only a
+- Changing a saved name uses the quantity/unit PATCH, which on the deployed backend accepts only a
   measurement's whole `unit` string ([Updated SKU contract](#updated-sku-contract)), so it is
   expected to fail; adding a new size and removing the old one avoids it.
-- A size reads `3 M` or `1 L` wherever sizes are shown. SKU reads carry no measurement type, so those
-  screens cannot tell one large from one litre.
+- A size reads `3 M`, `3 Red` or `1 L` wherever sizes are shown. SKU reads carry no measurement
+  type, so those screens cannot tell one large from one litre.
 
 **Needed:** confirm this encoding or document another for create, update and read; accept each option
 in the PATCH; and return `measurement_type` on SKU reads. Then remove this entry.

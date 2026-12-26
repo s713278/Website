@@ -41,6 +41,8 @@ export const DEMO_MEASUREMENTS = [
   { id: 5, measurement_type: 'SERVICE_UNIT', unit: 'Per Wash,Per Visit', unit_options: [] },
   { id: 7, measurement_type: 'SLOT', unit: 'Time Slot', unit_options: [] },
   { id: 8, measurement_type: 'SIZE', unit: 'SIZE', unit_options: ['S', 'M', 'L', 'XL', 'XXL'] },
+  { id: 9, measurement_type: 'COLOR', unit: 'COLOR', unit_options: ['Red', 'Green', 'Blue', 'Black', 'White', 'Pink', 'Yellow', 'Orange', 'Purple', 'Maroon', 'Brown', 'Grey', 'Beige', 'Gold', 'Silver', 'Multicolor'] },
+  { id: 10, measurement_type: 'FABRIC', unit: 'FABRIC', unit_options: ['Cotton', 'Silk', 'Pure Silk', 'Art Silk', 'Georgette', 'Chiffon', 'Crepe', 'Linen', 'Polyester', 'Rayon', 'Net', 'Velvet', 'Satin', 'Organza', 'Tissue', 'Cotton Silk'] },
 ]
 
 export const DEMO_PLATFORM_CATEGORIES: PlatformCategoryWire[] = [

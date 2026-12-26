@@ -108,16 +108,20 @@ describe('measurement catalog detail enrichment', () => {
   })
 
   it('offers text unit_options as the units themselves', () => {
-    const row = { id: 8, unit: 'SIZE', display_name: 'SIZE with SIZE', type: 'SIZE' }
-    const list = mapMeasurementCatalog({ data: [row] })
-    // Until its detail is read, `SIZE` is only the type's own name, not a unit to sell in.
-    expect(list).toEqual([{ id: 8, type: 'SIZE', units: [], unitOptions: [] }])
+    const named = [
+      { id: 8, unit: 'SIZE', display_name: 'SIZE with SIZE', type: 'SIZE', options: ['S', 'M', 'L', 'XL', 'XXL'] },
+      { id: 9, unit: 'COLOR', display_name: 'COLOR with COLOR', type: 'COLOR', options: ['Red', 'Green', 'Blue'] },
+      { id: 10, unit: 'FABRIC', display_name: 'FABRIC with FABRIC', type: 'FABRIC', options: ['Cotton', 'Silk'] },
+    ]
+    const list = mapMeasurementCatalog({
+      data: named.map(({ id, unit, display_name, type }) => ({ id, unit, display_name, type })),
+    })
+    // Until its detail is read, the type's own name is not a unit to sell in.
+    expect(list).toEqual(named.map(({ id, type }) => ({ id, type, units: [], unitOptions: [] })))
 
-    expect(mergeMeasurementCatalogDetails(list, [
-      { data: { ...row, unit_options: ['S', 'M', 'L', 'XL', 'XXL'] } },
-    ])).toEqual([
-      { id: 8, type: 'SIZE', units: ['S', 'M', 'L', 'XL', 'XXL'], unitOptions: [] },
-    ])
+    expect(mergeMeasurementCatalogDetails(list, named.map(({ options, ...row }) => ({
+      data: { ...row, unit_options: options },
+    })))).toEqual(named.map(({ id, type, options }) => ({ id, type, units: options, unitOptions: [] })))
   })
 })
 

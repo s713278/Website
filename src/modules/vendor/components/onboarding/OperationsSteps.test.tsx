@@ -798,3 +798,23 @@ it('sells a product measured in SIZE by quantity and letter, so a pack of three 
   expect(useOnboardingStore.getState().draft.skus[0]).toMatchObject({ measurementType: 'SIZE', unit: 'M', quantity: 3 })
   expect(screen.getByRole('group', { name: 'T-shirt, 3 M size' })).toBeTruthy()
 })
+
+it('sells a product measured in COLOR by quantity and color, so a pack of three red can be priced', () => {
+  const scarf = { ...product(602, 'Scarf', fruits.id), measurementId: 9 }
+  const size = { ...sizeFor(scarf.id, { listPrice: 500, salePrice: 400 }), measurementType: 'COLOR', unit: 'Red', quantity: null }
+  seedDraft([scarf], [size], [fruits])
+  render(<SkuStep issues={[]} />)
+
+  const row = document.getElementById(`sku-${size.id}`)
+  if (!row) throw new Error('Expected the size row')
+  const unit = within(row).getByLabelText<HTMLSelectElement>('Unit')
+  expect([...unit.options].map((option) => option.text)).toEqual([
+    'Red', 'Green', 'Blue', 'Black', 'White', 'Pink', 'Yellow', 'Orange',
+    'Purple', 'Maroon', 'Brown', 'Grey', 'Beige', 'Gold', 'Silver', 'Multicolor',
+  ])
+
+  fireEvent.change(within(row).getByLabelText('Quantity'), { target: { value: '3' } })
+  fireEvent.change(unit, { target: { value: 'Blue' } })
+  expect(useOnboardingStore.getState().draft.skus[0]).toMatchObject({ measurementType: 'COLOR', unit: 'Blue', quantity: 3 })
+  expect(screen.getByRole('group', { name: 'Scarf, 3 Blue size' })).toBeTruthy()
+})
