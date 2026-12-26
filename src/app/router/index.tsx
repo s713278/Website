@@ -21,6 +21,7 @@ import {
 } from '@/app/router/vendor-dashboard-chunks'
 import { MarketingLayout } from '@/modules/marketing/components/MarketingLayout'
 import { MarketingHomePage } from '@/modules/marketing/pages/MarketingHomePage'
+import { DemoStoresPage } from '@/modules/marketing/pages/DemoStoresPage'
 import { NotFoundPage } from '@/modules/marketing/pages/NotFoundPage'
 import { StorefrontLayout } from '@/modules/storefront/components'
 import { CartPage } from '@/modules/storefront/pages/CartPage'
@@ -189,6 +190,7 @@ export function AppRouter() {
           <Route element={<MarketingLayout />}>
             <Route index element={<MarketingHomePage />} />
             <Route path="stores" element={<StoreListPage />} />
+            <Route path="demo-stores" element={<DemoStoresPage />} />
           </Route>
 
           <Route path="login" element={<LoginPage />} />
