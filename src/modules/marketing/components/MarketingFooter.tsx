@@ -1,5 +1,5 @@
-import type { ComponentType } from 'react'
-import { Link } from 'react-router-dom'
+import type { ComponentType, ReactNode } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import logoLightMd from '@/assets/logo_light_md.png'
 import { InstagramLogo, WhatsAppLogo, YouTubeLogo } from './ChannelLogos'
 
@@ -12,6 +12,7 @@ const footerGroups: { title: string; links: FooterLink[] }[] = [
       { label: 'Vendor Onboarding', href: '/onboarding' },
       // Hidden for the first production phase. Rename the label (e.g. 'Browse Stores') before restoring.
       // { label: 'Demo Storefront', href: '/stores' },
+      { label: 'Demo Stores', href: '/demo-stores' },
       { label: 'Features', href: '#features' },
       { label: 'Pricing', href: '#pricing' },
     ],
@@ -43,6 +44,30 @@ const socials: { label: string; href: string; Logo: ComponentType<{ className?: 
 
 const focusRing =
   'rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300'
+
+function FooterHref({ href, className, children }: { href: string; className: string; children: ReactNode }) {
+  const { pathname } = useLocation()
+  // Section links belong to the home page. From Demo Stores they should open that section there.
+  if (href.startsWith('#') && pathname !== '/') {
+    return (
+      <Link to={{ pathname: '/', hash: href.slice(1) }} className={className}>
+        {children}
+      </Link>
+    )
+  }
+  if (href.startsWith('/')) {
+    return (
+      <Link to={href} className={className}>
+        {children}
+      </Link>
+    )
+  }
+  return (
+    <a href={href} className={className}>
+      {children}
+    </a>
+  )
+}
 
 export function MarketingFooter({ onOpenSupport }: { onOpenSupport: (opener: HTMLElement) => void }) {
   return (
@@ -94,14 +119,10 @@ export function MarketingFooter({ onOpenSupport }: { onOpenSupport: (opener: HTM
                       >
                         {link.label}
                       </button>
-                    ) : link.href.startsWith('/') ? (
-                      <Link to={link.href} className={`transition-colors hover:text-emerald-200 ${focusRing}`}>
-                        {link.label}
-                      </Link>
                     ) : (
-                      <a href={link.href} className={`transition-colors hover:text-emerald-200 ${focusRing}`}>
+                      <FooterHref href={link.href} className={`transition-colors hover:text-emerald-200 ${focusRing}`}>
                         {link.label}
-                      </a>
+                      </FooterHref>
                     )}
                   </li>
                 ))}

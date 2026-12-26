@@ -67,6 +67,9 @@ describe('StoreListPage', () => {
     )
 
     expect(await screen.findByRole('heading', { name: 'Enter your address' })).toBeTruthy()
+    expect(screen.getByRole('contentinfo')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Demo Stores' }).getAttribute('href')).toBe('/demo-stores')
+    expect(screen.getByRole('button', { name: /Vendor support/ })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Shops for this address' })).toBeNull()
     expect(screen.queryByText('Choose your address from the suggestions, then click Find shops.')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Explore local shops' })).toBeNull()

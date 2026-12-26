@@ -9,6 +9,8 @@ import {
   type LandingLocationSuggestion,
 } from '@/modules/marketing/lib/landing-location'
 import { storePath } from '@/modules/storefront/lib/store-paths'
+import { MarketingFooter } from '@/modules/marketing/components/MarketingFooter'
+import { VendorSupport } from '@/modules/marketing/components/VendorSupport'
 import { LoadError } from '@/shared/components'
 import { isSearchApiReady, searchUiMinChars } from '@/shared/lib/search-query'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -107,6 +109,7 @@ export function StoreListPage() {
   const [deliversHere, setDeliversHere] = useState(() => readMarketListFilters().deliversHere)
   const [sort, setSort] = useState<MarketSort>(() => readMarketListFilters().sort)
   const [reloadKey, setReloadKey] = useState(0)
+  const openSupport = useRef<(opener: HTMLElement) => void>(() => {})
   const [picked, setPicked] = useState<CustomerLocation | null>(savedZip)
   const [pickedText, setPickedText] = useState(() => {
     const saved = savedZip()
@@ -659,6 +662,8 @@ export function StoreListPage() {
           </Link>
         </aside>
       </div>
+      <MarketingFooter onOpenSupport={(opener) => openSupport.current(opener)} />
+      <VendorSupport openSupport={openSupport} />
     </div>
   )
 }

@@ -284,6 +284,7 @@ demo-only tooling and are not the login UI. Their demo credentials are:
 | Path | Surface |
 |------|---------|
 | `/` | Marketing home |
+| `/demo-stores` | Live demo stores by business type and selling model |
 | `/stores` | Store list |
 | `/stores/:storeId` | Store detail |
 | `/cart` | Cart |
