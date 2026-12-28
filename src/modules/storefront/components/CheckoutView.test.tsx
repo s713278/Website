@@ -316,6 +316,23 @@ describe('CheckoutView', () => {
     })
   })
 
+  it('fills a missing name from the saved profile when the address form opens', async () => {
+    useAuthStore
+      .getState()
+      .applySession({ token: 'test-token', refreshToken: null, user: { ...customer, name: '' } })
+    const read = vi
+      .spyOn(ordersService, 'getCustomerProfile')
+      .mockResolvedValue({ success: true, data: { name: 'Riddhi' } })
+    renderCheckout()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+
+    await waitFor(() => {
+      expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Riddhi')
+    })
+    expect(read).toHaveBeenCalledWith('42')
+  })
+
   it('creates the order, then opens WhatsApp with the vendor message', async () => {
     useDeliveryAddressStore.setState({
       selectedId: 'addr-1',

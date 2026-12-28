@@ -241,6 +241,12 @@ async function resolveAddressId(input: PlaceOrderInput): Promise<number | null> 
   return saveCheckoutAddress(userId, input)
 }
 
+/** The signed-in customer's saved profile, as the backend sends it; `null` in demo mode. */
+export async function getCustomerProfile(userId: string): Promise<unknown> {
+  if (!isLiveApi()) return null
+  return usersService.get(userId)
+}
+
 export async function placeOrder(input: PlaceOrderInput): Promise<CustomerOrder> {
   if (!isLiveApi()) {
     await new Promise((r) => setTimeout(r, 400))
@@ -410,6 +416,7 @@ export async function getMyOrder(
 }
 
 export const ordersService = {
+  getCustomerProfile,
   placeOrder,
   updateCustomerDeliveryAddress,
   listMyOrders,

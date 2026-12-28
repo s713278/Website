@@ -14,7 +14,6 @@ import {
   Truck,
 } from 'lucide-react'
 import {
-  apiGet,
   deliveryFeeForCheckout,
   formatDeliveryEstimate,
   getErrorMessage,
@@ -324,8 +323,8 @@ export function CheckoutView({
   }
 
   function fillNameFromProfile(userId: string) {
-    if (!isLiveApi()) return
-    void apiGet<unknown>(`/v1/users/${userId}`)
+    void ordersService
+      .getCustomerProfile(userId)
       .then((payload) => {
         const name = customerNameFromProfile(payload)
         if (!name) return

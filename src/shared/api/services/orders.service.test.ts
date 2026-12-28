@@ -108,6 +108,22 @@ describe('placeOrder address', () => {
   })
 })
 
+describe('customer profile read', () => {
+  it('reads the signed-in user with the bearer token', async () => {
+    await ordersService.getCustomerProfile('14752')
+
+    expect(server.get).toHaveBeenCalledWith('/v1/users/14752')
+    expect(server.requests[0].headers.Authorization).toBe(BEARER)
+  })
+
+  it('sends nothing in demo mode', async () => {
+    vi.mocked(isLiveApi).mockReturnValue(false)
+
+    await expect(ordersService.getCustomerProfile('14752')).resolves.toBeNull()
+    expect(server.requests).toHaveLength(0)
+  })
+})
+
 describe('customer order reads', () => {
   it('pages history with page and size, sharing one in-flight request', async () => {
     server.get.mockResolvedValue({ success: true, data: { result: [] } })
