@@ -6,6 +6,7 @@ import {
   peekOnboardingResource,
   setOnboardingResource,
 } from './onboarding-resource-cache'
+import { deferred } from '@/test/deferred'
 
 const away = vi.hoisted(() => ({ epoch: 0 }))
 vi.mock('./page-away', () => ({ pageAwayEpoch: () => away.epoch }))
@@ -19,13 +20,6 @@ const PROFILE: VendorProfile = {
 const CATEGORIES: VendorCategoryRef[] = [
   { vendorCategoryId: 501, platformCategoryId: 10, name: 'Juices', imageUrl: null },
 ]
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
-  return { promise, resolve, reject }
-}
 
 describe('loadOnboardingResource', () => {
   it('keeps a confirmed image write when an older read finishes later', async () => {

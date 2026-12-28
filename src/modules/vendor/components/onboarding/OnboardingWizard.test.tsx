@@ -25,6 +25,7 @@ import { ONBOARDING_DRAFT_STORAGE_KEY, parsePersistedEnvelope, toPersistedDraft 
 import { pendingSteps } from '../../lib/onboarding-progress'
 import { ACCOUNT_WRITE_SIGNAL_KEY, AWAY_AFTER_MS } from '../../lib/page-away'
 import { OnboardingWizard } from './OnboardingWizard'
+import { deferred } from '@/test/deferred'
 
 const savedSize: VendorSkuRef = {
   vendorProductId: 900, skuId: 4001, priceId: 8001,
@@ -113,6 +114,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  configureApiClient({ useApi: undefined })
   cleanup()
   invalidateAll()
   useOnboardingStore.getState().abandonDraft()
@@ -196,13 +198,6 @@ const EMPTY_PAGE = { items: [], pageNumber: 0, pageSize: 12, totalPages: 0, tota
 function stubReferencePages() {
   vi.spyOn(vendorOnboardingService, 'getCategories').mockResolvedValue(EMPTY_PAGE)
   vi.spyOn(vendorOnboardingService, 'getProductsByCategory').mockResolvedValue(EMPTY_PAGE)
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<T>((settle, fail) => { resolve = settle; reject = fail })
-  return { promise, resolve, reject }
 }
 
 const ACCOUNT_READS = [

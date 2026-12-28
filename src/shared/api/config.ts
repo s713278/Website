@@ -23,12 +23,14 @@ export function isApiEnabled(): boolean {
   return flag === 'true' || flag === '1'
 }
 
-let useApi = isApiEnabled()
+/** Unset means "follow VITE_USE_API". */
+let useApiOverride: boolean | undefined = undefined
 
 export { getApiBaseUrl }
 
 export function configureApiClient(partial: Partial<ClientConfig> = {}) {
-  if (partial.useApi !== undefined) useApi = partial.useApi
+  // Only an explicit key changes the mode; `useApi: undefined` returns to the env setting.
+  if ('useApi' in partial) useApiOverride = partial.useApi
   configurePackageClient({
     baseURL: partial.baseURL,
     timeoutMs: partial.timeoutMs,
@@ -39,5 +41,5 @@ export function configureApiClient(partial: Partial<ClientConfig> = {}) {
 }
 
 export function getClientConfig(): ClientConfig {
-  return { ...getPackageClientConfig(), useApi }
+  return { ...getPackageClientConfig(), useApi: useApiOverride ?? isApiEnabled() }
 }

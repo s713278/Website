@@ -163,7 +163,7 @@ package, and edits to it are picked up by `vite dev` immediately.
 | File | Job |
 |---|---|
 | `config.ts` | Module-level config singleton: `baseURL`, `timeoutMs` (15 s), `onUnauthorized`. `getApiBaseUrl()` reads `VITE_API_BASE_URL`, falling back to the hardcoded QA API URL. |
-| `http.ts` | Creates the Axios instance and both interceptors; exports the `apiGet`/`apiPost`/`apiPut`/`apiPatch`/`apiDelete` primitives plus `apiRequest`, `unwrapData`, `getHttp`, `resetHttpClient`. |
+| `http.ts` | Creates the Axios instance and both interceptors (`getHttp()` rebuilds it after `configureApiClient`); exports the `apiGet`/`apiPost`/`apiPut`/`apiPatch`/`apiDelete` primitives plus `apiRequest`, `unwrapData`, `getHttp`, `resetHttpClient`. |
 | `refresh.ts` | `refreshAccessToken()` — single-flight refresh against `POST /v1/auth/refresh`. |
 | `tokens.ts` | localStorage token store, keys `mithra_access_token` / `mithra_refresh_token`. All access is try/catch-wrapped so SSR/private-mode never throws. |
 | `errors.ts` | `ApiError` + `toApiError` / `getErrorMessage` / `apiErrorFromResponse` / `assertApiSuccess`, plus a pluggable logger (`setApiErrorLogger`). |
@@ -1454,18 +1454,16 @@ APIs serve every read and write and neither the helper nor the stand-in is invol
 ```ts
 // src/shared/api/mode.ts
 export function isLiveApi() {
-  return getClientConfig().useApi || isApiEnabled()
+  return getClientConfig().useApi
 }
 ```
 
-`isApiEnabled()` (`src/shared/api/config.ts:21`) is true only when `VITE_USE_API` is exactly
-`'true'` or `'1'`. `useApi` starts as that same value and can be changed at runtime via
-`configureApiClient({ useApi })`.
+`getClientConfig().useApi` is the runtime override when one is set, otherwise `isApiEnabled()`
+(`src/shared/api/config.ts`), which is true only when `VITE_USE_API` is exactly `'true'` or `'1'`.
 
-> **The runtime override is one-way.** Because the two are `OR`-ed and `useApi` is *seeded*
-> from the env var, `configureApiClient({ useApi: false })` cannot turn live mode **off** when
-> `VITE_USE_API=true` — `isApiEnabled()` still returns true. You can force live mode on, never
-> off. To run against fixtures, change the env var and restart the dev server.
+`configureApiClient({ useApi: true | false })` sets the override in either direction.
+`configureApiClient({ useApi: undefined })` removes it, and a call without the `useApi` key leaves it
+as it is.
 
 ---
 
@@ -1658,15 +1656,7 @@ order and support WhatsApp numbers and rejects local image URLs. Live account se
   signatures. Confirm your import path.
 - **Demo mode is the default.** `VITE_USE_API=false` ships in `.env.example`. A live-only service
   function fails as an empty screen, not an error.
-- **The `useApi` runtime override can't disable live mode** — see §3.4.
 - **A 200 can throw.** `assertApiSuccess` rejects any envelope with `success: false` — §3.1.
-- **`configureApiClient` rebuilds Axios asynchronously.** `packages/api-client/src/client/config.ts:28`
-  fires `void import('./http').then(({ resetHttpClient }) => resetHttpClient())` without
-  awaiting it. Since every other file imports `./http` statically, this also produces a Vite
-  mixed-static/dynamic-import warning at build time and no actual code splitting. The real
-  risk is narrow but genuine: a request issued before that import resolves runs against an
-  Axios instance built without the just-configured `onUnauthorized`, so a cold-load 401 can
-  fail to trigger logout.
 - **After login the live cart is always replaced from the server** — see [Storefront cart](#storefront-cart).
 - **`useAuthStore.login`/`register` are demo-only service actions.** The login screens use OTP;
   see [authentication status](../README.md#authentication-status).

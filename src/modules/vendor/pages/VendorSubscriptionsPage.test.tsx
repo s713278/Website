@@ -11,6 +11,7 @@ import type {
 } from '@/modules/vendor/types/dashboard'
 import { vendorSubscriptionsService } from '@/shared/api'
 import { VendorSubscriptionsPage } from './VendorSubscriptionsPage'
+import { deferred } from '@/test/deferred'
 
 afterEach(() => {
   cleanup()
@@ -106,14 +107,6 @@ async function settle() {
     await Promise.resolve()
     await Promise.resolve()
   })
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((res) => {
-    resolve = res
-  })
-  return { promise, resolve }
 }
 
 function subscription(id: string, status: SubscriptionStatus = 'ACTIVE'): VendorSubscription {

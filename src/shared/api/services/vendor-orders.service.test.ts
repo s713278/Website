@@ -13,8 +13,7 @@ import { isLiveApi } from '../mode'
  * That was the live behaviour before this file existed.
  *
  * The mode is forced live because the demo branch never issues a request, and the API
- * package is mocked because `.env` here carries `VITE_USE_API=true`: an escaped seam would
- * hit the shared dev backend for real.
+ * package is mocked so the test owns every response body.
  */
 
 vi.mock('../mode', () => ({ isLiveApi: vi.fn(() => true) }))

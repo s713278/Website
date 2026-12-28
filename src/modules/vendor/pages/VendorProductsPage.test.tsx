@@ -9,6 +9,7 @@ import { MAX_PRODUCT_PHOTO_BYTES } from '@/shared/lib/product-photo'
 import type { VendorSize } from '@/modules/vendor/types/dashboard'
 import type { ProductDetails } from '@/shared/types/product-details'
 import { VendorProductsPage } from './VendorProductsPage'
+import { deferred } from '@/test/deferred'
 
 /**
  * Vitest globals are off, so Testing Library's automatic cleanup never registers itself.
@@ -92,15 +93,6 @@ function renderFor(vendorId: string) {
 }
 
 /** A promise this test settles by hand, so the two responses can land out of order. */
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
 
 function size(name: string): VendorSize {
   return {

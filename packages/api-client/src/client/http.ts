@@ -4,7 +4,7 @@ import axios, {
   type AxiosRequestConfig,
   type InternalAxiosRequestConfig,
 } from 'axios';
-import { getClientConfig } from './config';
+import { getClientConfig, getClientConfigVersion } from './config';
 import { ApiError, assertApiSuccess, toApiError } from './errors';
 import { refreshAccessToken } from './refresh';
 import { getAccessToken, getRefreshToken, isAccessTokenExpired } from './tokens';
@@ -17,6 +17,8 @@ type RetryConfig = InternalAxiosRequestConfig & {
 };
 
 let http: AxiosInstance | null = null;
+/** Config version `http` was built from. */
+let httpVersion = -1;
 
 function createHttp(): AxiosInstance {
   const { baseURL, timeoutMs } = getClientConfig();
@@ -100,12 +102,16 @@ function createHttp(): AxiosInstance {
 
 /** Lazily (re)build axios when configureApiClient changes base URL */
 export function getHttp(): AxiosInstance {
-  if (!http) http = createHttp();
+  if (!http || httpVersion !== getClientConfigVersion()) {
+    http = createHttp();
+    httpVersion = getClientConfigVersion();
+  }
   return http;
 }
 
 export function resetHttpClient() {
   http = null;
+  httpVersion = -1;
 }
 
 function withFlags(config?: RequestConfig): AxiosRequestConfig {

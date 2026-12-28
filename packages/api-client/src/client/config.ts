@@ -31,14 +31,20 @@ let clientConfig: ClientConfig = {
   timeoutMs: 15_000,
 };
 
+/** Bumped on every configure call so getHttp() knows to rebuild. */
+let configVersion = 0;
+
+export function getClientConfigVersion() {
+  return configVersion;
+}
+
 export function configureApiClient(partial: Partial<ClientConfig>) {
   clientConfig = {
     ...clientConfig,
     ...partial,
     baseURL: (partial.baseURL || clientConfig.baseURL).replace(/\/$/, ''),
   };
-  // Rebuild axios instance with new base URL / timeout
-  void import('./http').then(({ resetHttpClient }) => resetHttpClient());
+  configVersion += 1;
   return getClientConfig();
 }
 

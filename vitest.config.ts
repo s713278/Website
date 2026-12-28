@@ -29,7 +29,10 @@ export default defineConfig((env) =>
     defineConfig({
       test: {
         environment: 'node',
-        include: ['src/**/*.test.{ts,tsx}'],
+        include: ['src/**/*.test.{ts,tsx}', 'packages/api-client/src/**/*.test.ts'],
+        // Demo Mode and UTC for every worker, whatever the shell or a local .env say.
+        env: { VITE_USE_API: 'false', TZ: 'UTC' },
+        setupFiles: ['./src/test/setup.ts'],
         maxWorkers: 6,
         poolOptions: { forks: { execArgv: webstorageOff } },
       },

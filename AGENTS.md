@@ -252,8 +252,8 @@ Update the session document with the implementation, not in advance of it.
 - Demo mode is the `.env.example` default. Preserve an existing demo path unless the task explicitly
   changes demo support; do not let a live-only branch fail as an unexplained blank screen.
 - `assertApiSuccess` can reject an HTTP 200 envelope whose `success` field is false.
-- `isLiveApi()` configuration is currently one-way: an environment-enabled API cannot be disabled by
-  passing `useApi: false` later.
+- `isLiveApi()` follows `VITE_USE_API` unless `configureApiClient({ useApi })` overrides it;
+  `useApi: undefined` drops the override.
 - The Zustand cart (`md-cart`) persists vendor-scoped lines and summaries. Preserve its live API
   orchestration and local demo path; [cart behavior](./docs/API_ARCHITECTURE.md#storefront-cart) owns the details.
 - Two temporary markers stand in for a caching layer: `TEMP(vendor-header-hint)` persists the

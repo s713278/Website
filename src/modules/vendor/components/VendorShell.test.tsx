@@ -82,6 +82,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  configureApiClient({ useApi: undefined })
   cleanup()
   invalidateVendorContext()
   useAuthStore.getState().clearSession()

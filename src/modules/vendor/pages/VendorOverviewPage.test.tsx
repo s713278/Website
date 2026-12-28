@@ -15,6 +15,7 @@ import { vendorOrdersService, vendorProductsService, vendorService } from '@/sha
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import { formatCurrency } from '@/shared/lib/utils'
 import { VendorOverviewPage } from './VendorOverviewPage'
+import { deferred } from '@/test/deferred'
 
 /**
  * Only `Date` is faked: faking timers as well would stall the microtask / `setTimeout(0)`
@@ -126,14 +127,6 @@ async function settle() {
       await Promise.resolve()
     })
   }
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((res) => {
-    resolve = res
-  })
-  return { promise, resolve }
 }
 
 function order(

@@ -73,6 +73,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  configureApiClient({ useApi: undefined })
   invalidateAll()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()

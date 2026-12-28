@@ -101,7 +101,7 @@ function reservedWindow() {
 
 describe('CheckoutView', () => {
   beforeEach(() => {
-    useAuthStore.setState({ user: customer })
+    useAuthStore.getState().applySession({ token: 'test-token', refreshToken: null, user: customer })
     useDeliveryAddressStore.setState({
       selectedId: 'addr-1',
       addresses: [
@@ -121,7 +121,7 @@ describe('CheckoutView', () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
-    useAuthStore.setState({ user: null })
+    useAuthStore.getState().clearSession()
     useDeliveryAddressStore.setState({ addresses: [], selectedId: null })
   })
 

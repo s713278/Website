@@ -72,6 +72,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  configureApiClient({ useApi: undefined })
   cleanup()
   invalidateVendorContext()
   clearVendorHeaderHint()

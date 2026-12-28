@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { authService, configureApiClient, isApiEnabled } from '@/shared/api'
+import { authService, configureApiClient } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import type { User } from '@/shared/types'
 import { ONBOARDING_DRAFT_STORAGE_KEY } from '../lib/onboarding-persistence'
@@ -55,7 +55,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
-  configureApiClient({ useApi: isApiEnabled() })
+  configureApiClient({ useApi: undefined })
 })
 
 describe('vendor setup for an administrator', () => {

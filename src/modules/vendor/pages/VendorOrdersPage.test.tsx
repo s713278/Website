@@ -13,6 +13,7 @@ import {
 } from '@/shared/api'
 import { formatCurrency } from '@/shared/lib/utils'
 import { VendorOrdersPage } from './VendorOrdersPage'
+import { deferred } from '@/test/deferred'
 
 /**
  * TEMP(vendor-orders-read-only): the order-writes switch is off, which hides the row controls
@@ -110,13 +111,6 @@ async function settle() {
 }
 
 /** A promise this test settles by hand, so two responses can land out of order. */
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((res) => {
-    resolve = res
-  })
-  return { promise, resolve }
-}
 
 function order(id: string, total: number | null = 320): VendorOrderSummary {
   return {

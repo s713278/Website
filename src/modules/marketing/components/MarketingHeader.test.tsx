@@ -22,6 +22,7 @@ import {
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import type { User } from '@/shared/types'
 import { MarketingHeader } from './MarketingHeader'
+import { deferred } from '@/test/deferred'
 
 const VENDOR_ID = 'test-vendor'
 
@@ -29,12 +30,6 @@ function invalidateAll() {
   invalidateOnboardingResources()
   invalidateVendorContext()
   invalidateMeasurementCatalog()
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((res) => { resolve = res })
-  return { promise, resolve }
 }
 
 /** A read that never answers, which is what a slow backend looks like from the header. */
@@ -127,6 +122,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  configureApiClient({ useApi: undefined })
   cleanup()
   invalidateAll()
   clearVendorHeaderHint()
