@@ -293,16 +293,22 @@ QA, 26 December 2026: `GET /v1/measurements/8` returns type `SIZE`, unit `SIZE` 
 
 **Temporary behaviour:** text `unit_options` become the measurement's units. Step 6 offers them in the
 Unit picker beside Quantity, as for any measurement, so a pack of three medium shirts is saved as
-`unit: "M"`, `quantity_value: 3`. This has not been tried against the deployed backend. Known limits:
+`unit: "M"`, `quantity_value: 3`. QA, 28 December 2026: creating and reloading `SIZE` SKUs
+(`unit: "M"`, `quantity_value: 3` and `unit: "XL"`, `quantity_value: 1`) succeeded, and
+`GET /v1/vendors/{vendor_id}/products/skus` returned both with `quantity_value`, `unit` and a
+generated `sku_name` containing `<quantity> <unit>`. Known limits (both reproduced on QA,
+28 December 2026):
 
-- Changing a saved letter uses the quantity/unit PATCH, which on the deployed backend accepts only a
-  measurement's whole `unit` string ([Updated SKU contract](#updated-sku-contract)), so it is
-  expected to fail; adding a new size and removing the old one avoids it.
-- A size reads `3 M` or `1 L` wherever sizes are shown. SKU reads carry no measurement type, so those
-  screens cannot tell one large from one litre.
+- Updating quantity or unit on a saved letter SKU uses the quantity/unit PATCH, which on the
+  deployed backend still fails because it accepts only a measurement's whole `unit` string
+  ([Updated SKU contract](#updated-sku-contract)); adding a new size and removing the old one avoids
+  it.
+- A size reads `3 M` or `1 L` wherever sizes are shown. SKU reads still omit `measurement_type`, so
+  those screens cannot tell one large from one litre.
 
-**Needed:** confirm this encoding or document another for create, update and read; accept each option
-in the PATCH; and return `measurement_type` on SKU reads. Then remove this entry.
+**Needed:** document this encoding in OpenAPI for create, update and read; accept each option in the
+PATCH (including quantity-only edits); and return `measurement_type` on SKU reads. Then remove this
+entry.
 
 ### Approved-store profile updates
 
