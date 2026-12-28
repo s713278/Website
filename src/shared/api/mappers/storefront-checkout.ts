@@ -2,6 +2,7 @@
  * Customer checkout: GET /v1/vendors/{id}/checkout_options → storefront UI options.
  * Separate from vendor-onboarding's CheckoutOptionsSnapshot (wizard resume).
  */
+import { humanizeCode } from '@/shared/lib/humanize-code'
 
 export type StorefrontCheckoutSlot = {
   id: string
@@ -14,7 +15,8 @@ export type StorefrontCheckoutSlot = {
 export type StorefrontCheckoutPayment = {
   id: string
   label: string
-  type: 'CASH_ON_DELIVERY' | 'ONLINE' | 'PRE_PAID'
+  /** The known methods, or any other type the backend sends. */
+  type: 'CASH_ON_DELIVERY' | 'ONLINE' | 'PRE_PAID' | (string & {})
   isDefault?: boolean
     details?: {
     upiAccount?: string
@@ -100,13 +102,14 @@ function firstNumber(record: Record<string, unknown>, ...keys: string[]): number
 function paymentLabel(type: StorefrontCheckoutPayment['type']): string {
   if (type === 'CASH_ON_DELIVERY') return 'Cash on Delivery'
   if (type === 'PRE_PAID') return 'Pre-paid'
-  return 'UPI / Card / Net Banking'
+  if (type === 'ONLINE') return 'UPI / Card / Net Banking'
+  return humanizeCode(type)
 }
 
 function paymentId(type: StorefrontCheckoutPayment['type']): string {
   if (type === 'CASH_ON_DELIVERY') return 'cod'
   if (type === 'PRE_PAID') return 'prepaid'
-  return 'online'
+  return type.toLowerCase()
 }
 
 function mapSlotLabel(value: unknown): string | null {
@@ -305,7 +308,7 @@ export function mapStorefrontCheckoutOptions(payload: unknown): StorefrontChecko
     const row = asRecord(entry)
     if (!row) continue
     const type = asString(row.type)?.toUpperCase()
-    if (type !== 'CASH_ON_DELIVERY' && type !== 'ONLINE' && type !== 'PRE_PAID') continue
+    if (!type) continue
     const details = asRecord(row.details)
     const upiAccount =
       asString(details?.upi_account) ?? asString(details?.upiAccount) ?? asString(details?.upi_id)

@@ -320,7 +320,7 @@ describe('persisted edited steps', () => {
   })
 
   it('no longer reads the legacy flag in the current format', () => {
-    expect(parsePersistedEnvelope(withFields({ hasLocalEdits: true }))).toBeNull()
+    expect(parsePersistedEnvelope(withFields({ hasLocalEdits: true, editedSteps: [5] }))?.editedSteps).toEqual([5])
   })
 })
 
@@ -367,9 +367,9 @@ describe('version-4 drafts, written before saved values were recorded', () => {
     expect(parsePersistedEnvelope(versionFour({ hasLocalEdits: false }))?.editedSteps).toEqual([])
   })
 
-  it('still rejects a non-boolean legacy flag, and a version-4 envelope carrying saved values', () => {
+  it('still rejects a non-boolean legacy flag, and ignores saved values on a version-4 envelope', () => {
     expect(parsePersistedEnvelope(versionFour({ hasLocalEdits: 'yes' }))).toBeNull()
-    expect(parsePersistedEnvelope(versionFour({ edits: {} }))).toBeNull()
+    expect(parsePersistedEnvelope(versionFour({ edits: {}, editedSteps: [5] }))?.edits).toBeUndefined()
   })
 
   it('rejects a draft whose version does not match its envelope', () => {
@@ -396,7 +396,6 @@ describe('persisted unsaved fields', () => {
     ['a private payment detail', { paymentDetails: { at: 1, saved: {} } }],
     ['a WhatsApp number', { orderWhatsapp: { at: 1, saved: '9876543210' } }],
     ['a missing edit time', { 'storefront.tagline': { saved: '' } }],
-    ['an extra key', { 'storefront.tagline': { at: 1, saved: '', by: 'tab' } }],
     ['a saved value of the wrong shape', { 'delivery.shipping': { at: 1, saved: { charge: '30' } } }],
     ['a saved list holding a damaged entry', { categories: { at: 1, saved: [{ id: 0, name: 'x' }] } }],
     ['a saved image that is a local file', { categories: { at: 1, saved: [{ ...accountCategory, imageUrl: 'blob:local' }] } }],
@@ -410,5 +409,64 @@ describe('persisted unsaved fields', () => {
       categories: { at: 1, saved: [{ ...accountCategory, imageUrl: null }] },
     })
     expect(toPersistedEdits({ skus: { at: 1 } })).toEqual({ skus: { at: 1 } })
+  })
+})
+
+describe('persisted draft — tolerant of newer keys and values', () => {
+  function addExtras(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(addExtras)
+    if (value === null || typeof value !== 'object') return value
+    return { ...Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, addExtras(entry)])), addedLater: 'x' }
+  }
+
+  const full = () => {
+    const base = accountDraft()
+    return accountDraft({
+      delivery: { ...base.delivery, slots: [{ id: 's1', startTime: '09:00', endTime: '12:00' }] },
+      storefront: { ...base.storefront, trustStrip: [{ id: 'b1', icon: 'x', title: 'Fresh', subtitle: '', enabled: true }] },
+    })
+  }
+
+  it('keeps a draft with unknown keys on the envelope, the draft and every sub-object', () => {
+    const snapshot = { ...full(), publication: { state: 'prototype-complete' as const, draftSlug: 'shop', completedAt: '2026-09-01T00:00:00.000Z' } }
+    const stored = {
+      ...envelope(full()),
+      previewSnapshot: { slug: 'shop', completedAt: '2026-09-01T00:00:00.000Z', draft: toPersistedDraft(snapshot) },
+    }
+    const parsed = parsePersistedEnvelope(addExtras(stored))
+    expect(parsed?.draft.products).toHaveLength(2)
+    expect(parsed?.previewSnapshot?.slug).toBe('shop')
+  })
+
+  it('keeps unknown keys beside a recorded saved value', () => {
+    const edits = { 'storefront.tagline': { at: 1, saved: '', by: 'tab' } }
+    expect(parsePersistedEnvelope({ ...envelope(accountDraft()), edits })).not.toBeNull()
+  })
+
+  it('keeps enum strings this build does not know', () => {
+    const draft = JSON.parse(JSON.stringify(toPersistedDraft(full())))
+    draft.delivery.fulfillmentType = 'DRONE'
+    draft.delivery.schedulingStrategy = 'SAME_DAY'
+    draft.delivery.shippingStrategy = 'WEIGHT_BASED'
+    draft.delivery.predefinedDays.days = ['HOLIDAY']
+    draft.storefront.themePreset = 'NEON'
+    draft.storefront.buttonShape = 'HEXAGON'
+    draft.storefront.cardStyle = 'GLASS'
+    const parsed = parsePersistedEnvelope({ ...envelope(accountDraft()), draft })
+    expect(parsed?.draft.delivery.fulfillmentType).toBe('DRONE')
+    expect(parsed?.draft.storefront.cardStyle).toBe('GLASS')
+  })
+
+  it('still rejects a blank enum value', () => {
+    const draft = toPersistedDraft(full())
+    draft.delivery = { ...draft.delivery, fulfillmentType: ' ' as never }
+    expect(parsePersistedEnvelope({ ...envelope(accountDraft()), draft })).toBeNull()
+  })
+
+  it('keeps payment methods beyond the two setup offers', () => {
+    const payments = ['PRE_PAID', 'CASH_ON_DELIVERY', 'ONLINE', 'IN_STORE_PAYMENT', 'WALLET']
+      .map((type) => ({ type, enabled: true, isDefault: false }))
+    const parsed = parsePersistedEnvelope(envelope(accountDraft({ payments })))
+    expect(parsed?.draft.payments).toEqual(payments)
   })
 })

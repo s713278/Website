@@ -41,10 +41,30 @@ describe('mapVendorStorefrontSettings', () => {
 
   it.each([
     null, {}, { ...saved, vendor_id: 92 }, { ...saved, business_name: '' },
-    { ...saved, theme: [] }, { ...saved, theme: { card_style: 'UNKNOWN' } },
-    { ...saved, hero_badges: [42] }, { ...saved, trust_strip: ['invalid'] },
-    { ...saved, support_whatsapp_number: 9000000001 },
+    { ...saved, theme: [] }, { ...saved, hero_badges: {} }, { ...saved, trust_strip: 'Fresh' },
   ])('rejects unusable or foreign settings before they can overwrite a store: %j', (payload) => {
     expect(() => mapVendorStorefrontSettings(payload, 91)).toThrow('Saved storefront settings could not be read')
+  })
+})
+
+describe('mapVendorStorefrontSettings — newer backend values', () => {
+  it('reads theme enums in any case and drops unknown ones to the defaults', () => {
+    const lower = mapVendorStorefrontSettings({ ...saved, theme: { button_shape: ' pill ', card_style: 'shadow', theme_preset: 'warm' } }, 91)
+    expect(lower.theme).toEqual({ buttonShape: 'PILL', cardStyle: 'SHADOW', themePreset: 'WARM' })
+    const unknown = mapVendorStorefrontSettings({ ...saved, theme: { button_shape: 'HEXAGON', card_style: 'GLASS', theme_preset: 'NEON', font_family: 7, primary_color: {} } }, 91)
+    expect(unknown.theme).toEqual({ themePreset: null })
+  })
+
+  it('blanks non-string text and skips badges it cannot read', () => {
+    const settings = mapVendorStorefrontSettings({
+      ...saved, tagline: 5, welcome_message: { en: 'hi' }, order_whatsapp_number: 9876543210,
+      hero_badges: ['Fresh', 3, null, 'Local'], trust_strip: [null, 'x', { icon: 2, title: 'Fast', subtitle: null }],
+    }, 91)
+    expect(settings).toMatchObject({ tagline: '', welcomeMessage: '', orderWhatsapp: '', heroBadges: ['Fresh', 'Local'] })
+    expect(settings.trustStrip).toEqual([{ icon: '', title: 'Fast', subtitle: '', enabled: true }])
+  })
+
+  it('still refuses another vendor’s settings', () => {
+    expect(() => mapVendorStorefrontSettings(saved, 92)).toThrow('could not be read')
   })
 })

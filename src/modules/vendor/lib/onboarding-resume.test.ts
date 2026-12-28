@@ -665,3 +665,23 @@ describe('accountResumeState', () => {
     expect(derivedResumeStep(state)).toBe(4)
   })
 })
+
+describe('payment methods setup does not offer', () => {
+  const saved = { ...CHECKOUT, payments: [
+    { type: 'CASH_ON_DELIVERY', isDefault: false, details: {} },
+    { type: 'IN_STORE_PAYMENT', label: 'Pay at the store', isDefault: true, details: {} },
+    { type: 'ONLINE', isDefault: false, details: {} },
+    { type: 'WALLET', isDefault: false, details: {} },
+  ] }
+  const methods = (draft: { payments: Array<{ type: string; enabled: boolean; isDefault: boolean; label?: string }> }) =>
+    draft.payments.filter((payment) => payment.enabled).map(({ type, isDefault }) => [type, isDefault])
+  const kept = [['CASH_ON_DELIVERY', false], ['IN_STORE_PAYMENT', true], ['ONLINE', false], ['WALLET', false]]
+
+  it('keeps them on a regular vendor resume', () => {
+    const draft = applyCheckout(createEmptyOnboardingDraft(), saved, { edited: new Set(), submitted: false })
+    expect(methods(draft)).toEqual(kept)
+    expect(draft.payments.find(({ type }) => type === 'IN_STORE_PAYMENT')?.label).toBe('Pay at the store')
+    expect(readinessIssues(draft, createEmptyRuntimeState()).filter(({ step }) => step === 8)).toEqual([])
+  })
+
+})

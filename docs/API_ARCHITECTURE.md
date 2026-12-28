@@ -1094,12 +1094,13 @@ components, in Live and Demo alike.
   records Delivery's saved copy on success. The checkout is read again after a save, since the
   server trims text and stores only the active schedule's settings, and the read becomes both
   sections' saved copy; after a failed save it is read again before either section saves.
-- **Saved bank transfer.** Setup offers UPI and cash on delivery only, and the `PUT` replaces every
-  payment method. So this page alone (`keepUnofferedPayments`) also holds a saved `ONLINE` method in
-  its payments, with its bank details, and both saves send it back. It counts as a method and can be
-  the default, so a store with nothing else still saves; it stays the default until the administrator
-  picks another, and takes it back when every other method is switched off. Payments only says it is
-  kept (`bankTransferKept`): it has no controls, and its details are never shown.
+- **Methods setup does not offer.** Setup offers UPI and cash on delivery only, and the `PUT`
+  replaces every payment method. So vendor setup and this page both hold any other saved method
+  (`ONLINE` with its bank details, `IN_STORE_PAYMENT`, or a newer type with the backend's label) and
+  send it back. It counts as a method and can be the default, so a store with nothing else still
+  saves; it stays the default until another is picked. Payments only says it is kept
+  (`paymentKept`): it has no controls, and its details are never shown. Only bank-transfer details
+  are sent back; the `details` of a newer type are not held.
 - **Store details.** Reads `GET /v1/vendors/{id}` (the profile) and the storefront together, since
   the storefront's order number falls back to the profile's contact number only when the storefront
   has none; the logo and banner are read on their own, each with its own retry, and hold up neither
@@ -1153,8 +1154,8 @@ a page must never learn:
   instead of reaching for a nested count.
 - **Status is two independent axes.** `delivery_status` uses the contract enum
   (`PENDING`/`SCHEDULED`/`IN_PROCESS`/`SHIPPED`/`DELIVERED`/`CANCELLED`) and `payment_status`
-  (`DUE`/`PAID`) is separate, so a delivered-but-unpaid order can be expressed. Anything
-  outside the enum becomes `PENDING` — never an invented state.
+  (`DUE`/`PAID`) is separate, so a delivered-but-unpaid order can be expressed. A status outside
+  the enum is shown in words and offers no write; only a missing or blank one reads as `PENDING`.
 - **Store state derives from submission and approval alone** in
   `src/modules/vendor/lib/store-state.ts`. The console's temporary approval reading is scoped
   there, and to a vendor's own console only: a managed store keeps its real pending approval, so it
@@ -1338,8 +1339,8 @@ Razorpay's reason.
 subscription response whose content changed since the last good history read (a cancel response
 included), after each successful `confirm`, and on its own Try again; otherwise it shows the kept
 rows at once, so reopening Plan on an unchanged subscription sends no history request
-(`TEMP(vendor-billing-reads)`). A newer reason drops the history read in flight. Its failure, or an unreadable shown
-event, stays in its section with Try again, beside any last rows. `mapLiveBillingHistory` lists
+(`TEMP(vendor-billing-reads)`). A newer reason drops the history read in flight. Its failure stays in its section with
+Try again, beside any last rows. A shown event without a readable time is left out. `mapLiveBillingHistory` lists
 events newest first and shows each once per type and payment ID, or per type and subscription ID
 without a payment, because the development backend records some twice
 ([gap G](./API_GAPS.md#billing-gaps-al)). The titles are "Payment received",

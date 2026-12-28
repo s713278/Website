@@ -20,6 +20,7 @@ import {
   type CheckoutPaymentInput,
   type StorefrontConfigInput,
 } from './vendor-onboarding'
+import { createEmptyOnboardingDraft, createEmptyRuntimeState } from '@/modules/vendor/data/onboarding-defaults'
 
 describe('catalog reference images', () => {
   it('keeps both icon and image_path for category and product references', () => {
@@ -557,5 +558,45 @@ describe('checkout options — order acceptance is not a vendor choice', () => {
     expect(resaved.fulfillment_type).toBe('HOME_DELIVERY')
     expect(resaved.delivery_slots).toEqual(['09:00 - 12:00'])
     expect(resaved.order_acceptance_policy).toBe('AUTO_ACCEPT')
+  })
+})
+
+describe('newer backend values in checkout options and reference pages', () => {
+  it('reads enums in any case and keeps every payment type', () => {
+    const snapshot = mapCheckoutOptionsResponse({ data: {
+      fulfillment_type: 'both', delivery_options: { scheduling_strategy: 'instant' },
+      payment_options: [{ type: 'in_store_payment', label: 'Pay at the store' }, { type: 'WALLET' }, { type: 'online' }, {}],
+    } })!
+    expect(snapshot.fulfillmentType).toBe('BOTH')
+    expect(snapshot.schedulingStrategy).toBe('INSTANT')
+    expect(snapshot.payments.map(({ type, label }) => [type, label])).toEqual([
+      ['IN_STORE_PAYMENT', 'Pay at the store'], ['WALLET', undefined], ['ONLINE', undefined],
+    ])
+  })
+
+  it('sends a kept method back under its own label', () => {
+    const request = mapCheckoutOptionsRequest(
+      createEmptyOnboardingDraft().delivery,
+      { options: [
+        { type: 'IN_STORE_PAYMENT', label: 'Pay at the store', enabled: true, isDefault: true },
+        { type: 'WALLET_PAY', enabled: true, isDefault: false },
+      ], details: createEmptyRuntimeState().paymentDetails },
+    )
+    expect(request.payment_options?.map(({ type, label }) => [type, label])).toEqual([
+      ['IN_STORE_PAYMENT', 'Pay at the store'], ['WALLET_PAY', 'Wallet pay'],
+    ])
+  })
+
+  it('degrades a bad optional field to null and skips only the malformed item', () => {
+    const page = mapCategoryPage({ data: {
+      result: [{ id: 1, name: 'Dairy', description: 4, display_order: 'first' }, null, { id: 'x', name: 'Bad' }, { id: 2, name: 'Bakery' }],
+      page_number: 0, total_pages: 1, last_page: true,
+    } })
+    expect(page.items.map(({ id, description, displayOrder }) => [id, description, displayOrder])).toEqual([[1, null, null], [2, null, null]])
+  })
+
+  it('still fails a page without a result list', () => {
+    expect(() => mapCategoryPage({ data: { page_number: 0, total_pages: 0, last_page: true } })).toThrow(InvalidReferencePayloadError)
+    expect(() => mapCategoryPage({})).toThrow(InvalidReferencePayloadError)
   })
 })

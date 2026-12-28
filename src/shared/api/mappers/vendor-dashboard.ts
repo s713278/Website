@@ -47,10 +47,9 @@ const DELIVERY_STATUSES: DeliveryStatus[] = [
   'CANCELLED',
 ]
 
-/** Anything outside the contract's enum becomes `PENDING`, never an invented state. */
+/** Keeps a status this build does not know; only a missing or blank one reads as `PENDING`. */
 export function toDeliveryStatus(value: unknown): DeliveryStatus {
-  const raw = str(value)?.toUpperCase()
-  return DELIVERY_STATUSES.find((status) => status === raw) ?? 'PENDING'
+  return str(value)?.trim().toUpperCase() || 'PENDING'
 }
 
 export function toPaymentStatus(value: unknown): PaymentStatus | null {

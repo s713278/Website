@@ -613,6 +613,38 @@ describe('account copy per step around unsaved edits', () => {
   })
 })
 
+describe('payment methods setup does not offer', () => {
+  it('takes the account’s bank details for a Step 8 that is still unsaved', async () => {
+    const payments = [
+      { type: 'PRE_PAID', enabled: false, isDefault: false },
+      { type: 'CASH_ON_DELIVERY', enabled: true, isDefault: false },
+      { type: 'ONLINE', enabled: true, isDefault: true },
+    ]
+    stubReferencePages()
+    vi.spyOn(vendorOnboardingService, 'getCheckoutOptions').mockResolvedValue({
+      ...READY_CHECKOUT,
+      payments: [
+        { type: 'CASH_ON_DELIVERY', isDefault: false, details: {} },
+        { type: 'ONLINE', isDefault: true, details: { account_number: '000111222333', ifsc_code: 'TEST0000001' } },
+      ],
+    })
+    // UPI switched on here and not saved yet.
+    const local = payments.map((payment) => payment.type === 'PRE_PAID' ? { ...payment, enabled: true } : payment)
+    useOnboardingStore.setState({
+      draft: { ...createEmptyOnboardingDraft(), mobileVerified: true, payments: local },
+      draftOwnerId: '91',
+      editedSteps: [8],
+      fieldEdits: { payments: { at: 1, saved: payments } },
+    })
+    renderAccount('PENDING', 8)
+
+    await waitFor(() => expect(useOnboardingStore.getState().runtime.paymentDetails.bankAccountNumber).toBe('000111222333'))
+    expect(useOnboardingStore.getState().runtime.paymentDetails.bankIfscCode).toBe('TEST0000001')
+    expect(useOnboardingStore.getState().draft.payments).toEqual(local)
+    expect(screen.queryByText('000111222333')).toBeNull()
+  })
+})
+
 describe('saved progress belongs to the account', () => {
   const SAVED_CHECKOUT = {
     fulfillmentType: 'HOME_DELIVERY' as const,

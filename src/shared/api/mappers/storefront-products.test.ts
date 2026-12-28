@@ -328,3 +328,20 @@ describe('mapStorefrontProductPage SKU search rows', () => {
     ])
   })
 })
+
+describe('named variant labels', () => {
+  const label = (sku: Record<string, unknown>) =>
+    mapStorefrontProductDetail({ data: { ...amlaProduct, variants: [{ sku_id: 1, sale_price: 10, sku_type: 'ITEM', active: true, ...sku }] } })?.variants?.[0]?.unit
+
+  it.each(['M', 'XL', 'Red', 'Cotton'])('shows %s from sku_variant or unit, with or without a quantity', (name) => {
+    expect(label({ sku_variant: name })).toBe(name)
+    expect(label({ unit: name })).toBe(name)
+    expect(label({ unit: name, quantity_value: 3 })).toBe(`3 ${name}`)
+    expect(label({ sku_variant: name, quantity_value: 1, unit: name })).toBe(name)
+  })
+
+  it('never shows a sku type as a label', () => {
+    expect(label({ sku_variant: 'ITEM' })).toBe('')
+    expect(label({ unit: 'service' })).toBe('')
+  })
+})

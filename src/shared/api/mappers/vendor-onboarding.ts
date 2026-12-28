@@ -1,3 +1,4 @@
+import { humanizeCode } from '@/shared/lib/humanize-code'
 import type { components } from '@mithra/api-client'
 import { mapSkuMeasurement } from './sku-measurement'
 
@@ -104,17 +105,11 @@ function requiredString(value: unknown): string {
 }
 
 function optionalString(value: unknown): string | null {
-  if (value == null || value === '') return null
-  if (typeof value !== 'string') throw new InvalidReferencePayloadError()
-  return value.trim() || null
+  return typeof value === 'string' ? value.trim() || null : null
 }
 
 function optionalInteger(value: unknown): number | null {
-  if (value == null) return null
-  if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
-    throw new InvalidReferencePayloadError()
-  }
-  return value
+  return typeof value === 'number' && Number.isSafeInteger(value) ? value : null
 }
 
 function requiredNonNegativeInteger(value: unknown): number {
@@ -144,9 +139,14 @@ function mapPage<T>(payload: unknown, mapItem: (item: UnknownRecord) => T): Refe
 
   const pageNumber = requiredNonNegativeInteger(page.page_number)
   const totalPages = requiredNonNegativeInteger(page.total_pages)
-  const mapped = page.result.map((item) => {
-    if (!isRecord(item)) throw new InvalidReferencePayloadError()
-    return mapItem(item)
+  // One malformed item is skipped, so the rest of the page stays usable.
+  const mapped = page.result.filter(isRecord).flatMap((item) => {
+    try {
+      return [mapItem(item)]
+    } catch (error) {
+      if (error instanceof InvalidReferencePayloadError) return []
+      throw error
+    }
   })
   const items = deduplicateById(mapped as Array<T & { id: number }>) as T[]
 
@@ -985,7 +985,8 @@ export type CheckoutDeliveryInput = {
 
 export type CheckoutPaymentInput = {
   options: Array<{
-    type: 'PRE_PAID' | 'ONLINE' | 'CASH_ON_DELIVERY'
+    type: CheckoutPaymentSnapshot['type']
+    label?: string
     enabled: boolean
     isDefault: boolean
   }>
@@ -999,7 +1000,7 @@ export type CheckoutPaymentInput = {
   }
 }
 
-const PAYMENT_LABEL: Record<CheckoutPaymentInput['options'][number]['type'], string> = {
+const PAYMENT_LABEL: Partial<Record<string, string>> = {
   PRE_PAID: 'UPI',
   ONLINE: 'Bank transfer',
   CASH_ON_DELIVERY: 'Cash on delivery',
@@ -1111,8 +1112,9 @@ export function mapCheckoutOptionsRequest(
     customer_consent_title: delivery.consentTitle.trim(),
     customer_consent_text: delivery.consentText.trim(),
     payment_options: enabled.map((option, index) => ({
-      type: option.type,
-      label: PAYMENT_LABEL[option.type],
+      // The generated enum can lag the backend, which sent any other type we hold.
+      type: option.type as NonNullable<CheckoutOptionsRequest['payment_options']>[number]['type'],
+      label: PAYMENT_LABEL[option.type] ?? option.label ?? humanizeCode(option.type),
       // The request field is `is_default`; the response echoes it back as `default`.
       is_default: option.isDefault,
       display_order: index + 1,
@@ -1135,7 +1137,9 @@ export function mapCheckoutOptionsRequest(
  * ---------------------------------------------------------------------- */
 
 export type CheckoutPaymentSnapshot = {
-  type: 'PRE_PAID' | 'ONLINE' | 'CASH_ON_DELIVERY'
+  type: 'PRE_PAID' | 'ONLINE' | 'CASH_ON_DELIVERY' | (string & {})
+  /** The backend's wording, kept for a method setup has no wording for. */
+  label?: string
   isDefault: boolean
   details: Record<string, string>
 }
@@ -1158,10 +1162,9 @@ const SCHEDULING_STRATEGIES = new Set([
   'PREDEFINED_DAYS',
   'INSTANT',
 ])
-const PAYMENT_TYPES = new Set(['PRE_PAID', 'ONLINE', 'CASH_ON_DELIVERY'])
 
 function oneOf<T extends string>(value: unknown, allowed: Set<string>): T | null {
-  const text = lenientString(value)
+  const text = lenientString(value)?.toUpperCase()
   return text && allowed.has(text) ? (text as T) : null
 }
 
@@ -1208,10 +1211,12 @@ export function mapCheckoutOptionsResponse(payload: unknown): CheckoutOptionsSna
     consentTitle: lenientString(data.customer_consent_title) ?? '',
     consentText: lenientString(data.customer_consent_text) ?? '',
     payments: payments.flatMap((option) => {
-      const type = oneOf<CheckoutPaymentSnapshot['type']>(option.type, PAYMENT_TYPES)
+      const type = lenientString(option.type)?.toUpperCase()
       if (!type) return []
+      const label = lenientString(option.label)
       return [{
         type,
+        ...(label && !PAYMENT_LABEL[type] ? { label } : {}),
         // The request field is `is_default`; the response echoes it back as `default`.
         isDefault: option.default === true || option.is_default === true,
         details: stringRecord(option.details),

@@ -3,6 +3,9 @@
  * Only documented OpenAPI fields — do not invent keys.
  */
 
+/** The two documented slots; a store's own slot label is sent as written. */
+export type PickupSlot = 'Morning' | 'Evening' | (string & {})
+
 export type CreateOrderFromCartBody = {
   vendor_id: number
   delivery_method: 'HOME_DELIVERY' | 'STORE_PICKUP' | 'BOTH'
@@ -10,7 +13,7 @@ export type CreateOrderFromCartBody = {
   delivery_date?: string
   order_timing_type?: 'INSTANT' | 'FIXED_WINDOW' | 'CUSTOMER_SELECT_DATE' | 'PREDEFINED_DAYS'
   pickup_address_id?: number
-  pickup_slot?: 'Morning' | 'Evening'
+  pickup_slot?: PickupSlot
   payment_type_id?: number
   clear_cart?: boolean
   notes?: string
@@ -92,13 +95,12 @@ function timingType(
     : undefined
 }
 
-function pickupSlot(value: string | null | undefined): 'Morning' | 'Evening' | undefined {
+function pickupSlot(value: string | null | undefined): PickupSlot | undefined {
   const slot = value?.trim()
-  if (slot === 'Morning' || slot === 'Evening') return slot
   const upper = slot?.toUpperCase()
   if (upper === 'MORNING') return 'Morning'
   if (upper === 'EVENING') return 'Evening'
-  return undefined
+  return slot || undefined
 }
 
 export type CheckoutAddressDraft = {

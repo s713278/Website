@@ -9,6 +9,7 @@ import {
   nextVendorDeliveryStatus,
   presentDeliveryStatus,
 } from './order-actions'
+import { deliveryStatusPillClass } from './status-pill'
 
 const ALL: DeliveryStatus[] = [
   'PENDING',
@@ -136,5 +137,17 @@ describe('forwardRefusalMessage', () => {
     for (const [, to] of EXPECTED) {
       if (to) expect(forwardRefusalMessage(to)).toContain('refused')
     }
+  })
+})
+
+describe('a status this build does not know', () => {
+  it('is shown in words, neutrally, and offers no transition', () => {
+    const status = 'OUT_FOR_DELIVERY'
+    expect(presentDeliveryStatus(status)).toEqual({ label: 'Out for delivery', tone: 'neutral' })
+    expect(deliveryStatusPillClass(status)).not.toContain('undefined')
+    expect(nextDeliveryStatus(status)).toBeNull()
+    expect(nextVendorDeliveryStatus(status)).toBeNull()
+    expect(canCancel(status)).toBe(false)
+    expect(canRecordPayment(status)).toBe(false)
   })
 })

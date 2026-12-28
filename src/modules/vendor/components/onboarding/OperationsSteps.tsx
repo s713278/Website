@@ -8,6 +8,7 @@ import {
   Trash2Icon,
   XIcon,
 } from 'lucide-react'
+import { humanizeCode } from '@/shared/lib/humanize-code'
 import { cn } from '@/lib/utils'
 import { Badge, Button, EmptyState, Input } from '@/shared/components/ui'
 import { isAccountSkuId, localSkuId } from '../../lib/onboarding-sku-id'
@@ -28,6 +29,7 @@ import type {
   DeliveryDraft,
   DraftSku,
   PaymentDetailsRuntime,
+  KnownPaymentType,
   PaymentType,
   SchedulingStrategy,
   SelectedProduct,
@@ -56,7 +58,7 @@ const WEEKDAYS: Array<{ value: Weekday; label: string }> = [
   { value: 'SUNDAY', label: 'Sun' },
 ]
 
-const PAYMENT_LABELS: Record<PaymentType, { title: string; description: string }> = {
+const PAYMENT_LABELS: Record<KnownPaymentType, { title: string; description: string }> = {
   PRE_PAID: { title: 'UPI', description: 'Collect via PhonePe, GPay, Paytm, etc.' },
   ONLINE: { title: 'Bank Account', description: 'Share account details for NEFT / IMPS transfers.' },
   CASH_ON_DELIVERY: { title: 'Cash on Delivery', description: 'Customer pays when the order arrives.' },
@@ -920,7 +922,9 @@ export function PaymentStep({ issues }: { issues: ValidationIssue[] }) {
     8,
   )
 
-  const bankTransfer = draft.payments.find((payment) => payment.type === 'ONLINE')
+  // Setup offers UPI and cash. Other saved methods are kept as they are.
+  const offered = draft.payments.filter((payment) => payment.type === 'PRE_PAID' || payment.type === 'CASH_ON_DELIVERY')
+  const kept = draft.payments.filter((payment) => !offered.includes(payment))
   const paymentOptionsError = issues.some((item) => item.field === 'payment-options')
   const paymentDefaultError = issues.some((item) => item.field === 'payment-default')
 
@@ -931,8 +935,8 @@ export function PaymentStep({ issues }: { issues: ValidationIssue[] }) {
   return (
     <div className="space-y-5">
       <div id="payment-options" aria-describedby={paymentOptionsError ? 'payment-options-error' : undefined} className="space-y-3">
-        {draft.payments.filter((payment) => payment !== bankTransfer).map((payment) => {
-          const label = PAYMENT_LABELS[payment.type]
+        {offered.map((payment) => {
+          const label = PAYMENT_LABELS[payment.type as KnownPaymentType]
           return (
             <section key={payment.type} className={cn(
               'rounded-xl border p-4 transition-[border-color,background-color]',
@@ -981,9 +985,11 @@ export function PaymentStep({ issues }: { issues: ValidationIssue[] }) {
           )
         })}
       </div>
-      {bankTransfer && copy.bankTransferKept ? (
-        <p className="text-sm leading-6 text-[var(--ob-ink-soft)]">{copy.bankTransferKept(bankTransfer.isDefault)}</p>
-      ) : null}
+      {kept.map((payment) => (
+        <p key={payment.type} className="text-sm leading-6 text-[var(--ob-ink-soft)]">
+          {copy.paymentKept(payment.type === 'ONLINE' ? 'bank transfer' : `“${payment.label ?? humanizeCode(payment.type)}” payment`, payment.isDefault)}
+        </p>
+      ))}
       <FieldError issues={issues} field="payment-options" />
       {/* The default radios sit one per method, so this container is the focus target. */}
       <div id="payment-default" aria-describedby={paymentDefaultError ? 'payment-default-error' : undefined}>

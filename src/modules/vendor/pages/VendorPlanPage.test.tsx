@@ -645,6 +645,15 @@ describe('VendorPlanPage', () => {
       })
     })
 
+    it('does not start Checkout when the plan details cannot be read', async () => {
+      stubReads(async () => trial(), async () => [])
+      const subscribed = vi.spyOn(liveBillingService, 'subscribe')
+      show(accountFor(context('trial_active', 'vendor-1')))
+      fireEvent.click(await screen.findByRole('button', { name: 'Pay ₹399 with Razorpay' }))
+      expect(await screen.findByText('Couldn’t read your shop plan. Try again in a moment.')).toBeTruthy()
+      expect(subscribed).not.toHaveBeenCalled()
+    })
+
     describe('Pay ₹399 with Razorpay during free days', () => {
       const payEarly = 'Pay ₹399 with Razorpay'
       const waiting = 'Confirming your payment…'

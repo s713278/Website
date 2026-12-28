@@ -495,7 +495,17 @@ function startAccountEntry(
       const saved = checkoutBaselines(values.checkout!)
       if (priorBaselines) {
         paymentDetails = mergeRuntimeRecord(paymentDetails, priorBaselines[8]?.paymentDetails, saved[8]!.paymentDetails)
-      } else if (!stillEdited(8)) paymentDetails = resumePaymentDetails(values.checkout!, paymentDetails)
+      } else {
+        const account = resumePaymentDetails(values.checkout!, paymentDetails)
+        // Setup cannot edit bank details, so an unsaved Step 8 still takes the account's.
+        paymentDetails = !stillEdited(8) ? account : {
+          ...paymentDetails,
+          bankAccountHolderName: account.bankAccountHolderName,
+          bankAccountNumber: account.bankAccountNumber,
+          bankIfscCode: account.bankIfscCode,
+          bankName: account.bankName,
+        }
+      }
       Object.assign(baselines, saved)
       ran('checkout')
     }

@@ -236,6 +236,7 @@ function toPaymentInput(
   return {
     options: draft.payments.map((option) => ({
       type: option.type,
+      ...(option.label ? { label: option.label } : {}),
       enabled: option.enabled,
       isDefault: option.isDefault,
     })),

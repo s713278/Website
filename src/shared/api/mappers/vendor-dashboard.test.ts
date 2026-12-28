@@ -64,12 +64,13 @@ describe('toDeliveryStatus', () => {
     }
   })
 
-  it('refuses to pass through the retired kitchen vocabulary', () => {
-    // These were the app's old statuses. They are not backend states, so they must not
-    // survive mapping as if they were.
-    for (const legacy of ['new', 'accepted', 'preparing', 'ready', 'completed']) {
-      expect(toDeliveryStatus(legacy)).toBe('PENDING')
-    }
+  it('keeps a status this build does not know', () => {
+    expect(toDeliveryStatus(' out_for_delivery ')).toBe('OUT_FOR_DELIVERY')
+    expect(toDeliveryStatus('accepted')).toBe('ACCEPTED')
+  })
+
+  it('reads a missing or blank status as PENDING', () => {
+    for (const value of [undefined, null, '', '  ', {}]) expect(toDeliveryStatus(value)).toBe('PENDING')
   })
 })
 

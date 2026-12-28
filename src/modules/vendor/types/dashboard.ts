@@ -5,8 +5,10 @@
  * vendor-facing vocabulary defined in `CONTEXT.md` under "Store operations".
  */
 
-/** How far an order has progressed toward the customer. */
-export type DeliveryStatus =
+/** How far an order has progressed toward the customer; unknown backend states are kept. */
+export type DeliveryStatus = KnownDeliveryStatus | (string & {})
+
+export type KnownDeliveryStatus =
   | 'PENDING'
   | 'SCHEDULED'
   | 'IN_PROCESS'
