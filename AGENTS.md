@@ -101,8 +101,7 @@ When a rule fails in practice, clarify or replace it instead of appending a comp
 
 ## Verification
 
-The package manager is npm (`package-lock.json` is authoritative). The committed
-`pnpm-workspace.yaml` is currently unused.
+The package manager is npm (`package-lock.json` is authoritative).
 
 For code changes, the baseline is:
 
@@ -119,8 +118,9 @@ npm --prefix packages/api-client run typecheck
 Use focused checks while iterating, then run the baseline on the final code change. Build when
 bundling or production behavior is affected. Visual, motion or gesture changes need the
 [browser checks](./docs/TESTING.md#browser-checks) before you report them. One `npm run test` runs
-all Vitest tiers; there is no end-to-end runner. CI (`.github/workflows/ci.yml`) runs the baseline
-and the package typecheck on every pull request.
+all Vitest tiers; there is no end-to-end runner. CI (`.github/workflows/ci.yml`) runs the baseline,
+the package typecheck, the billing-helper tests, the build and a Wrangler deploy dry run on every pull
+request.
 Automated tests must isolate the network through the seams in [docs/TESTING.md](./docs/TESTING.md).
 
 For documentation-only changes, check links, commands and claims against their sources, and run
@@ -172,7 +172,7 @@ authoritative HTTP contract. Configure the base ending in `/api`; service paths 
 Regenerate with `npm run fetch:openapi`, then `npm run generate:api`. These produce
 `packages/api-client/openapi.json` and `packages/api-client/src/schema.d.ts` respectively; never edit
 either manually. Review the pair together and include both if a commit is explicitly requested.
-`npm run sync:api` still delegates to `pnpm` internally, so use the two npm commands separately.
+`npm run sync:api` runs both.
 
 ## Current API architecture
 
@@ -256,7 +256,6 @@ Update the session document with the implementation, not in advance of it.
   passing `useApi: false` later.
 - The Zustand cart (`md-cart`) persists vendor-scoped lines and summaries. Preserve its live API
   orchestration and local demo path; [cart behavior](./docs/API_ARCHITECTURE.md#storefront-cart) owns the details.
-- `openapi-fetch` is declared by the API package but currently unused.
 - Two temporary markers stand in for a caching layer: `TEMP(vendor-header-hint)` persists the
   vendor's last-known account state for the marketing header, and `TEMP(vendor-billing-reads)` limits
   Live API billing reads in memory. A caching-layer migration (e.g. TanStack Query) must first remove

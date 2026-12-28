@@ -17,11 +17,15 @@ src/
 From repo root:
 
 ```bash
+npm run sync:api
+```
+
+Or run the two steps separately:
+
+```bash
 npm run fetch:openapi
 npm run generate:api
 ```
-
-Run those two commands separately until the root `sync:api` script stops delegating to `pnpm`.
 
 ## Service coverage checklist
 

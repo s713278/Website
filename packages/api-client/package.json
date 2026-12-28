@@ -12,13 +12,12 @@
   "scripts": {
     "fetch-openapi": "node ./scripts/fetch-openapi.mjs",
     "generate": "openapi-typescript ./openapi.json -o ./src/schema.d.ts",
-    "sync": "node ./scripts/fetch-openapi.mjs && pnpm generate",
+    "sync": "node ./scripts/fetch-openapi.mjs && npm run generate",
     "typecheck": "tsc --noEmit",
     "lint": "echo \"lint ok\""
   },
   "dependencies": {
-    "axios": "^1.20.0",
-    "openapi-fetch": "^0.13.5"
+    "axios": "^1.20.0"
   },
   "devDependencies": {
     "openapi-typescript": "^7.5.2",

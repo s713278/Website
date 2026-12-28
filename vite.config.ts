@@ -8,10 +8,6 @@ import { DEFAULT_API_BASE, productCrawlerHtml } from './src/shared/lib/share-cra
 import { isShareCrawler } from './src/shared/lib/share-preview.ts'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
-const apiBase =
-  loadEnv(process.env.NODE_ENV === 'production' ? 'production' : 'development', rootDir, '')
-    .VITE_API_BASE_URL?.trim() || DEFAULT_API_BASE
-
 
 function demoStoreFrame(): Plugin {
   const middleware = (
@@ -94,22 +90,26 @@ function productSharePreview(apiBase: string): Plugin {
   }
 }
 
-export default defineConfig({
-  plugins: [react(), tailwindcss(), demoStoreFrame(), productSharePreview(apiBase)],
-  resolve: {
-    alias: {
-      '@': path.resolve(rootDir, './src'),
-      '@mithra/api-client': path.resolve(rootDir, './packages/api-client/src/index.ts'),
-    },
-  },
-  server: {
-    port: 5173,
-    proxy: {
-      '/__local_vendor_billing_test': {
-        target: 'http://127.0.0.1:4179',
-        changeOrigin: true,
-        rewrite: (requestPath) => requestPath.replace(/^\/__local_vendor_billing_test/, ''),
+export default defineConfig(({ mode }) => {
+  const apiBase = loadEnv(mode, rootDir, '').VITE_API_BASE_URL?.trim() || DEFAULT_API_BASE
+
+  return {
+    plugins: [react(), tailwindcss(), demoStoreFrame(), productSharePreview(apiBase)],
+    resolve: {
+      alias: {
+        '@': path.resolve(rootDir, './src'),
+        '@mithra/api-client': path.resolve(rootDir, './packages/api-client/src/index.ts'),
       },
     },
-  },
+    server: {
+      port: 5173,
+      proxy: {
+        '/__local_vendor_billing_test': {
+          target: 'http://127.0.0.1:4179',
+          changeOrigin: true,
+          rewrite: (requestPath) => requestPath.replace(/^\/__local_vendor_billing_test/, ''),
+        },
+      },
+    },
+  }
 })

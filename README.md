@@ -60,11 +60,10 @@ Exact resolved versions are recorded in `package-lock.json`.
 
 ## Prerequisites
 
-- Node.js 20.19 or newer; Node 22 LTS is recommended. The local billing helper needs Node 22.18 or
-  newer, because it loads a TypeScript fixture directly.
+- Node.js 22.20 or newer. [.nvmrc](./.nvmrc) pins Node 22 LTS for CI and Cloudflare Workers Builds.
 - npm 10 or newer.
 
-The repository uses `package-lock.json`. The committed `pnpm-workspace.yaml` is currently unused.
+The repository uses `package-lock.json`.
 
 ## Local setup
 
@@ -88,6 +87,7 @@ The development server is available at [http://localhost:5173](http://localhost:
 | `VITE_API_BASE_URL` | `https://qa-api.mithradirect.com/api` | API base before operation paths such as `/v1/auth/request-otp` |
 | `VITE_APP_ENV` | `development` | Reserved environment label; currently typed but not consumed by application logic |
 | `VITE_PUBLIC_SITE_URL` | `https://mithradirect.com` | Origin customers open. Vendor shop links, the shareable QR, and the WhatsApp share are built from it |
+| `VITE_GOOGLE_MAPS_API_KEY` | unset | Optional Google Maps JavaScript API key for the location map. Public in the bundle, so restrict it by HTTP referrer |
 | `VITE_RAZORPAY_TEST_KEY_ID` | unset | Optional public `rzp_test_…` key for the development billing preview; never a secret |
 | `VITE_RAZORPAY_TEST_SUBSCRIPTION_ID` | unset | Optional immediate-start Test subscription ID for that preview |
 | `VITE_RAZORPAY_TEST_FUTURE_SUBSCRIPTION_ID` | unset | Optional separate future-start Test subscription ID for the legacy AutoPay setup fixture |
@@ -140,6 +140,7 @@ with fallback coordinates.
 | `npm run preview` | Serve an existing production build |
 | `npm run fetch:openapi` | Fetch backend Swagger into `packages/api-client/openapi.json` |
 | `npm run generate:api` | Generate `packages/api-client/src/schema.d.ts` |
+| `npm run sync:api` | Fetch and generate in one step |
 
 `npm run build` needs devDependencies: besides Vite, Tailwind, and TypeScript,
 `src/styles/global.css` imports `shadcn/tailwind.css` at build time. An install that omits them
@@ -155,9 +156,6 @@ The API package also has a separate typecheck command:
 npm --prefix packages/api-client run typecheck
 ```
 
-`npm run sync:api` currently invokes `pnpm` inside the local package. Until that script is fixed,
-run `fetch:openapi` and `generate:api` separately.
-
 ## Security headers and the demo store preview
 
 The Content-Security-Policy and related headers are defined in `src/shared/lib/security-headers.ts`
@@ -172,8 +170,6 @@ for worker responses and repeated in `vercel.json` and `public/_headers` for sta
 
 `wrangler.jsonc` publishes the Vite `dist/` directory as a Worker static asset, and
 `not_found_handling` sends unknown paths to `index.html` (the same job as the `vercel.json` rewrite).
-`pnpm-workspace.yaml` is still present, so Wrangler only deploys when that config file is in the
-project root. Without it, `npx wrangler deploy` stops at the workspace root.
 
 Workers Builds settings for this repository:
 
@@ -182,7 +178,7 @@ Workers Builds settings for this repository:
 | Root directory | `/` |
 | Build command | `npm run build` |
 | Deploy command | `npx wrangler deploy` |
-| Production branch | `cloudfare_changes` |
+| Production branch | Configured in the Workers Builds dashboard |
 
 The `name` in `wrangler.jsonc` must match the Worker name in the Cloudflare project. Set the same
 `VITE_USE_API`, `VITE_API_BASE_URL`, and `VITE_PUBLIC_SITE_URL` values used on Vercel as build

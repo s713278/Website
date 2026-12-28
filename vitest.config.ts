@@ -23,14 +23,16 @@ const webstorageOff = process.allowedNodeEnvironmentFlags.has('--no-experimental
   ? ['--no-experimental-webstorage']
   : []
 
-export default mergeConfig(
-  viteConfig,
-  defineConfig({
-    test: {
-      environment: 'node',
-      include: ['src/**/*.test.{ts,tsx}'],
-      maxWorkers: 6,
-      poolOptions: { forks: { execArgv: webstorageOff } },
-    },
-  }),
+export default defineConfig((env) =>
+  mergeConfig(
+    viteConfig(env),
+    defineConfig({
+      test: {
+        environment: 'node',
+        include: ['src/**/*.test.{ts,tsx}'],
+        maxWorkers: 6,
+        poolOptions: { forks: { execArgv: webstorageOff } },
+      },
+    }),
+  ),
 )

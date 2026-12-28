@@ -154,10 +154,6 @@ Two mechanisms, both present:
 The alias means imports resolve to **raw TypeScript source** — there is no build step for the
 package, and edits to it are picked up by `vite dev` immediately.
 
-> **`pnpm-workspace.yaml` is vestigial.** It's committed at the repo root, but this project is
-> built with **npm** (there is a `package-lock.json` and no `pnpm-lock.yaml`, and the root
-> scripts shell out via `npm --prefix`). Ignore the file; use npm.
-
 ---
 
 ## 3. WHAT each piece does
@@ -1617,18 +1613,11 @@ npm run build        # tsc -b && vite build
 ```bash
 npm run fetch:openapi   # GET the backend Swagger → packages/api-client/openapi.json
 npm run generate:api    # openapi-typescript → packages/api-client/src/schema.d.ts
-npm run sync:api        # both (see caveat)
+npm run sync:api        # both
 ```
 
 `openapi.json` and `schema.d.ts` are **generated** — never hand-edit them. Re-run after any
 backend change and commit the diff.
-
-> **Caveat on `sync:api`:** the root script delegates to the package's own `sync`, which is
-> `node ./scripts/fetch-openapi.mjs && pnpm generate` — it shells out to **pnpm** even though
-> this repo is npm-managed. It works only on machines that happen to have pnpm installed. The
-> portable equivalent is `npm run fetch:openapi && npm run generate:api`. (A stray
-> `pnpm --filter` reference also survives in the header comment of
-> `packages/api-client/src/index.ts`.)
 
 ### Environment variables
 
@@ -1678,7 +1667,6 @@ order and support WhatsApp numbers and rejects local image URLs. Live account se
   risk is narrow but genuine: a request issued before that import resolves runs against an
   Axios instance built without the just-configured `onUnauthorized`, so a cold-load 401 can
   fail to trigger logout.
-- **`sync:api` needs pnpm** despite this being an npm repo — see §8.
 - **After login the live cart is always replaced from the server** — see [Storefront cart](#storefront-cart).
 - **`useAuthStore.login`/`register` are demo-only service actions.** The login screens use OTP;
   see [authentication status](../README.md#authentication-status).
@@ -1687,4 +1675,3 @@ order and support WhatsApp numbers and rejects local image URLs. Live account se
 - **Storefront details and products load separately.** App `catalogService.getStore` uses the
   package storefront wrapper and returns an initially empty product list. Use `listStoreProducts`
   for the paginated catalog; the initial `Store.products` value does not establish an empty catalog.
-- **`pnpm-workspace.yaml` is unused** — §2.
