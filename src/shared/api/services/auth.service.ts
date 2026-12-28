@@ -4,6 +4,7 @@ import {
   requestOtp as apiRequestOtp,
   unwrapData,
   verifyOtp as apiVerifyOtp,
+  type ApiEnvelope,
 } from '@mithra/api-client'
 import type { SignInScreenRole, User, UserRole, VendorMembership } from '@/shared/types'
 import {
@@ -385,14 +386,19 @@ export async function register(input: RegisterInput): Promise<AuthSession> {
   return session
 }
 
-export async function getProfile<T = User>() {
+export async function getProfile<T = User>(): Promise<ApiEnvelope<T>> {
+  // Demo mode holds no account on any server; the profile answers with no data.
+  if (!isLiveApi()) {
+    await demoDelay()
+    return { success: true, status: 200 }
+  }
   return apiGetProfile<T>()
 }
 
 export async function signOut() {
   try {
     const refresh = getRefreshToken()
-    if (getAccessToken() || refresh) {
+    if (isLiveApi() && (getAccessToken() || refresh)) {
       await apiPost('/v1/auth/signout', { refresh_token: refresh }, { skipRefresh: true })
     }
   } finally {

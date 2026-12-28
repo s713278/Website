@@ -936,18 +936,45 @@ describe('validateStep — step 9 matches what the account accepts', () => {
     }
   })
 
-  it('rejects Instagram URLs the account refuses', () => {
+  it('accepts Instagram share links, which carry tracking parameters or a mobile host', () => {
+    for (const instagram of [
+      'https://www.instagram.com/fresh_farm/?igsh=abc123',
+      'https://instagram.com/fresh_farm?utm_source=ig_web_button_share_sheet',
+      'https://m.instagram.com/fresh_farm',
+      'https://www.instagram.com/fresh_farm#about',
+      `https://www.instagram.com/fresh_farm?igsh=${'a'.repeat(300)}`,
+    ]) {
+      expect(storeIssues({ instagram }), instagram).toEqual([])
+    }
+  })
+
+  it('rejects links that are not an https Instagram profile', () => {
     for (const instagram of [
       'https://instagram.com',
       'https://www.instagram.com/',
       'https://www.instagram.com/p/abc123/',
-      'https://m.instagram.com/asha',
-      'https://instagram.com/asha?igsh=x',
+      'https://www.instagram.com/reel/abc123/',
+      'https://instagram.com/asha/extra',
       'http://instagram.com/asha',
       'https://evil.com/instagram.com/asha',
+      'https://instagram.com.evil.com/asha',
+      'https://user@instagram.com/asha',
+      'https://instagram.com:8443/asha',
+      `https://instagram.com/${'a'.repeat(31)}`,
+      'javascript:alert(1)',
     ]) {
       expect(storeIssues({ instagram }), instagram).toEqual(['instagram'])
     }
+  })
+
+  // Step 9 has no control for either color, so blocking on them would trap the vendor.
+  it('does not block on background or text colors, which have no input', () => {
+    expect(storeIssues({ backgroundColor: '#111111', textColor: '#222222' })).toEqual([])
+    expect(storeIssues({ backgroundColor: 'ivory', textColor: '' })).toEqual([])
+  })
+
+  it('still rejects an invalid primary or accent color, which have inputs', () => {
+    expect(storeIssues({ primaryColor: 'green', accentColor: '#12' })).toEqual(['primary-color', 'accent-color'])
   })
 
   it('rejects a whitespace-only store name and location', () => {

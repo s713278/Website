@@ -372,3 +372,55 @@ describe('demo administrator', () => {
     expect(isValidMobile(DEMO_ADMIN_PHONE)).toBe(false)
   })
 })
+
+describe('sign-out and profile reach the backend in live mode only', () => {
+  const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const
+
+  /** The service in one mode, with every HTTP call answered by `respond` instead of the network. */
+  async function load(live: boolean, respond: () => Promise<unknown>) {
+    vi.resetModules()
+    vi.doMock('../mode', () => ({ isLiveApi: () => live }))
+    installLocalStorage()
+    const client = await import('@mithra/api-client')
+    const calls = METHODS.map((method) => vi.spyOn(client.getHttp(), method).mockImplementation(respond as never))
+    const { authService } = await import('./auth.service')
+    client.setTokens(ACCESS_TOKEN, REFRESH_TOKEN)
+    return { authService, client, calls }
+  }
+
+  afterEach(() => {
+    vi.doMock('../mode', () => ({ isLiveApi: () => true }))
+    vi.resetModules()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('clears demo tokens and answers the demo profile without a request', async () => {
+    const { authService, client, calls } = await load(false, () => Promise.reject(new Error('Demo mode must not reach the backend.')))
+
+    await expect(authService.getProfile()).resolves.toMatchObject({ success: true, status: 200 })
+    await authService.signOut()
+
+    for (const call of calls) expect(call).not.toHaveBeenCalled()
+    expect(client.getAccessToken()).toBeNull()
+    expect(client.getRefreshToken()).toBeNull()
+  })
+
+  it('sends the refresh token to the live sign-out and clears tokens when it fails', async () => {
+    const { authService, client, calls } = await load(true, () => Promise.reject(new Error('Server down')))
+    const post = calls[METHODS.indexOf('post')]
+
+    await expect(authService.signOut()).rejects.toThrow()
+
+    expect(post).toHaveBeenCalledWith('/v1/auth/signout', { refresh_token: REFRESH_TOKEN }, expect.objectContaining({ skipRefresh: true }))
+    expect(client.getAccessToken()).toBeNull()
+    expect(client.getRefreshToken()).toBeNull()
+  })
+
+  it('reads the live profile from the backend', async () => {
+    const { authService, calls } = await load(true, () => Promise.resolve({ data: { success: true, data: { name: 'Asha' } } }))
+
+    await expect(authService.getProfile()).resolves.toMatchObject({ data: { name: 'Asha' } })
+    expect(vi.mocked(calls[METHODS.indexOf('get')]).mock.calls[0][0]).toBe('/v1/auth/profile')
+  })
+})

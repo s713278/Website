@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { vendorImagesService, vendorOnboardingService } from '@/shared/api'
 import { createEmptyOnboardingDraft, createEmptyRuntimeState } from '../data/onboarding-defaults'
 import { useOnboardingStore } from '../store/onboarding-store'
-import { imageSelectionError, MAX_VENDOR_IMAGE_BYTES, savePendingImages } from './onboarding-images'
+import { imageSelectionError, savePendingImages } from './onboarding-images'
 import { persistStep } from './onboarding-sync'
 
 beforeEach(() => useOnboardingStore.getState().abandonDraft())
@@ -12,12 +12,18 @@ afterEach(() => {
 })
 
 describe('image selection', () => {
-  it.each(['image/png', 'image/jpeg', 'image/gif'])('accepts %s through exactly 5 MB, with no dimension rule', (type) => {
-    expect(imageSelectionError({ type, size: MAX_VENDOR_IMAGE_BYTES })).toBeNull()
-    expect(imageSelectionError({ type, size: MAX_VENDOR_IMAGE_BYTES + 1 })).toContain('5 MB')
+  it.each(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])('accepts %s for both, with no dimension rule', (type) => {
+    expect(imageSelectionError({ type, size: 10 }, 'logo')).toBeNull()
+    expect(imageSelectionError({ type, size: 10 }, 'banner')).toBeNull()
   })
-  it.each(['image/webp', 'image/heic', '', 'text/plain'])('rejects %s with the allowed types', (type) => {
-    expect(imageSelectionError({ type, size: 10 })).toContain('PNG, JPEG, or GIF')
+  it.each([['logo', 1], ['banner', 5]] as const)('takes a %s of up to %i MB', (kind, mb) => {
+    const limit = mb * 1024 * 1024
+    expect(imageSelectionError({ type: 'image/webp', size: limit }, kind)).toBeNull()
+    expect(imageSelectionError({ type: 'image/webp', size: limit + 1 }, kind))
+      .toBe(`Choose an image of ${mb} MB or smaller. Your previous image is unchanged.`)
+  })
+  it.each(['image/heic', 'image/svg+xml', '', 'text/plain'])('rejects %s with the allowed types', (type) => {
+    expect(imageSelectionError({ type, size: 10 }, 'logo')).toBe('Choose a JPEG, PNG, WebP or GIF image. Your previous image is unchanged.')
   })
   it('restores saved images without replacing a pending selection, and discards only that selection', () => {
     const store = useOnboardingStore.getState()
@@ -84,6 +90,18 @@ describe('upload on Continue', () => {
     await expect(saving).rejects.toThrow('session has ended')
     expect(onUploaded).not.toHaveBeenCalled()
     expect(upload).toHaveBeenCalledTimes(1)
+  })
+
+  it('holds each pending file to its own limit before uploading', async () => {
+    const runtime = createEmptyRuntimeState()
+    const twoMegabytes = new Uint8Array(2 * 1024 * 1024)
+    runtime.logoFile = new File([twoMegabytes], 'logo.png', { type: 'image/png' })
+    runtime.bannerFile = new File([twoMegabytes], 'banner.png', { type: 'image/png' })
+    const upload = vi.spyOn(vendorImagesService, 'uploadImage').mockResolvedValue('https://images.example.test/banner.png')
+    await expect(savePendingImages('91', runtime, {})).rejects.toMatchObject({
+      issues: [{ field: 'store-logo-file', message: expect.stringContaining('1 MB') }],
+    })
+    expect(upload.mock.calls.map(([, kind]) => kind)).toEqual(['banner'])
   })
 
   it('does not upload optional empty images', async () => {

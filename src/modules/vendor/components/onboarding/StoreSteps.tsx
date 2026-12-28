@@ -256,13 +256,6 @@ export function StorefrontStep({ issues, imageStates, onRetryImage, savesInPlace
         <div className="grid gap-4 pt-1 pb-5 @min-[32rem]:grid-cols-2">
           <ColorInput id="primary-color" label="Primary" value={store.primaryColor} error={issues.find((item) => item.field === 'primary-color')?.message} onChange={(primaryColor) => updateStore({ primaryColor }, true)} />
           <ColorInput id="accent-color" label="Accent" value={store.accentColor} error={issues.find((item) => item.field === 'accent-color')?.message} onChange={(accentColor) => updateStore({ accentColor }, true)} />
-          {/* Background and text colors come only from theme presets, so they have no input;
-              their issues (an invalid hex, too little contrast) show here and take focus. */}
-          {(['background-color', 'text-color'] as const).map((field) => issues.some((item) => item.field === field) ? (
-            <div key={field} id={field} aria-describedby={`${field}-error`} className="@min-[32rem]:col-span-2">
-              <FieldError issues={issues} field={field} />
-            </div>
-          ) : null)}
           <div className="@min-[32rem]:col-span-2">
             <PresetSwatches label="Primary presets" presets={PRIMARY_PRESETS} value={store.primaryColor} onChange={(primaryColor) => updateStore({ primaryColor }, true)} />
           </div>

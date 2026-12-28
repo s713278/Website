@@ -1,13 +1,12 @@
 import { getErrorMessage, vendorImagesService, type VendorImageKind, type VendorImages } from '@/shared/api'
 import type { OnboardingRuntimeState, ValidationIssue } from '../types/onboarding'
+import { STORE_IMAGE_ACCEPT, storeImageSelectionError } from './store-image'
 
-export const MAX_VENDOR_IMAGE_BYTES = 5 * 1024 * 1024
-export const VENDOR_IMAGE_ACCEPT = 'image/png,image/jpeg,image/gif'
+export const VENDOR_IMAGE_ACCEPT = STORE_IMAGE_ACCEPT
 
-export function imageSelectionError(file: Pick<File, 'type' | 'size'>): string | null {
-  if (!VENDOR_IMAGE_ACCEPT.split(',').includes(file.type)) return 'Choose a PNG, JPEG, or GIF image. Your previous image is unchanged.'
-  if (file.size > MAX_VENDOR_IMAGE_BYTES) return 'Choose an image of 5 MB or smaller. Your previous image is unchanged.'
-  return null
+export function imageSelectionError(file: Pick<File, 'type' | 'size'>, kind: VendorImageKind): string | null {
+  const invalid = storeImageSelectionError(kind, file)
+  return invalid && `${invalid} Your previous image is unchanged.`
 }
 
 export class ImageSaveError extends Error {
@@ -39,7 +38,7 @@ export async function savePendingImages(
     const file = kind === 'logo' ? runtime.logoFile : runtime.bannerFile
     if (!file) continue
     try {
-      const invalid = imageSelectionError(file)
+      const invalid = imageSelectionError(file, kind)
       if (invalid) throw new Error(invalid)
       const url = await vendorImagesService.uploadImage(vendorId, kind, file, { signal: options.signal })
       assertImageSaveCurrent(options)

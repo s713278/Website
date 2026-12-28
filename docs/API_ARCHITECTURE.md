@@ -239,7 +239,7 @@ which is the default — so the bug shows up as an empty screen, not an error.
 
 | File | Exposes | Demo source | Live endpoint(s) |
 |---|---|---|---|
-| `auth.service.ts` | `requestOtp`, `verifyOtp`, `login`, `register`, `getProfile`, `signOut` | `shared/auth/api/demo-auth.ts` (in-memory `DEMO_USERS`); demo OTP is **`1234`** | `/v1/auth/*`. `login`/`register` are email+password and **throw in live mode** — see §5. |
+| `auth.service.ts` | `requestOtp`, `verifyOtp`, `login`, `register`, `getProfile`, `signOut` | `shared/auth/api/demo-auth.ts` (in-memory `DEMO_USERS`); demo OTP is **`1234`** | `/v1/auth/*`. `login`/`register` are email+password and **throw in live mode** — see §5. In demo, `signOut` only clears local tokens and `getProfile` answers with no data. |
 | `catalog.service.ts` | `listStores`, `listNeighbourhoodShops`, `listLandingStores`, `getStore` | `modules/storefront/data/catalog.ts` (`STORES`, `getStoreById`) | Landing uses public `GET /v1/home`. Neighbourhood Market uses public `GET /v1/vendors/shops`. Shop pages use `/v1/vendors/{id}` and `/v1/vendors/{id}/products`. Landing rows use `mapLandingStore`; shop rows use `mapVendorToStore` |
 | `orders.service.ts` | `placeOrder`, `listMyOrders`, `listMyOrdersPage`, `getMyOrder` | localStorage `md-customer-orders` | `POST /v1/orders/from-cart` (live checkout; `POST /v1/orders` is unimplemented), `GET /v1/users/{userId}/orders/history/paged` (`page` + `size`, default 20), `GET /v1/users/{userId}/orders/{orderId}` |
 | `vendor.service.ts` | `getVendorInsights`, `getVendorStoreProfile` | wire-shaped fixtures in `shared/api/fixtures/vendor-dashboard.ts` | `GET /v1/users/{userId}/dashboard` (vendor figures, keyed on the **user** id) and `GET /v1/vendors/{id}` (Settings editor is not built; profile PUT caveats live in [API_GAPS.md](./API_GAPS.md#approved-store-profile-updates)) |
@@ -306,7 +306,8 @@ vendor on Step 9. A canceled or foreign-session result cannot update runtime/cac
 next write. Step 9 controls are disabled during saving. Files and URLs are not persisted to the
 browser draft; successful reads/writes in the shared resource cache remain session-owned.
 
-Both images are optional. PNG, JPEG and GIF are accepted up to 5 × 1024 × 1024 bytes each. The UI
+Both images are optional. JPEG, PNG, WebP and GIF are accepted, a logo up to 1 MB and a banner up
+to 5 MB (`store-image.ts`, shared with Settings). The UI
 recommends logo 512×512 (1:1, minimum guidance 200×200) and banner 2400×800 (3:1, minimum guidance
 1200×400); it performs no dimension validation, resizing, compression or cropping of the upload.
 Wizard logo previews contain the whole image; banner previews centre-crop visually to 3:1.
@@ -320,7 +321,7 @@ saved images support replacement only. Demo/sample images remain local preview s
 must be selected again after reload. Pending-review Step 9 stays read-only; approved-store
 editing follows the settings flow below.
 
-MFPS-166 is wizard-only: dashboard/settings and the public storefront are unchanged, including
+MFPS-166 changed the wizard only: the public storefront is unchanged, including
 the public banner's existing 16:9 layout. Backend upload/Cloudflare/cache guarantees still require
 live verification; see [image gaps](./API_GAPS.md#vendor-onboarding-images-mfps-166).
 
@@ -1038,8 +1039,9 @@ their answers through the same mappers as Live.
   `getVendorSkus`, `getVendorSku`, `createCategory`, `createProduct`, `saveCategories`,
   `assignProducts`, `createSkus`, `updateSku`, `updateSkuStatus`, `updateSkuPrice` and `deleteSku`.
   Also Demo: `getVendorProfile`, `getCheckoutOptions`, `saveCheckoutOptions`,
-  `getStorefrontSettings` and `saveStorefront`, over the per-store setup records below. Still Live
-  only: `getBusinessTypes`, `saveBusinessType` and `goLive`.
+  `getStorefrontSettings` and `saveStorefront`, over the per-store setup records below.
+  `getBusinessTypes` lists the sample categories' types, `saveBusinessType` writes the store's
+  record, and `goLive` puts a sample vendor still in setup under review.
 - **Per-store setup records.** `demoStoreSetup(vendorId)` (`fixtures/demo-state.ts`, seeded on first
   use, dropped by `resetDemoState()`) holds a store's vendor record, checkout, storefront settings
   and whether it is open, in wire shape; `fixtures/vendor-store-setup.ts` reads and writes the

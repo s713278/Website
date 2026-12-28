@@ -468,6 +468,26 @@ describe('mapStorefrontConfigRequest — national WhatsApp numbers reach the bac
     const request = mapStorefrontConfigRequest(storefrontInput({ supportWhatsapp: '   ' }))
     expect(request.support_whatsapp_number).toBeUndefined()
   })
+
+  // The backend's instagram_url pattern takes no query, fragment or m. host.
+  it.each([
+    ['https://www.instagram.com/fresh_farm/?igsh=abc123', 'https://www.instagram.com/fresh_farm/'],
+    ['https://instagram.com/fresh_farm?utm_source=ig_web_button_share_sheet', 'https://instagram.com/fresh_farm'],
+    ['https://m.instagram.com/fresh_farm#about', 'https://www.instagram.com/fresh_farm'],
+    ['https://www.instagram.com/fresh_farm/', 'https://www.instagram.com/fresh_farm/'],
+    ['@fresh_farm', 'fresh_farm'],
+  ])('sends the Instagram value %s as %s', (instagram, sent) => {
+    expect(mapStorefrontConfigRequest(storefrontInput({ instagram })).instagram_url).toBe(sent)
+  })
+
+  it('leaves out a background or text color the backend would refuse', () => {
+    const { theme } = storefrontInput()
+    const request = mapStorefrontConfigRequest(storefrontInput({
+      theme: { ...theme, backgroundColor: 'ivory', textColor: '#333' },
+    }))
+    expect(request.theme?.background_color).toBeUndefined()
+    expect(request.theme?.text_color).toBe('#333')
+  })
 })
 
 /**

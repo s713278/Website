@@ -684,8 +684,8 @@ upload or authorize treating S3/Cloudflare delivery as production-ready.
   should publish a nullable response property. The mapper accepts the explicitly documented null;
   missing/malformed fields remain errors. Remove this discrepancy note after regeneration includes
   the corrected schema.
-- **Upload and delivery guarantees unverified:** the contract does not specify PNG/JPEG/GIF,
-  5 MB limits, precise validation errors, optimized Cloudflare URLs, immediate replacement/cache
+- **Upload and delivery guarantees unverified:** the contract's upload description names JPEG, PNG,
+  WebP and GIF and the size limits, but no precise validation errors, optimized Cloudflare URLs, immediate replacement/cache
   invalidation or origin restrictions. Backend should document these ticket requirements and verify
   them with a dedicated test vendor, including permissions, replacement and a failed transformation.
   The frontend enforces the agreed selection rules and displays server errors; it does not build

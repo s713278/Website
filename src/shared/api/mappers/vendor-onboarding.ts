@@ -1,6 +1,7 @@
 import { humanizeCode } from '@/shared/lib/humanize-code'
 import type { components } from '@mithra/api-client'
 import { mapSkuMeasurement } from './sku-measurement'
+import { instagramProfileUrl } from '@/shared/lib/instagram'
 
 export type ReferencePage<T> = {
   items: T[]
@@ -217,7 +218,12 @@ function optionalIndianE164(value: string): string | undefined {
 function normalizeInstagram(value: string): string | undefined {
   const trimmed = value.trim()
   if (!trimmed) return undefined
-  return trimmed.startsWith('@') ? trimmed.slice(1) : trimmed
+  return instagramProfileUrl(trimmed) ?? (trimmed.startsWith('@') ? trimmed.slice(1) : trimmed)
+}
+
+/** The backend refuses anything but 3- or 6-digit hex; an unusable value is left out of the save. */
+function hexColor(value: string): string | undefined {
+  return /^#(?:[\da-f]{3}){1,2}$/i.test(value) ? value : undefined
 }
 
 function uploadedImageUrl(value: string | null | undefined): string | undefined {
@@ -261,8 +267,8 @@ export function mapStorefrontConfigRequest(
     theme: {
       primary_color: input.theme.primaryColor,
       accent_color: input.theme.accentColor,
-      background_color: input.theme.backgroundColor,
-      text_color: input.theme.textColor,
+      background_color: hexColor(input.theme.backgroundColor),
+      text_color: hexColor(input.theme.textColor),
       font_family: input.theme.fontFamily,
       logo_image: uploadedImageUrl(input.uploadedLogoUrl),
       banner_image: uploadedImageUrl(input.uploadedBannerUrl),
