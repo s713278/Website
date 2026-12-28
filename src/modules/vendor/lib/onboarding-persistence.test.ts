@@ -122,6 +122,57 @@ describe('persisted draft — version 4, catalog source and pending entries', ()
     expect(parsePersistedEnvelope(withType(''))).toBeNull()
   })
 
+  const SAFE_ASSETS = ['https://cdn.example.test/a.png', 'http://cdn.example.test/a.png', '/images/a.png']
+  const UNSAFE_ASSETS = [
+    'javascript:alert(1)',
+    ' JavaScript:alert(1)',
+    'vbscript:msgbox(1)',
+    'data:image/png;base64,AAAA',
+    'blob:https://mithra.test/1',
+    'file:///etc/passwd',
+    '//evil.com/a.png',
+    '/\\evil.com/a.png',
+    '/\t/evil.com/a.png',
+    'evil.com/a.png',
+    'dairy-icon',
+  ]
+
+  function withAsset(url: string) {
+    return {
+      ...createEmptyOnboardingDraft(),
+      categories: [{ ...accountCategory, icon: url, imageUrl: url }],
+      products: [{ ...accountProduct, icon: url, imageUrl: url }],
+    }
+  }
+
+  it.each(SAFE_ASSETS)('keeps the asset URL %s', (url) => {
+    const saved = toPersistedDraft(withAsset(url))
+
+    expect(saved.categories[0]).toMatchObject({ icon: url, imageUrl: url })
+    expect(saved.products[0]).toMatchObject({ icon: url, imageUrl: url })
+  })
+
+  it.each(UNSAFE_ASSETS)('never saves the asset URL %j', (url) => {
+    const saved = toPersistedDraft(withAsset(url))
+
+    expect(saved.categories[0]).toMatchObject({ icon: null, imageUrl: null })
+    expect(saved.products[0]).toMatchObject({ icon: null, imageUrl: null })
+  })
+
+  // A draft saved under the older, looser rule must not be thrown away over one image.
+  it.each(['javascript:alert(1)', '//evil.com/a.png', 'dairy-icon'])(
+    'drops %s from a stored draft and keeps the rest of it',
+    (url) => {
+      const stored = envelope(accountDraft({ categories: [accountCategory], products: [accountProduct] }))
+      Object.assign(stored.draft.categories[0], { icon: url, imageUrl: url })
+      Object.assign(stored.draft.products[0], { icon: url, imageUrl: url })
+      const parsed = parsePersistedEnvelope(stored)
+
+      expect(parsed?.draft.categories[0]).toMatchObject({ name: accountCategory.name, icon: null, imageUrl: null })
+      expect(parsed?.draft.products[0]).toMatchObject({ name: accountProduct.name, icon: null, imageUrl: null })
+    },
+  )
+
   it('keeps catalog icons on selected categories and products', () => {
     const categoryIcon = 'https://cdn.example.test/categories/icon.svg'
     const productIcon = 'https://cdn.example.test/products/icon.svg'

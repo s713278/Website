@@ -18,8 +18,7 @@ function demoStoreFrame(): Plugin {
     req: {
       method?: string
       url?: string
-      headers: { host?: string; 'content-type'?: string; accept?: string; authorization?: string }
-      on: (event: 'data' | 'end' | 'error', listener: (chunk?: Buffer) => void) => void
+      headers: { host?: string; accept?: string }
     },
     res: {
       statusCode: number
@@ -32,40 +31,31 @@ function demoStoreFrame(): Plugin {
       next()
       return
     }
-    const chunks: Buffer[] = []
-    req.on('data', (chunk) => {
-      if (chunk) chunks.push(chunk)
-    })
-    req.on('error', () => {
-      res.statusCode = 502
-      res.end('Demo store preview is unavailable.')
-    })
-    req.on('end', () => {
-      const method = req.method ?? 'GET'
-      const headers = new Headers()
-      if (req.headers.accept) headers.set('accept', req.headers.accept)
-      if (req.headers['content-type']) headers.set('content-type', req.headers['content-type'])
-      if (req.headers.authorization) headers.set('authorization', req.headers.authorization)
-      const request = new Request(`http://${req.headers.host ?? '127.0.0.1'}${req.url}`, {
-        method,
-        headers,
-        body: method === 'GET' || method === 'HEAD' ? undefined : Buffer.concat(chunks),
+    // Refused before any of the body is read: the preview only reads.
+    const method = req.method ?? 'GET'
+    if (method !== 'GET' && method !== 'HEAD') {
+      res.statusCode = 405
+      res.setHeader('allow', 'GET, HEAD')
+      res.end('Method not allowed.')
+      return
+    }
+    const headers = new Headers()
+    if (req.headers.accept) headers.set('accept', req.headers.accept)
+    const request = new Request(`http://${req.headers.host ?? '127.0.0.1'}${req.url}`, { method, headers })
+    void demoFrameResponse(request)
+      .then(async (response) => {
+        if (!response) {
+          next()
+          return
+        }
+        res.statusCode = response.status
+        response.headers.forEach((value, key) => res.setHeader(key, value))
+        res.end(method === 'HEAD' ? undefined : Buffer.from(await response.arrayBuffer()))
       })
-      void demoFrameResponse(request)
-        .then(async (response) => {
-          if (!response) {
-            next()
-            return
-          }
-          res.statusCode = response.status
-          response.headers.forEach((value, key) => res.setHeader(key, value))
-          res.end(method === 'HEAD' ? undefined : Buffer.from(await response.arrayBuffer()))
-        })
-        .catch(() => {
-          res.statusCode = 502
-          res.end('Demo store preview is unavailable.')
-        })
-    })
+      .catch(() => {
+        res.statusCode = 502
+        res.end('Demo store preview is unavailable.')
+      })
   }
   return {
     name: 'demo-store-frame',

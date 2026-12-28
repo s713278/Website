@@ -39,6 +39,8 @@ vi.mock('@/shared/api', () => ({
 const { persistStep } = await import('./onboarding-sync')
 
 const runtime = {} as OnboardingRuntimeState
+/** The store being saved stays the current one; `onboarding-sync.test.ts` covers the rest. */
+const stillCurrent = () => true
 
 function pendingCategory(id: number, overrides: Partial<DraftCategory> = {}): DraftCategory {
   return { id, name: 'Bakery', businessTypeId: 7, description: 'Fresh', imageUrl: null, displayOrder: null, pending: true, ...overrides }
@@ -87,7 +89,7 @@ describe('persistStep step 4 — authoring categories', () => {
     await persistStep(4, 'v1', store.draft, runtime, () => {}, (entry) => {
       order.push('record')
       store.record(entry)
-    })
+    }, [], {}, stillCurrent)
 
     expect(service.createCategory).toHaveBeenCalledWith({ name: 'Bakery', description: 'Fresh' })
     // The ordering the feature turns on: recorded before it is assigned.
@@ -108,7 +110,7 @@ describe('persistStep step 4 — authoring categories', () => {
     const record = (entry: CreatedCatalogEntry) => store.record(entry)
 
     // First Continue: create succeeds, assign fails.
-    await expect(persistStep(4, 'v1', store.draft, runtime, () => {}, record)).rejects.toThrow('assign failed')
+    await expect(persistStep(4, 'v1', store.draft, runtime, () => {}, record, [], {}, stillCurrent)).rejects.toThrow('assign failed')
     expect(service.createCategory).toHaveBeenCalledTimes(1)
     expect(store.draft.categories).toHaveLength(1)
     expect(store.draft.categories[0].id).toBe(5001)
@@ -116,7 +118,7 @@ describe('persistStep step 4 — authoring categories', () => {
 
     // Retry: the entry is no longer pending, so it is assigned — never minted a second time.
     service.saveCategories.mockResolvedValue(undefined)
-    await persistStep(4, 'v1', store.draft, runtime, () => {}, record)
+    await persistStep(4, 'v1', store.draft, runtime, () => {}, record, [], {}, stillCurrent)
     expect(service.createCategory).toHaveBeenCalledTimes(1)
     expect(store.draft.categories).toHaveLength(1)
     expect(service.saveCategories).toHaveBeenLastCalledWith('v1', [5001])
@@ -132,7 +134,7 @@ describe('persistStep step 4 — authoring categories', () => {
       categories: [pendingCategory(PENDING_ID_BASE)],
     })
 
-    await persistStep(4, 'v1', store.draft, runtime, () => {}, (entry) => store.record(entry))
+    await persistStep(4, 'v1', store.draft, runtime, () => {}, (entry) => store.record(entry), [], {}, stillCurrent)
 
     expect(service.getCategories).toHaveBeenCalledWith({ pageSize: 200 })
     expect(store.draft.categories[0].id).toBe(7777)
@@ -148,7 +150,7 @@ describe('persistStep step 4 — authoring categories', () => {
     })
 
     await expect(
-      persistStep(4, 'v1', store.draft, runtime, () => {}, (entry) => store.record(entry)),
+      persistStep(4, 'v1', store.draft, runtime, () => {}, (entry) => store.record(entry), [], {}, stillCurrent),
     ).rejects.toBeTruthy()
     expect(service.saveCategories).not.toHaveBeenCalled()
   })

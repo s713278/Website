@@ -158,6 +158,16 @@ npm --prefix packages/api-client run typecheck
 `npm run sync:api` currently invokes `pnpm` inside the local package. Until that script is fixed,
 run `fetch:openapi` and `generate:api` separately.
 
+## Security headers and the demo store preview
+
+The Content-Security-Policy and related headers are defined in `src/shared/lib/security-headers.ts`
+for worker responses and repeated in `vercel.json` and `public/_headers` for static hosting;
+`src/worker.test.ts` fails when they differ. A new third-party host must be added to all three.
+`npm run dev` and `npm run preview` send no policy.
+
+`/demo-frame/*` proxies the public demo stores for the landing preview. It is read-only (`GET` and
+`HEAD`) and forwards no credentials.
+
 ## Cloudflare
 
 `wrangler.jsonc` publishes the Vite `dist/` directory as a Worker static asset, and

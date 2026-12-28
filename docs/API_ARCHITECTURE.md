@@ -1116,7 +1116,8 @@ components, in Live and Demo alike.
 - **Saves.** A section's save goes through `persistStep` for its step only, with the session's
   `isCurrent` predicate (visit open, same administrator, `role: 'admin'`) as the owner check;
   `persistProducts`, `persistSkus` and `persistStep` take that predicate as an optional last argument
-  and otherwise default to the vendor signed in when the save starts, with this store active. After
+  and otherwise default to the vendor signed in when the save starts, with this store active. Steps
+  3-8 ask it after their requests and fail the save once it answers false. After
   any save attempt the session invalidates the store's onboarding resources and vendor context, the
   reference cache when it authored an entry (`invalidateReferenceCache`), refreshes the shell's
   context and announces the write to other tabs (`announceAccountWrite`). Opening the page also

@@ -30,13 +30,10 @@ mapped. Request-OTP always sends the screen's own `user_role` (`USER` or `VENDOR
 `ADMIN`: administrators are granted the role by hand in the backend and sign in on either
 existing screen. `signInRole()` in `auth.service.ts` holds the acceptance rule.
 
-**A refused verification clears the tokens.** The package-level `verifyOtp` writes whatever
-credentials come back *before* the app service can check `mobile_verified` or `roles`, so both
-refusal paths call `clearTokens()` on the way out. Without that the browser keeps a live bearer
-token for a login the app rejected — and when a signed-in vendor changes their number from inside
-the wizard, the refused number's token would be left sitting under the first vendor's still-persisted
-`md-auth` user, so every later request would carry the wrong identity. Tokens are only ever adopted
-into a session by `applySession()`.
+**Verifying a code stores nothing.** Tokens are only ever adopted into a session by
+`applySession()`, after the app service has checked `mobile_verified` and `roles`. A refusal also
+calls `clearTokens()`, which ends a session already signed in: when a vendor changes their number
+from inside the wizard and the new number is refused, they are signed out.
 
 | Field | Meaning |
 |-------|---------|
@@ -271,7 +268,11 @@ account signed in now.
 Onboarding image reads and uploads use the same ownership checks. Saved image URLs are held in
 runtime and the vendor-keyed in-memory resource cache; pending files and preview object URLs stay
 in runtime only. A late upload from an ended wizard/session cannot update that cache or the next
-draft, or start a subsequent image/storefront write. Explicit sign-out clears the resource cache.
+draft, or start a subsequent image/storefront write. Explicit sign-out and a failed token refresh
+(`onUnauthorized`) both clear the cached vendor reads: onboarding resources, vendor context,
+measurement units and the header hint. The onboarding draft is cleared by explicit sign-out only.
+Saves for Steps 3-8 check that their store is still current after each request; if it changed, they
+fail without recording the result in the draft.
 Sign-out, session loss and foreign-draft replacement clear runtime and revoke its object URLs. Image save/retry
 behavior lives in [API_ARCHITECTURE.md](./API_ARCHITECTURE.md#vendor-setup-images).
 
@@ -294,7 +295,7 @@ backend pointer still wins over activation. Settings hydration and save behavior
 [API_ARCHITECTURE.md](./API_ARCHITECTURE.md#approved-store-settings-step-9).
 
 The vendor header hint (`md-vendor-header-hint`, below) is also session-owned: an explicit sign-out
-clears it, and the ownership check covers every other path — the header ignores a record whose
+or a failed token refresh clears it, and the ownership check covers every other path — the header ignores a record whose
 `vendorId` is not the signed-in vendor's.
 
 The onboarding save note (`md-vendor-onboarding-saved-signal-v1`) is not session state: it holds a
@@ -308,7 +309,8 @@ owner, `editedSteps` and `edits`: for each unsaved field of Steps 3-9 (a list su
 delivery or store-details setting, the business type, or payments) when it was last edited and, when
 the visit knew it, the saved value the edit started from. Step 8's payment details and Step 9's
 WhatsApp numbers are never fields: they stay in memory. Saved catalog values follow the draft's
-asset rules (no local file or object URLs). How entry reads merge these fields with the account is
+asset rules: only `http:`/`https:` URLs and same-origin paths are stored, and any other value in an
+older draft is dropped on read (a `blob:` or `data:` value still rejects the record). How entry reads merge these fields with the account is
 in [API_ARCHITECTURE.md](./API_ARCHITECTURE.md#vendor-setup-account-hydration).
 
 - **A page load** (reload, new visit or new tab reading the stored draft) shows saved values, not
@@ -358,8 +360,8 @@ still runs and corrects it.
   record (while the read is loading or after it failed), then the fallback (loading → no action;
   failed → Continue setup, or no action on `/onboarding`, where the vendor already is). It only selects links; it never navigates. The wizard and route gates
   never read it. Demo mode makes no account read, so it is unaffected.
-- **Cleared** by `onExplicitSignOut` in `AppProviders.tsx`. Involuntary session loss keeps it; the
-  `vendorId` ownership check stops it applying to another vendor.
+- **Cleared** by `onExplicitSignOut` and `onUnauthorized` in `AppProviders.tsx`. Other ways a
+  session ends keep it; the `vendorId` ownership check stops it applying to another vendor.
 - **Accepted risk:** an out-of-date record (for example, a store suspended elsewhere) can show a
   wrong button for about 1–4 s until the read lands.
 
@@ -377,8 +379,8 @@ Files:
 
 1. Delete `vendor-header-hint-store.ts` and its test.
 2. Remove the two write calls in `vendor-context-cache.ts` and `onboarding-server-state.ts`.
-3. Remove the record fallback from `useHeaderActions.ts` and the `onExplicitSignOut` registration
-   from `AppProviders.tsx`.
+3. Remove the record fallback from `useHeaderActions.ts`, and the `onExplicitSignOut` registration
+   and `onUnauthorized` call from `AppProviders.tsx`.
 4. Update `MarketingHeader.test.tsx` to the remaining behavior.
 5. Delete this subsection, the session-owned note above it, and the `AGENTS.md` bullet.
 6. `grep -rn "TEMP(vendor-header-hint)" src docs AGENTS.md` must return nothing.

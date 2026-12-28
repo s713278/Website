@@ -24,14 +24,11 @@ export async function requestOtp(body: MobileSignUpRequest) {
   return apiPost<ApiEnvelope>('/v1/auth/request-otp', body, { skipAuth: true });
 }
 
-/** POST /v1/auth/verify-otp — stores tokens on success */
+/** POST /v1/auth/verify-otp — stores nothing; the caller judges the response before adopting its tokens. */
 export async function verifyOtp(body: OTPVerificationRequest) {
-  const res = await apiPost<ApiEnvelope<Record<string, unknown>>>('/v1/auth/verify-otp', body, {
+  return apiPost<ApiEnvelope<Record<string, unknown>>>('/v1/auth/verify-otp', body, {
     skipAuth: true,
   });
-  const parsed = parseTokenResponse(res);
-  if (parsed.accessToken) setTokens(parsed.accessToken, parsed.refreshToken);
-  return res;
 }
 
 /** POST /v1/auth/refresh */

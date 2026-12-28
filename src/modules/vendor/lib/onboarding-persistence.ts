@@ -102,9 +102,63 @@ function isIsoDate(value: unknown): value is string {
   return isString(value) && value.length > 0 && !Number.isNaN(Date.parse(value))
 }
 
+/** Only `http:`/`https:` URLs and same-origin paths; `''` means no image. */
 function isSafeAssetUrl(value: unknown): value is string | null {
   if (value === null) return true
-  return isString(value) && !/^(?:blob|data):/i.test(value.trim())
+  if (!isString(value)) return false
+  const url = value.trim()
+  if (url === '') return true
+  // A browser drops tabs and newlines from a URL, which can turn a path into `//host`.
+  if (/[\t\n\r]/.test(url)) return false
+  if (url.startsWith('/')) return !/^\/[/\\]/.test(url)
+  return /^https?:\/\//i.test(url)
+}
+
+/**
+ * Nulls an `icon` or `imageUrl` that fails the rule above, so one bad value from an older draft
+ * does not discard the whole draft. `blob:` and `data:` are left for validation to reject.
+ */
+function withoutUnsafeAssets(entry: unknown): unknown {
+  if (Array.isArray(entry)) return entry.map(withoutUnsafeAssets)
+  if (!isRecord(entry)) return entry
+  const cleaned = { ...entry }
+  for (const key of ['icon', 'imageUrl']) {
+    const value = cleaned[key]
+    if (isString(value) && !/^(?:blob|data):/i.test(value.trim()) && !isSafeAssetUrl(value)) cleaned[key] = null
+  }
+  return cleaned
+}
+
+/** Cleans the catalog references only: other `icon` fields, such as badges, hold names. */
+function withCleanDraftAssets(draft: unknown): unknown {
+  if (!isRecord(draft)) return draft
+  const { business, categories, products } = draft
+  return {
+    ...draft,
+    ...(isRecord(business)
+      ? { business: { ...business, businessType: withoutUnsafeAssets(business.businessType) } }
+      : {}),
+    ...(categories === undefined ? {} : { categories: withoutUnsafeAssets(categories) }),
+    ...(products === undefined ? {} : { products: withoutUnsafeAssets(products) }),
+  }
+}
+
+function withCleanEnvelopeAssets(envelope: unknown): unknown {
+  if (!isRecord(envelope)) return envelope
+  const { draft, previewSnapshot, edits } = envelope
+  const cleaned: Record<string, unknown> = { ...envelope, draft: withCleanDraftAssets(draft) }
+  if (isRecord(previewSnapshot)) {
+    cleaned.previewSnapshot = { ...previewSnapshot, draft: withCleanDraftAssets(previewSnapshot.draft) }
+  }
+  if (isRecord(edits)) {
+    cleaned.edits = Object.fromEntries(Object.entries(edits).map(([field, entry]) => [
+      field,
+      (field === 'businessType' || field === 'categories' || field === 'products') && isRecord(entry) && 'saved' in entry
+        ? { ...entry, saved: withoutUnsafeAssets(entry.saved) }
+        : entry,
+    ]))
+  }
+  return cleaned
 }
 
 function isBusinessTypeReference(
@@ -420,7 +474,8 @@ const ENVELOPE_KEYS = [
  * changed, so its Step 9 records only the store name the account can show: the other details
  * count as saved. `hasLocalEdits` is read for the last time here.
  */
-export function parsePersistedEnvelope(value: unknown): VendorOnboardingPersistedEnvelopeV1 | null {
+export function parsePersistedEnvelope(stored: unknown): VendorOnboardingPersistedEnvelopeV1 | null {
+  const value = withCleanEnvelopeAssets(stored)
   if (!isRecord(value)) return null
   const previous = value.version === PREVIOUS_DRAFT_VERSION
   if (!previous && value.version !== ONBOARDING_DRAFT_VERSION) return null
@@ -435,7 +490,7 @@ export function parsePersistedEnvelope(value: unknown): VendorOnboardingPersiste
   const version = Number(value.version)
   if (!isPersistedDraft(value.draft, version)) return null
   if (value.previewSnapshot !== null && !isPreviewSnapshot(value.previewSnapshot, version)) return null
-  if (!previous) return value as VendorOnboardingPersistedEnvelopeV1
+  if (!previous) return value as unknown as VendorOnboardingPersistedEnvelopeV1
 
   const snapshot = value.previewSnapshot as LocalPreviewSnapshotV1 | null
   const everyStep = value.editedSteps === undefined && value.hasLocalEdits !== false

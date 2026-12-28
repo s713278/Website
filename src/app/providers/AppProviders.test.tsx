@@ -21,10 +21,12 @@ import { authService, mapVendorContext } from '@/shared/api'
 import { readPaidOrders, recordPaidOrder } from '@/shared/api/services/paid-orders-store'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import { CART_STORAGE_KEY, useCartStore } from '@/modules/storefront/store/cart-store'
+import { rememberVendorHeaderHint, useVendorHeaderHintStore } from '@/modules/vendor/store/vendor-header-hint-store'
+import { getClientConfig } from '../../../packages/api-client/src/client/config'
 import { AppProviders } from './AppProviders'
 
 /**
- * What sign-out is allowed to take with it.
+ * What sign-out, and a lost session, are allowed to take with them.
  *
  * The handlers that clear browser-local state are registered here, so this is the only
  * place the whole set can be seen at once — and the only place a new one silently added to
@@ -150,17 +152,25 @@ describe('sign-out cleanup', () => {
       expect(readUnits).toHaveBeenCalledTimes(1)
     })
 
-    it('survive an involuntary session loss', async () => {
+    // `onUnauthorized` is what runs after a failed refresh.
+    it('are dropped when the session is lost, while the onboarding draft is kept', async () => {
       render(<AppProviders>{null}</AppProviders>)
       signIn()
       await loadAll()
+      localStorage.setItem(ONBOARDING_DRAFT_STORAGE_KEY, '{"version":3}')
+      rememberVendorHeaderHint(mapVendorContext({
+        data: { vendor_id: '262', vendor_status: 'ACTIVE', approval_status: 'APPROVED' },
+      }))
+      expect(useVendorHeaderHintStore.getState().hint).not.toBeNull()
 
-      // What `onUnauthorized` does after a failed refresh.
-      useAuthStore.getState().clearSession()
+      getClientConfig().onUnauthorized?.()
 
-      expect(peekVendorContext('262')).not.toBeNull()
-      expect(peekOnboardingResource('262', 'checkout')).not.toBeNull()
-      expect(peekMeasurementCatalog()).not.toBeNull()
+      expect(useAuthStore.getState().user).toBeNull()
+      expect(peekVendorContext('262')).toBeNull()
+      expect(peekOnboardingResource('262', 'checkout')).toBeNull()
+      expect(peekMeasurementCatalog()).toBeNull()
+      expect(useVendorHeaderHintStore.getState().hint).toBeNull()
+      expect(localStorage.getItem(ONBOARDING_DRAFT_STORAGE_KEY)).toBe('{"version":3}')
     })
   })
 })

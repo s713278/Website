@@ -3,11 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 /**
  * `verify-otp` refusals must not leave credentials behind.
  *
- * The package-level `verifyOtp` stores whatever tokens come back before this service
- * gets to judge the response, so every path that refuses to build a session has to undo
- * that. A stored token for a login the app rejected is a live bearer credential on disk
- * with no session to explain it — and, when a vendor was already signed in, it is the
- * *other* number's token sitting under the first vendor's persisted user.
+ * Verifying a code stores nothing: tokens reach `localStorage` only when `applySession()`
+ * adopts a session this service has judged. A refusal also clears the tokens of a session
+ * already signed in, so a vendor changing their number fails closed.
  */
 
 vi.mock('../mode', () => ({ isLiveApi: () => true }))
@@ -16,12 +14,8 @@ vi.mock('@mithra/api-client', async () => {
   const actual = await vi.importActual<typeof import('@mithra/api-client')>('@mithra/api-client')
   return {
     ...actual,
-    // Mirrors the real package behaviour: tokens are written before the caller can
-    // inspect `mobile_verified` or `roles`. See packages/api-client/src/services/auth.ts.
-    verifyOtp: vi.fn(async () => {
-      actual.setTokens(ACCESS_TOKEN, REFRESH_TOKEN)
-      return verifyOtpResponse
-    }),
+    // Like the real package call, returns the response and writes nothing.
+    verifyOtp: vi.fn(async () => verifyOtpResponse),
     requestOtp: vi.fn(async () => ({ success: true, status: 200, data: {} })),
   }
 })
@@ -54,7 +48,28 @@ describe('verifyOtp credential handling', () => {
     vi.unstubAllGlobals()
   })
 
-  it('keeps the tokens when the session is accepted', async () => {
+  it('the package call itself stores no tokens', async () => {
+    const actual = await vi.importActual<typeof import('@mithra/api-client')>('@mithra/api-client')
+    const defaults = actual.getHttp().defaults
+    const adapter = defaults.adapter
+    defaults.adapter = async (config) => ({
+      data: envelope({ mobile_verified: true, roles: ['VENDOR'] }),
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config,
+    })
+    try {
+      await actual.verifyOtp({ country_code: '+91', mobile_number: 9876543210, otp: '1234' })
+    } finally {
+      defaults.adapter = adapter
+    }
+
+    expect(actual.getAccessToken()).toBeNull()
+    expect(actual.getRefreshToken()).toBeNull()
+  })
+
+  it('stores the tokens of an accepted session only when it is applied', async () => {
     const { authService } = await import('./auth.service')
     const { getAccessToken, getRefreshToken } = await import('@mithra/api-client')
     verifyOtpResponse = envelope({ mobile_verified: true, roles: ['VENDOR'], user_id: 7, vendors: [{ vendor_id: 42 }] })
@@ -62,6 +77,12 @@ describe('verifyOtp credential handling', () => {
     const session = await authService.verifyOtp({ phone: '9876543210', otp: '1234', role: 'vendor' })
 
     expect(session.user.vendorId).toBe('42')
+    expect(getAccessToken()).toBeNull()
+    expect(getRefreshToken()).toBeNull()
+
+    const { useAuthStore } = await import('@/shared/auth/store/auth-store')
+    useAuthStore.getState().applySession(session)
+
     expect(getAccessToken()).toBe(ACCESS_TOKEN)
     expect(getRefreshToken()).toBe(REFRESH_TOKEN)
   })
@@ -103,9 +124,7 @@ describe('verifyOtp credential handling', () => {
       authService.verifyOtp({ phone: '9876543211', otp: '1234', role: 'vendor' }),
     ).rejects.toThrow()
 
-    // Vendor A's tokens are gone either way — the package overwrote them. What must not
-    // happen is the refused number's token being left in their place.
-    expect(getAccessToken()).not.toBe(ACCESS_TOKEN)
+    // A refused number change signs vendor A out, and the refused token is never stored.
     expect(getAccessToken()).toBeNull()
   })
 })
@@ -113,8 +132,7 @@ describe('verifyOtp credential handling', () => {
 describe('credential-refusal cleanup is independent of any UI', () => {
   // The OTP screens return early when their request is stale or the component unmounted,
   // so cleanup cannot live there. It also has to cover post-response failures that are
-  // not AuthSessionError — a success envelope with no usable token has written
-  // credentials just the same.
+  // not AuthSessionError, such as a success envelope with no usable token.
   beforeEach(() => {
     installLocalStorage()
   })
@@ -138,7 +156,7 @@ describe('credential-refusal cleanup is independent of any UI', () => {
     const { setTokens } = await import('@mithra/api-client')
     let fired = 0
     const off = onCredentialsRefused(() => { fired += 1 })
-    // Tokens are written by the package, then the payload turns out to be unusable.
+    // A vendor already signed in gets an unusable payload back.
     setTokens(ACCESS_TOKEN, REFRESH_TOKEN)
     verifyOtpResponse = { success: true, status: 200, data: { mobile_verified: true, roles: ['VENDOR'] } }
 
