@@ -29,14 +29,11 @@ let useApiOverride: boolean | undefined = undefined
 export { getApiBaseUrl }
 
 export function configureApiClient(partial: Partial<ClientConfig> = {}) {
+  const { useApi, ...transport } = partial
   // Only an explicit key changes the mode; `useApi: undefined` returns to the env setting.
-  if ('useApi' in partial) useApiOverride = partial.useApi
-  configurePackageClient({
-    baseURL: partial.baseURL,
-    timeoutMs: partial.timeoutMs,
-    onUnauthorized: partial.onUnauthorized,
-    onForbidden: partial.onForbidden,
-  })
+  if ('useApi' in partial) useApiOverride = useApi
+  // Forward only what the caller passed: an omitted handler must not clear the current one.
+  configurePackageClient(transport)
   return getClientConfig()
 }
 

@@ -43,6 +43,7 @@ export function configureApiClient(partial: Partial<ClientConfig>) {
     ...clientConfig,
     ...partial,
     baseURL: (partial.baseURL || clientConfig.baseURL).replace(/\/$/, ''),
+    timeoutMs: partial.timeoutMs ?? clientConfig.timeoutMs,
   };
   configVersion += 1;
   return getClientConfig();

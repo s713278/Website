@@ -162,7 +162,7 @@ package, and edits to it are picked up by `vite dev` immediately.
 
 | File | Job |
 |---|---|
-| `config.ts` | Module-level config singleton: `baseURL`, `timeoutMs` (15 s), `onUnauthorized`. `getApiBaseUrl()` reads `VITE_API_BASE_URL`, falling back to the hardcoded QA API URL. |
+| `config.ts` | Module-level config singleton: `baseURL`, `timeoutMs` (15 s), `onUnauthorized`, `onForbidden`; `configureApiClient` changes only the settings it is given. `getApiBaseUrl()` reads `VITE_API_BASE_URL`, falling back to the hardcoded QA API URL. |
 | `http.ts` | Creates the Axios instance and both interceptors (`getHttp()` rebuilds it after `configureApiClient`); exports the `apiGet`/`apiPost`/`apiPut`/`apiPatch`/`apiDelete` primitives plus `apiRequest`, `unwrapData`, `getHttp`, `resetHttpClient`. |
 | `refresh.ts` | `refreshAccessToken()` — single-flight refresh against `POST /v1/auth/refresh`. |
 | `tokens.ts` | localStorage token store, keys `mithra_access_token` / `mithra_refresh_token`. All access is try/catch-wrapped so SSR/private-mode never throws. |
@@ -171,6 +171,7 @@ package, and edits to it are picked up by `vite dev` immediately.
 
 **`RequestConfig` flags** (`client/types.ts:24-33`) — the options that carry transport behaviour:
 
+- `timeoutMs` — replaces the timeout for one request. `FormData` uploads get at least 60 s without it.
 - `skipAuth` — don't attach the `Authorization` header. Use for genuinely public endpoints
   (storefront/catalog reads). Also suppresses the 401-refresh path.
 - `skipRefresh` — don't attempt refresh-and-retry on a 401. Used by sign-out, so a dead

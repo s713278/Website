@@ -30,4 +30,6 @@ export type RequestConfig = {
   params?: Record<string, unknown>;
   responseType?: 'json' | 'text' | 'blob';
   signal?: AbortSignal;
+  /** Overrides the client's timeout for this request */
+  timeoutMs?: number;
 };

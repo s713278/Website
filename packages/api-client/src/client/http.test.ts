@@ -139,6 +139,24 @@ describe('401 and 403', () => {
   });
 });
 
+describe('timeouts', () => {
+  const sentTimeouts = (server: ReturnType<typeof fakeAdapter>) => server.requests.map((config) => config.timeout);
+
+  it('lets a request set its own, upload or not', async () => {
+    const server = serve(() => ({ status: 200 }));
+    await apiGet('/v1/slow', { timeoutMs: 90_000 });
+    await apiPost('/v1/upload', new FormData(), { timeoutMs: 15_000 });
+    expect(sentTimeouts(server)).toEqual([90_000, 15_000]);
+  });
+
+  it('never shortens a longer client timeout for an upload', async () => {
+    const server = serve(() => ({ status: 200 }));
+    configureApiClient({ timeoutMs: 120_000 });
+    await apiPost('/v1/upload', new FormData());
+    expect(sentTimeouts(server)).toEqual([120_000]);
+  });
+});
+
 describe('response envelope', () => {
   it('rejects a 200 that says success: false', async () => {
     serve(() => ({ status: 200, data: { success: false, message: 'Shop is closed' } }));

@@ -14,7 +14,11 @@ type RetryConfig = InternalAxiosRequestConfig & {
   _retry?: boolean;
   skipAuth?: boolean;
   skipRefresh?: boolean;
+  timeoutMs?: number;
 };
+
+/** A 5 MB photo on a slow mobile uplink does not fit the ordinary timeout. */
+const UPLOAD_TIMEOUT_MS = 60_000;
 
 let http: AxiosInstance | null = null;
 /** Config version `http` was built from. */
@@ -36,7 +40,9 @@ function createHttp(): AxiosInstance {
       const headers = AxiosHeaders.from(config.headers ?? {});
       headers.delete('Content-Type');
       config.headers = headers;
+      if (config.timeout) config.timeout = Math.max(config.timeout, UPLOAD_TIMEOUT_MS);
     }
+    if (config.timeoutMs !== undefined) config.timeout = config.timeoutMs;
 
     if (!config.skipAuth) {
       let token = getAccessToken();
@@ -115,11 +121,12 @@ export function resetHttpClient() {
 }
 
 function withFlags(config?: RequestConfig): AxiosRequestConfig {
-  const next: AxiosRequestConfig & { skipAuth?: boolean; skipRefresh?: boolean } = {
+  const next: AxiosRequestConfig & Pick<RequestConfig, 'skipAuth' | 'skipRefresh' | 'timeoutMs'> = {
     params: config?.params,
     signal: config?.signal,
     skipAuth: config?.skipAuth,
     skipRefresh: config?.skipRefresh,
+    timeoutMs: config?.timeoutMs,
   };
   if (config?.headers) {
     next.headers = config.headers;
