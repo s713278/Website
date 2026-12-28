@@ -1,5 +1,11 @@
 import { apiGet, apiPost, unwrapData } from '../client/http';
-import { clearTokens, parseTokenResponse, setTokens } from '../client/tokens';
+import {
+  clearTokens,
+  getAccessToken,
+  getRefreshToken,
+  parseTokenResponse,
+  setTokens,
+} from '../client/tokens';
 import type { ApiEnvelope } from '../client/types';
 
 export type MobileSignUpRequest = {
@@ -47,10 +53,14 @@ export async function getProfile<T = unknown>() {
   return apiGet<ApiEnvelope<T>>('/v1/auth/profile');
 }
 
-/** POST /v1/auth/signout */
+/** POST /v1/auth/signout — local tokens are cleared even when the request fails. */
 export async function signOut() {
   try {
-    await apiPost('/v1/auth/signout', undefined);
+    const refresh = getRefreshToken();
+    if (getAccessToken() || refresh) {
+      // No refresh retry: a dead session must not be revived just to end it.
+      await apiPost('/v1/auth/signout', { refresh_token: refresh }, { skipRefresh: true });
+    }
   } finally {
     clearTokens();
   }

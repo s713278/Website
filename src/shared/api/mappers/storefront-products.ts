@@ -1,11 +1,6 @@
 import type { Product, ProductPage, ProductVariant, SkuType } from '@/modules/storefront/types'
 import { mapSkuMeasurement } from './sku-measurement'
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
+import { asRecord } from './wire-primitives'
 
 function httpUrl(value: unknown): string | undefined {
   return typeof value === 'string' && /^https?:\/\//.test(value) ? value : undefined

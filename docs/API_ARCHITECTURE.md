@@ -80,7 +80,6 @@ packages/api-client/
       auth.ts  vendors.ts  catalog.ts  cart.ts  orders.ts  users.ts
       storefront.ts  subscriptions.ts  platform.ts  social.ts  admin.ts
       billing.ts            #   vendor platform billing (Live API)
-      legacy.ts             #   flat back-compat wrappers
       index.ts
     index.ts                # package entry — re-exports schema + client + services
 ```
@@ -213,7 +212,6 @@ One object per backend domain, all thin wrappers over the primitives above.
 | `billing.ts` | `vendorBillingService` | Vendor platform billing: the subscription read, subscribe, `confirm`, cancel and history under `/v1/vendors/{vendorId}/subscription`, and the paid plans list `GET /v1/subscription-plans`. See [Live API billing](#vendor-platform-billing-live-api). |
 | `social.ts` | `socialService` | Social OAuth connect/callback, profile/media sync. |
 | `admin.ts` | `adminService` | Bulk catalog/vendor import, catalog summary/delete, and `downloadCatalogTemplate` (`GET /v1/admin/vendors/catalog-import/template`, `Accept: text/csv`, `responseType: 'text'`, `AbortSignal`). |
-| `legacy.ts` | flat functions | Back-compat wrappers (`getVendor`, `getCart`, `createOrderFromCart`, `loadVendorStorefront`, …). Also re-declares `VendorStorefront`/`StorefrontProduct`/`DeliveryEligibility` types that overlap `schema.d.ts` — treat those as convenience, not source of truth. |
 
 ### 3.3 App services (`src/shared/api/services/*.service.ts`)
 

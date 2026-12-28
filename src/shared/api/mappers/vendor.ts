@@ -1,13 +1,8 @@
 import type { Product, Store, StoreCategory, StoreTheme, StoreFulfillment } from '@/modules/storefront/types'
 import { DEFAULT_ACCENT_COLOR, DEFAULT_PRIMARY_COLOR, DEFAULT_TEXT_COLOR, normalizeHex , DEFAULT_RATING,DEFAULT_ETA_MINS,DEFAULT_DISTANCE_KM } from '@/shared/lib/theme'
+import { asRecord } from './wire-primitives'
 
 const FALLBACK_COVER = 'linear-gradient(135deg, #059669 0%, #047857 45%, #0f766e 100%)'
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
 
 function httpUrl(value: unknown): string | undefined {
   return typeof value === 'string' && /^https?:\/\//.test(value) ? value : undefined

@@ -3,6 +3,8 @@
  * Separate from vendor-onboarding's CheckoutOptionsSnapshot (wizard resume).
  */
 import { humanizeCode } from '@/shared/lib/humanize-code'
+import type { OpenEnum } from '@mithra/api-client'
+import { asRecord, readText as asString } from './wire-primitives'
 
 export type StorefrontCheckoutSlot = {
   id: string
@@ -16,7 +18,7 @@ export type StorefrontCheckoutPayment = {
   id: string
   label: string
   /** The known methods, or any other type the backend sends. */
-  type: 'CASH_ON_DELIVERY' | 'ONLINE' | 'PRE_PAID' | (string & {})
+  type: OpenEnum<'CASH_ON_DELIVERY' | 'ONLINE' | 'PRE_PAID'>
   isDefault?: boolean
     details?: {
     upiAccount?: string
@@ -59,18 +61,6 @@ export type StorefrontCheckoutOptions = {
   consentText: string | null
   fulfillmentType: string | null
   orderAcceptancePolicy: string | null
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
-
-function asString(value: unknown): string | null {
-  if (typeof value === 'string' && value.trim()) return value.trim()
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  return null
 }
 
 function asNumber(value: unknown): number | null {

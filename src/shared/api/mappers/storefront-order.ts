@@ -3,8 +3,11 @@
  * Only documented OpenAPI fields — do not invent keys.
  */
 
+import type { OpenEnum } from '@mithra/api-client'
+import { asRecord, readText as asString } from './wire-primitives'
+
 /** The two documented slots; a store's own slot label is sent as written. */
-export type PickupSlot = 'Morning' | 'Evening' | (string & {})
+export type PickupSlot = OpenEnum<'Morning' | 'Evening'>
 
 export type CreateOrderFromCartBody = {
   vendor_id: number
@@ -30,18 +33,6 @@ export type PlaceOrderDraft = {
   notes?: string | null
    pickupAddressId?: string | number | null
    pickupSlot?: string | null
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
-
-function asString(value: unknown): string | null {
-  if (typeof value === 'string' && value.trim()) return value.trim()
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  return null
 }
 
 export function asNumericId(value: unknown): number | null {

@@ -1,4 +1,5 @@
 import type { CartLine, CartSummary } from '@/modules/storefront/types'
+import { asRecord, readText as asString } from './wire-primitives'
 
 export type CartSnapshot = {
   cartId: string | null
@@ -6,18 +7,6 @@ export type CartSnapshot = {
   lines: CartLine[]
   summary: CartSummary
   expiresAt: string | null
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
-
-function asString(value: unknown): string | null {
-  if (typeof value === 'string' && value.trim()) return value.trim()
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  return null
 }
 
 function asNumber(value: unknown, fallback = 0): number {

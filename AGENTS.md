@@ -240,8 +240,8 @@ has not shipped. [docs/SESSION.md](./docs/SESSION.md) owns lifecycle details and
   `roles` governs route access.
 - Keep `onUnauthorized` wired to local session clearing, not server sign-out.
 - Preserve single-flight refresh and one retry after a 401.
-- Preserve the app-facing sign-out request's refresh-token body and local clearing on failure;
-  the package's parallel `signOut` wrapper is not equivalent.
+- Preserve the sign-out request's refresh-token body and local clearing on failure. Live sign-out
+  uses the package `signOut` wrapper; demo sign-out only clears local tokens.
 - Preserve ownership checks for session-bound drafts and the distinction between explicit sign-out
   and involuntary session loss.
 

@@ -1,7 +1,8 @@
 import { humanizeCode } from '@/shared/lib/humanize-code'
-import type { components } from '@mithra/api-client'
+import type { components, OpenEnum } from '@mithra/api-client'
 import { mapSkuMeasurement } from './sku-measurement'
 import { instagramProfileUrl } from '@/shared/lib/instagram'
+import { isRecord, type UnknownRecord } from './wire-primitives'
 
 export type ReferencePage<T> = {
   items: T[]
@@ -83,12 +84,6 @@ export class InvalidReferencePayloadError extends Error {
     super('The catalog returned data in an unsupported format. Please retry or use the sample catalog.')
     this.name = 'InvalidReferencePayloadError'
   }
-}
-
-type UnknownRecord = Record<string, unknown>
-
-function isRecord(value: unknown): value is UnknownRecord {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 function requiredPositiveInteger(value: unknown): number {
@@ -1143,7 +1138,7 @@ export function mapCheckoutOptionsRequest(
  * ---------------------------------------------------------------------- */
 
 export type CheckoutPaymentSnapshot = {
-  type: 'PRE_PAID' | 'ONLINE' | 'CASH_ON_DELIVERY' | (string & {})
+  type: OpenEnum<'PRE_PAID' | 'ONLINE' | 'CASH_ON_DELIVERY'>
   /** The backend's wording, kept for a method setup has no wording for. */
   label?: string
   isDefault: boolean

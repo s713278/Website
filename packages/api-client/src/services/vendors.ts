@@ -90,7 +90,10 @@ export const vendorsService = {
     vendorId: number | string,
     body: components['schemas']['AssignProductsRequest'],
   ) => apiPatch<ApiEnvelope>(`/v1/vendors/${vendorId}/assign/products`, body),
-  unassignProducts: (vendorId: number | string, body: Record<string, unknown>) =>
+  unassignProducts: (
+    vendorId: number | string,
+    body: operations['unAssignProducts']['requestBody']['content']['application/json'],
+  ) =>
     apiPatch<ApiEnvelope>(`/v1/vendors/${vendorId}/delete/products`, body),
 
   createSku: (

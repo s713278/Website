@@ -5,8 +5,10 @@
  * vendor-facing vocabulary defined in `CONTEXT.md` under "Store operations".
  */
 
+import type { OpenEnum } from '@/shared/api'
+
 /** How far an order has progressed toward the customer; unknown backend states are kept. */
-export type DeliveryStatus = KnownDeliveryStatus | (string & {})
+export type DeliveryStatus = OpenEnum<KnownDeliveryStatus>
 
 export type KnownDeliveryStatus =
   | 'PENDING'

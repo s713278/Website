@@ -17,12 +17,7 @@ import type {
 import { vendorCollectionRows } from './vendor'
 import type { VendorContext } from './vendor-onboarding'
 import { mapSkuMeasurement } from './sku-measurement'
-
-type UnknownRecord = Record<string, unknown>
-
-function isRecord(value: unknown): value is UnknownRecord {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
+import { isRecord, type UnknownRecord } from './wire-primitives'
 
 function str(value: unknown): string | null {
   if (typeof value === 'string') return value.trim() || null

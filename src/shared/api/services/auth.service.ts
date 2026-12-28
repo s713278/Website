@@ -2,6 +2,7 @@ import {
   getProfile as apiGetProfile,
   refreshAccessToken,
   requestOtp as apiRequestOtp,
+  signOut as apiSignOut,
   unwrapData,
   verifyOtp as apiVerifyOtp,
   type ApiEnvelope,
@@ -15,17 +16,10 @@ import {
   type LoginInput,
   type RegisterInput,
 } from '@/shared/auth/api/demo-auth'
-import { apiPost } from '../client'
 import { toApiError } from '../errors'
 import { mapVendorOnboardingProgress, type VendorContext } from '../mappers/vendor-onboarding'
 import { isLiveApi } from '../mode'
-import {
-  clearTokens,
-  getAccessToken,
-  getRefreshToken,
-  parseTokenResponse,
-  setTokens,
-} from '../tokens'
+import { clearTokens, parseTokenResponse, setTokens } from '../tokens'
 
 export type { LoginInput, RegisterInput, AuthSession }
 export { DEMO_CREDENTIALS }
@@ -396,14 +390,11 @@ export async function getProfile<T = User>(): Promise<ApiEnvelope<T>> {
 }
 
 export async function signOut() {
-  try {
-    const refresh = getRefreshToken()
-    if (isLiveApi() && (getAccessToken() || refresh)) {
-      await apiPost('/v1/auth/signout', { refresh_token: refresh }, { skipRefresh: true })
-    }
-  } finally {
+  if (!isLiveApi()) {
     clearTokens()
+    return
   }
+  await apiSignOut()
 }
 
 export const authService = {

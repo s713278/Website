@@ -1,3 +1,9 @@
+/**
+ * A backend string enum that stays open: editors still suggest the known literals, and a value
+ * added by a later backend release is still accepted.
+ */
+export type OpenEnum<T extends string> = T | (string & {});
+
 export type ApiEnvelope<T = unknown> = {
   message?: string;
   timestamp?: string;

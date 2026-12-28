@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "../client/http";
+import { apiDelete, apiGet, apiPatch, apiPost } from "../client/http";
 import type { ApiEnvelope, RequestConfig } from "../client/types";
 import type { components, operations } from "../schema";
 
@@ -102,15 +102,6 @@ export const catalogService = {
     deleteProduct: (categoryId: number | string, productId: number | string) =>
         apiDelete<ApiEnvelope>(
             `/v1/categories/${categoryId}/products/${productId}`,
-        ),
-    updateProductImage: (
-        categoryId: number | string,
-        productId: number | string,
-        body: unknown,
-    ) =>
-        apiPut<ApiEnvelope>(
-            `/v1/categories/${categoryId}/products/${productId}/image`,
-            body,
         ),
 };
 

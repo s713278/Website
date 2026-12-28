@@ -14,6 +14,7 @@ import {
   parseLocationParts,
 } from '../mappers/storefront-order'
 import type { ApiEnvelope } from '../types'
+import type { OpenEnum } from '@mithra/api-client'
 
 export type CustomerOrderItem = {
   name: string
@@ -43,7 +44,7 @@ export type CustomerOrder = {
   storeId?: string
   storeName: string
   total: number
-  status: 'placed' | 'preparing' | 'on_the_way' | 'delivered' | string
+  status: OpenEnum<'placed' | 'preparing' | 'on_the_way' | 'delivered'>
   placedAt: string
   items: CustomerOrderItem[]
   addressId?: number
