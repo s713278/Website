@@ -9,6 +9,10 @@ Source code establishes implemented behavior; the current backend OpenAPI docume
 contract. When either disagrees with documentation or an accepted domain decision, identify the
 discrepancy before changing the affected behavior. Keep current behavior distinct from intended behavior.
 
+This file overrides conflicting third-party skill procedures, including their Git actions,
+pull-request ownership and verification commands. A skill never authorizes a Git action or a product
+decision.
+
 ## Product in brief
 
 MithraDirect is a hyperlocal e-commerce platform for nearby customers and independent vendors.
@@ -21,6 +25,9 @@ consumes a separately maintained Spring Boot API through the source-resolved `pa
 - Inspect the repository root, branch, remotes, and complete staged/unstaged/untracked state.
 - Preserve existing work. Do not discard, overwrite, commit, push, stash, switch branches, or open a
   pull request unless the user explicitly requests that action.
+- The user opens pull requests: never create one or mark one ready unless explicitly asked.
+- When a commit is requested, write one lowercase sentence with no tooling trailers
+  (`Co-Authored-By`, `Claude-Session` or similar).
 - `integration` is the shared integration branch and normal pull-request target. Feature work belongs
   on a separate task branch.
 - Never commit secrets, `.env`, credentials, test tokens, or private local tooling configuration.
@@ -44,6 +51,8 @@ or an irreversible action. Pause only dependent work and continue what is clear 
 Implement the smallest complete solution using existing seams and conventions. Add abstractions,
 dependencies, or configuration only when the requested behavior needs them. Handle actual failure
 modes at their owning boundary; preserve validation, error reporting, and demo behavior.
+When duplicated hardcoded allowlists or enum copies cause a failure, generalize the root cause; do not
+append one more literal.
 
 ### 3. Make surgical changes
 
@@ -51,6 +60,8 @@ Every changed line should support the request. Match nearby style; keep unrelate
 refactors, and cleanup out of the diff. Remove imports, variables, and helpers made unused by this
 change; report relevant pre-existing problems separately. Update affected documentation in its owner.
 A factual correction is not a new product decision; surface unresolved policy changes to the user.
+Never remove or alter a standard UI field (such as Quantity) for one catalog type on a product
+assumption: match the existing types or ask first.
 
 ### 4. Work toward verifiable completion
 
@@ -61,7 +72,8 @@ without weakening checks. Report what changed, actual check results, and unresol
 including unrelated failures or unavailable checks. Static checks alone do not verify a live journey.
 
 When reporting information to the user, be extremely concise and sacrifice grammar for the sake of
-concision.
+concision. Concision never skips this: before coding, state any behavioral assumption that would drop
+data, alter UX, or leave a brittle hardcode in place.
 
 When handing work to another environment or resuming it, carry forward the outcome, decisions,
 changed files, verification results, and blockers. Recheck the working tree before continuing.
@@ -74,7 +86,6 @@ Read the relevant owner before changing its area; load additional documents as t
 |-------------------|-----------------|
 | Setup, stack, commands, environment, routes, or project layout | [README.md](./README.md) |
 | Domain behavior, naming, or user-facing language | [CONTEXT.md](./CONTEXT.md) — glossary only; keep implementation and plans elsewhere |
-| An architectural or domain decision | Relevant [docs/adr/](./docs/adr/) entries — decisions, trade-offs, and removal conditions |
 | API calls, transport, mapping, or demo/live behavior | [docs/API_ARCHITECTURE.md](./docs/API_ARCHITECTURE.md) |
 | A missing contract capability or temporary exception | [docs/API_GAPS.md](./docs/API_GAPS.md) |
 | Vendor platform billing | Product rules: [docs/VENDOR_BILLING_DECISIONS.md](./docs/VENDOR_BILLING_DECISIONS.md); backend contract, gaps and Razorpay setup: [docs/VENDOR_BILLING_BACKEND_BRIEF.md](./docs/VENDOR_BILLING_BACKEND_BRIEF.md); billing read caching target: [docs/VENDOR_BILLING_READS_TARGET.md](./docs/VENDOR_BILLING_READS_TARGET.md) |
@@ -115,6 +126,34 @@ Automated tests must isolate the network through the seams in [docs/TESTING.md](
 For documentation-only changes, check links, commands and claims against their sources, and run
 `git diff --check`; application tests are unnecessary unless executable behavior also changed.
 Setup and the complete command list live in [README.md](./README.md#commands).
+
+## Strict on security, tolerant on backend data
+
+The browser is untrusted; the backend owns authorization, pricing and entitlements. The frontend
+fails closed on these six invariants, and strictness stops there:
+
+1. **Auth and role grants:** require `mobile_verified === true` and backend-verified `roles`; never
+   trust the requested screen role.
+2. **Account and role isolation:** never display or submit one vendor's draft, context, billing,
+   images or cart under another vendor or an administrator; cancel or ignore stale async work after a
+   session or vendor change.
+3. **XSS and safe navigation:** allow only `http:`/`https:` for external URLs and images and only
+   same-origin relative paths for redirects; enforce a CSP.
+4. **Secrets and PII:** never persist UPI or bank credentials, WhatsApp numbers or secrets in
+   `localStorage` drafts or `VITE_*`; scrub secrets and PII before logging.
+5. **Payment and entitlement:** a browser Razorpay callback, the local clock or demo state never
+   confirms payment or access; only the backend does.
+6. **Multiple vendor memberships:** require an explicit store choice; never pick `vendors[0]`.
+
+In an authenticated response scoped to the right `vendorId`, schema evolution (unknown enums, extra
+JSON keys, new catalog values, minor format variations) is not a security threat. Pass it through or
+degrade gracefully: never wipe drafts, fail the whole page, or hide live data, even when OpenAPI lags
+or the write encoding is unconfirmed. Display it with a sensible default, record the gap in
+`docs/API_GAPS.md`, and say what is unconfirmed. An unknown value never grants a role, payment or
+access.
+
+These are the target rules; some existing code is stricter or weaker. Do not copy it, and report what
+you find.
 
 ## Backend contract and OpenAPI workflow
 
@@ -193,13 +232,12 @@ has not shipped. [docs/SESSION.md](./docs/SESSION.md) owns lifecycle details and
 
 - Route token/user changes through `applySession()` and `clearSession()` in `auth-store.ts`.
 - A session whose `roles` include `admin` is administrator-only: active `role` stays `admin`, vendor
-  routes and setup send it to `/admin`, and it works on stores only as managed stores
-  ([ADR 0017](./docs/adr/0017-administrators-have-no-vendor-side.md)).
+  routes and setup send it to `/admin`, and it works on stores only as managed stores.
 - Managed Setup uses an in-memory setup store and never writes the browser onboarding draft or the
   vendor header hint. Setup's Step 4-9 components read their store from `OnboardingStoreContext`;
   use the context hooks there, not the shared `useOnboardingStore`.
 - Build sessions from verified backend roles and phone verification. `role` is the active audience;
-  `roles` governs route access. Multiple vendor memberships require an explicit store choice.
+  `roles` governs route access.
 - Keep `onUnauthorized` wired to local session clearing, not server sign-out.
 - Preserve single-flight refresh and one retry after a 401.
 - Preserve the app-facing sign-out request's refresh-token body and local clearing on failure;
@@ -224,8 +262,7 @@ Update the session document with the implementation, not in advance of it.
   Live API billing reads in memory. A caching-layer migration (e.g. TanStack Query) must first remove
   both, per [docs/SESSION.md](./docs/SESSION.md#temporary-vendor-header-hint--tempvendor-header-hint)
   and [docs/VENDOR_BILLING_READS_TARGET.md](./docs/VENDOR_BILLING_READS_TARGET.md#removal).
-- The business type stays editable until the store is submitted
-  ([ADR 0016](./docs/adr/0016-business-type-stays-editable-until-submission.md)).
+- The business type stays editable until the store is submitted.
   `TEMP(onboarding-progress-reset)` works out the resume step and saved images when a type save has
   moved the account's progress back; remove it once the backend's type save keeps progress, per
   [API_GAPS.md](./docs/API_GAPS.md#business-type-changes-during-setup).

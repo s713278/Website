@@ -407,8 +407,7 @@ one) adds to that progress during a visit, and an edit never takes it away: chan
 step locks nothing after it. Only Steps 1-2 still reset progress, because a new number is a new
 session. The rules live in `onboarding-progress.ts`.
 
-**The business type stays editable until the store is submitted**
-([ADR 0016](./adr/0016-business-type-stays-editable-until-submission.md)). The account's type is the
+**The business type stays editable until the store is submitted.** The account's type is the
 profile's `business_type_id` and name (`accountBusinessType` in `onboarding-resume.ts`); `"Others"`
 counts only once Step 3 is saved, and without an id nothing is selected. Changing it edits only the
 type, and Step 4 can be saved while the change is unsaved. Every type save first reads the context
@@ -1158,8 +1157,9 @@ a page must never learn:
 - **Store state derives from submission and approval alone** in
   `src/modules/vendor/lib/store-state.ts`. The console's temporary approval reading is scoped
   there, and to a vendor's own console only: a managed store keeps its real pending approval, so it
-  reads under review exactly as `/admin/vendors` does. [ADR 0002](./adr/0002-console-assumes-verification-approved-the-vendor.md) owns its
-  removal condition and separation from the wizard's approval gate.
+  reads under review exactly as `/admin/vendors` does. Remove the
+  reading once the backend returns `approval_status: APPROVED` on completed onboarding; it never reaches
+  the wizard's approval gate.
 - **Overview is `vendorId`-scoped.** It reads the store's orders total, products count and latest
   orders; it never reads `GET /v1/users/{user_id}/dashboard`, which is keyed on the signed-in user.
 - **Customers** (`mappers/vendor-customers.ts`) reads the generic response tolerantly: a name from
@@ -1585,9 +1585,9 @@ stores no vendor input. There is no React Query, SWR, or shared server-state sto
    `@/shared/api` façade.
 4. **Normalise wire quirks** in `src/shared/api/mappers/`, not in the page.
 5. **Call it from the component** with the §6 pattern.
-6. **Verify:** `npm run typecheck && npm run lint && npm run test`. Vitest runs the pure setup
-   logic in the node environment; there is no DOM or end-to-end runner, so also exercise UI behavior
-   in both modes by flipping `VITE_USE_API`.
+6. **Verify:** `npm run typecheck && npm run lint && npm run test`. Vitest runs both Node tests and
+   jsdom component tests ([TESTING.md](./TESTING.md)); there is no end-to-end runner, so also exercise
+   UI behavior in both modes by flipping `VITE_USE_API`.
 7. **If the backend isn't ready,** add a row to `API_GAPS.md` describing the gap and your
    interim workaround, so it's findable when the endpoint lands.
 

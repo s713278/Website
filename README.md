@@ -182,8 +182,8 @@ environment variables. Vite inlines them at build time.
 
 Start with [AGENTS.md](./AGENTS.md) for the shared working method, change boundaries, and
 task-specific reading guide. It is the source of repository instructions across coding tools.
-Use [CONTEXT.md](./CONTEXT.md) for domain terms and the relevant [ADRs](./docs/adr/) for accepted
-decisions. Detailed implementation facts belong in the owning document listed below.
+Use [CONTEXT.md](./CONTEXT.md) for domain terms. Detailed implementation facts belong in the owning
+document listed below.
 
 Keep changes tied to a verifiable outcome, update affected documentation alongside the work, and
 include verification results when handing it over. For a new tool session, carry forward the
@@ -196,7 +196,7 @@ outcome, decisions, and remaining work so the next session can resume from the c
 ├── AGENTS.md                 # Canonical tool-neutral workflow and guardrails
 ├── CONTEXT.md                # Product domain glossary
 ├── design-reference/         # Frozen static visual/behavior reference
-├── docs/                     # API, backend gaps, sessions, testing, and ADRs
+├── docs/                     # API, backend gaps, sessions, and testing
 ├── packages/
 │   └── api-client/
 │       ├── openapi.json      # Generated backend contract snapshot
@@ -312,7 +312,6 @@ demo-only tooling and are not the login UI. Their demo credentials are:
 |----------|---------|
 | [AGENTS.md](./AGENTS.md) | Shared working method, repository guardrails, and verification baseline |
 | [CONTEXT.md](./CONTEXT.md) | Product domain glossary for platform, vendor, draft, storefront and vendor platform billing concepts |
-| [docs/adr/](./docs/adr/) | Accepted decisions, their trade-offs, and removal conditions |
 | [docs/API_ARCHITECTURE.md](./docs/API_ARCHITECTURE.md) | Implemented API architecture and endpoint workflow |
 | [docs/API_GAPS.md](./docs/API_GAPS.md) | Confirmed frontend/backend contract gaps |
 | [docs/VENDOR_BILLING_DECISIONS.md](./docs/VENDOR_BILLING_DECISIONS.md) | Vendor platform billing product rules and dated decisions |

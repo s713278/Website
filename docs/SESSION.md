@@ -153,8 +153,7 @@ underneath, and is what the fallback calls.
 ### Administrators have no vendor side
 
 Any session whose verified `roles` include `admin` is an administrator session, even when the phone
-also holds `vendor` or `verify-otp` returns `vendors[]` entries
-([ADR 0017](./adr/0017-administrators-have-no-vendor-side.md)). There is no side switch: nothing
+also holds `vendor` or `verify-otp` returns `vendors[]` entries. There is no side switch: nothing
 moves an administrator into a vendor or customer session, and the only way to work on a store is a
 [managed store](#managed-stores-adminstoresvendorid). The session may still carry the phone's
 `vendors` and `vendorId`; routing, headers and setup ignore them for an administrator.
@@ -188,8 +187,7 @@ as before.
 
 ### Managed stores (`/admin/stores/:vendorId/*`)
 
-Administrators open any vendor's store under `/admin/stores/:vendorId/*` (see
-[ADR 0015](./adr/0015-admin-managed-stores-are-url-scoped.md)). These routes sit under the same
+Administrators open any vendor's store under `/admin/stores/:vendorId/*`. These routes sit under the same
 `admin` role route gate (`roles` must include `admin`; non-administrators are redirected away and
 signed-out visitors go to `/vendor/login`).
 
