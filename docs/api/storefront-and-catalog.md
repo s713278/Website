@@ -42,7 +42,7 @@ Each storefront page owns its HTTP calls:
 | Cart | cart; storefront only on cache miss |
 | Checkout | checkout_options; storefront on cache miss; cart only if no local lines |
 | Location / success / orders | none for chrome (memory cache) |
-| My orders | `GET /v1/users/{userId}/orders/history/paged` — page 0 first (`size` 20); next page when the list bottom is visible |
+| My orders | `GET /v1/users/{userId}/orders/history/paged` — page 0 first (`size` 20); next page when the list bottom is visible. `/orders` lists every shop; `/stores/:storeId/orders` filters the same pages to one shop in the browser |
 | Order details | `GET /v1/users/{userId}/orders/{orderId}`, `GET /v1/users/{userId}` (checkout name prefill; Demo returns nothing) |
 
 Live customer history uses `mapCustomerOrderHistoryPage` on the paged

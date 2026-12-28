@@ -7,6 +7,8 @@ const ASSET_PATH = /^\/assets\/[A-Za-z0-9._/-]+$/
 const API_PATH = /^\/api\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]*$/
 const BOOT_PATH = `${DEMO_FRAME_PREFIX}/boot.js`
 const UPSTREAM_TIMEOUT_MS = 10_000
+/** Cloudflare adds this to the live store's HTML; off that zone it only 404s or trips the CSP. */
+const ANALYTICS_BEACON = /<script\b[^>]*\ssrc="https:\/\/static\.cloudflareinsights\.com\/[^"]*"[^>]*><\/script>/g
 
 export function demoStoreFramePath(storePath: string): string | null {
   return DEMO_STORE_PATHS.has(storePath) ? `${DEMO_FRAME_PREFIX}${storePath}` : null
@@ -21,6 +23,7 @@ export function storePathFromDemoFrame(urlPath: string): string | null {
 
 export function rewriteDemoStoreHtml(html: string, storePath: string): string {
   const rewritten = rewriteDemoStoreAsset(html)
+    .replace(ANALYTICS_BEACON, '')
     .replaceAll('href="/favicon', `href="${DEMO_STORE_ORIGIN}/favicon`)
     .replaceAll('href="/apple-touch-icon', `href="${DEMO_STORE_ORIGIN}/apple-touch-icon`)
   // Served from its own URL so the CSP needs no 'unsafe-inline' for scripts.

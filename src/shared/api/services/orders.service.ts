@@ -164,14 +164,22 @@ async function saveCheckoutAddress(
   input: PlaceOrderInput,
   setAsDefault = true,
 ) {
-  const filled = await fillCheckoutAddress(input)
-  const saved = await usersService.patchProfile(userId, mapNameAndAddressRequest(filled), {
-    params: { setAsDefault },
-  })
+  const saved = await patchCheckoutAddress(userId, input, setAsDefault)
   const fromSave = extractAddressId(saved)
   if (fromSave) return fromSave
   const refreshed = await usersService.get(userId)
   return extractAddressId(refreshed)
+}
+
+async function patchCheckoutAddress(
+  userId: number,
+  input: PlaceOrderInput,
+  setAsDefault: boolean,
+) {
+  const filled = await fillCheckoutAddress(input)
+  return usersService.patchProfile(userId, mapNameAndAddressRequest(filled), {
+    params: { setAsDefault },
+  })
 }
 
 
@@ -194,7 +202,10 @@ export async function updateCustomerDeliveryAddress(input: {
   if (!userId) return null
   if (!isLiveApi()) return null
 
-  return saveCheckoutAddress(
+  // No profile read when the save answers without an id: it would hold the editor open after a
+  // successful save, and it prefers the default address over this one. Placing the order saves
+  // the address again and resolves the id there.
+  const saved = await patchCheckoutAddress(
     userId,
     {
       storeId: '',
@@ -217,6 +228,7 @@ export async function updateCustomerDeliveryAddress(input: {
     },
     input.setAsDefault ?? false,
   )
+  return extractAddressId(saved)
 }
 
 async function resolveAddressId(input: PlaceOrderInput): Promise<number | null> {

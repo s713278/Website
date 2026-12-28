@@ -37,6 +37,21 @@ describe('demo store frame', () => {
     expect(html).not.toContain('history.replaceState')
   })
 
+  it('drops the Cloudflare analytics beacon the live edge injects into the store shell', () => {
+    const beacon = '<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce70" integrity="sha512-abc==" data-cf-beacon=\'{"version":"2024.11.0","token":"t","r":1}\' crossorigin="anonymous"></script>'
+
+    const html = rewriteDemoStoreHtml(
+      `<script type="module" src="/assets/index.js"></script><div id="root"></div>\n${beacon}\n</body>`,
+      '/stores/butcher_cloud_kitchen',
+    )
+
+    expect(html).not.toContain('cloudflareinsights')
+    expect(html).not.toContain('data-cf-beacon')
+    expect(html).toContain('<script type="module" src="/demo-frame/assets/index.js"></script>')
+    expect(html).toContain('<script src="/demo-frame/boot.js?store=%2Fstores%2Fbutcher_cloud_kitchen"></script><div id="root"></div>')
+    expect(html).toContain('</body>')
+  })
+
   it('keeps store images and scripts on reachable preview URLs', () => {
     expect(rewriteDemoStoreAsset('Mx="/assets/logo.png";src:"/images/auth/phone.png"')).toBe(
       'Mx="/demo-frame/assets/logo.png";src:"https://mithradirect.com/images/auth/phone.png"',

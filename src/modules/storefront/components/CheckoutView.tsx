@@ -428,6 +428,8 @@ export function CheckoutView({
         })
       }
 
+      // The backend prices the order; the checkout quote is only the fallback.
+      const billed = order.bill
       const message = buildWhatsAppOrderMessage({
         orderId: order.id,
         storeName: store.name,
@@ -443,11 +445,11 @@ export function CheckoutView({
         lines,
         subtotal: totals.subtotal,
         itemsSubTotal: totals.itemsSubTotal,
-        deliveryFee: totals.delivery,
+        deliveryFee: billed?.deliveryCharges ?? totals.delivery,
         packagingFee: totals.packaging,
         discount: totals.discount,
-        serviceFee: totals.service,
-        total: totals.total,
+        serviceFee: billed?.serviceCharge ?? totals.service,
+        total: billed?.amount ?? totals.total,
         paymentLabel: selectedPaymentLabel,
         deliveryMethodLabel: deliveryMethodLabel(deliveryMethod),
         deliverySlotLabel: selectedPickupSlot?.label ?? selectedSlot?.label,

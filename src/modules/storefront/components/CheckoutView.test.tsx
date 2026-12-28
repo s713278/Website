@@ -5,8 +5,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom'
 import { CheckoutView } from '@/modules/storefront/components/CheckoutView'
 import type { CartLine, Store } from '@/modules/storefront/types'
-import { ordersService, type StorefrontCheckoutOptions } from '@/shared/api'
+import { configureApiClient, ordersService, type StorefrontCheckoutOptions } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
+import { BEARER, installFakeApi, signIn, uninstallFakeApi } from '@/test/fake-api'
 import { useDeliveryAddressStore } from '@/shared/store/delivery-address-store'
 import type { User } from '@/shared/types'
 
@@ -395,6 +396,64 @@ describe('CheckoutView', () => {
     expect(text).toContain('District: Ranga Reddy')
     expect(text).toContain('State: Telangana')
     expect(text).toContain('ZIP: 500049')
+  })
+
+  it('tells the shop the delivery fee and total of the created order, not the quote', async () => {
+    vi.spyOn(ordersService, 'placeOrder').mockResolvedValue({
+      id: '2037',
+      storeId: '273',
+      storeName: store.name,
+      total: 120,
+      status: 'SCHEDULED',
+      placedAt: '2026-12-28T00:00:00.000Z',
+      items: [],
+      bill: {
+        itemsCount: 1,
+        grossAmount: 120,
+        orderSubTotal: 120,
+        discount: 0,
+        deliveryCharges: 0,
+        serviceCharge: 0,
+        taxAmount: 0,
+        amount: 120,
+      },
+    })
+    const pending = reservedWindow()
+    vi.spyOn(window, 'open').mockReturnValue(pending as unknown as Window)
+
+    renderCheckout()
+    expect(summaryRow('Home delivery')?.textContent).toContain('₹30')
+    fireEvent.click(screen.getAllByRole('button', { name: /Create Order & Send On WhatsApp/ })[0]!)
+
+    await waitFor(() => expect(pending.location.href).toContain('https://web.whatsapp.com/send?'))
+    const text = new URL(pending.location.href).searchParams.get('text') ?? ''
+    expect(text).toContain('*Order total: ₹120*')
+    expect(text).not.toContain('Home delivery: ₹30')
+  })
+
+  it('closes the address editor once the save answers, while a profile read is still pending', async () => {
+    const server = installFakeApi()
+    signIn()
+    useAuthStore.getState().applySession({ token: BEARER.slice('Bearer '.length), refreshToken: null, user: customer })
+    configureApiClient({ useApi: true })
+    server.patch.mockResolvedValue({ success: true })
+    server.get.mockReturnValue(new Promise(() => undefined))
+    try {
+      renderCheckout()
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+      fireEvent.change(screen.getByRole('textbox', { name: 'District' }), {
+        target: { value: 'Ranga Reddy' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Save address' }))
+
+      await waitFor(() => expect(screen.queryByRole('button', { name: /Saving/ })).toBeNull())
+      expect(screen.queryByRole('textbox', { name: 'District' })).toBeNull()
+      expect(server.patch).toHaveBeenCalledTimes(1)
+    } finally {
+      configureApiClient({ useApi: undefined })
+      uninstallFakeApi()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('closes the reserved WhatsApp tab when the order API fails', async () => {
