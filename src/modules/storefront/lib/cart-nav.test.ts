@@ -1,11 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { canShopAsCustomer } from '@/app/router/role-home'
+import { configureApiClient } from '@/shared/api'
 import type { User } from '@/shared/types'
 import { canHoldCart, customerLoginLink, visibleCartCount } from './cart-nav'
-
-vi.mock('@/shared/api', () => ({
-  isLiveApi: () => true,
-}))
 
 describe('customerLoginLink', () => {
   it('sends the shop name and logo so login is not the platform mark', () => {
@@ -49,6 +46,13 @@ describe('canShopAsCustomer', () => {
 })
 
 describe('canHoldCart in live mode', () => {
+  beforeEach(() => {
+    configureApiClient({ useApi: true })
+  })
+  afterEach(() => {
+    configureApiClient({ useApi: undefined })
+  })
+
   it('lets a customer, vendor, or admin session hold a cart', () => {
     expect(canHoldCart({ role: 'customer', roles: ['customer'] } as User)).toBe(true)
     expect(canHoldCart(signedInVendor)).toBe(true)

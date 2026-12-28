@@ -1,4 +1,4 @@
-import type { DeliveryStatus } from '@/modules/vendor/types/dashboard'
+import type { DeliveryStatus, KnownDeliveryStatus } from '@/modules/vendor/types/dashboard'
 
 /**
  * How an order's state is coloured in the console.
@@ -15,7 +15,7 @@ import type { DeliveryStatus } from '@/modules/vendor/types/dashboard'
  * Colour is never the only carrier: each pill also spells its state out, in the words
  * `presentDeliveryStatus` owns.
  */
-const PILL: Record<DeliveryStatus, string> = {
+const PILL: Record<KnownDeliveryStatus, string> = {
   PENDING: 'bg-orange-50 text-orange-700',
   SCHEDULED: 'bg-orange-50 text-orange-700',
   IN_PROCESS: 'bg-blue-50 text-blue-700',
@@ -28,5 +28,5 @@ const PILL: Record<DeliveryStatus, string> = {
 const BASE = 'inline-flex items-center rounded-full px-2.5 py-0.5 text-[0.7rem] font-bold'
 
 export function deliveryStatusPillClass(status: DeliveryStatus): string {
-  return `${BASE} ${PILL[status]}`
+  return `${BASE} ${PILL[status as KnownDeliveryStatus] ?? 'bg-slate-100 text-slate-600'}`
 }

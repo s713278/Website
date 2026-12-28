@@ -60,11 +60,10 @@ Exact resolved versions are recorded in `package-lock.json`.
 
 ## Prerequisites
 
-- Node.js 20.19 or newer; Node 22 LTS is recommended. The local billing helper needs Node 22.18 or
-  newer, because it loads a TypeScript fixture directly.
+- Node.js 22.20 or newer. [.nvmrc](./.nvmrc) pins Node 22 LTS for CI and Cloudflare Workers Builds.
 - npm 10 or newer.
 
-The repository uses `package-lock.json`. The committed `pnpm-workspace.yaml` is currently unused.
+The repository uses `package-lock.json`.
 
 ## Local setup
 
@@ -88,6 +87,7 @@ The development server is available at [http://localhost:5173](http://localhost:
 | `VITE_API_BASE_URL` | `https://qa-api.mithradirect.com/api` | API base before operation paths such as `/v1/auth/request-otp` |
 | `VITE_APP_ENV` | `development` | Reserved environment label; currently typed but not consumed by application logic |
 | `VITE_PUBLIC_SITE_URL` | `https://mithradirect.com` | Origin customers open. Vendor shop links, the shareable QR, and the WhatsApp share are built from it |
+| `VITE_GOOGLE_MAPS_API_KEY` | unset | Optional Google Maps JavaScript API key for the location map. Public in the bundle, so restrict it by HTTP referrer |
 | `VITE_RAZORPAY_TEST_KEY_ID` | unset | Optional public `rzp_test_…` key for the development billing preview; never a secret |
 | `VITE_RAZORPAY_TEST_SUBSCRIPTION_ID` | unset | Optional immediate-start Test subscription ID for that preview |
 | `VITE_RAZORPAY_TEST_FUTURE_SUBSCRIPTION_ID` | unset | Optional separate future-start Test subscription ID for the legacy AutoPay setup fixture |
@@ -108,7 +108,7 @@ AutoPay off, paid days over, renewal retrying, payment failed). Paying, stopping
 shop open open real Razorpay Test Checkout unless a simulated payment outcome is chosen; the helper follows the
 [backend brief](./docs/VENDOR_BILLING_BACKEND_BRIEF.md#4-required-behavior-by-flow) (an upfront
 addon during free days, `start_at` = T + one month) and is described in
-[the architecture owner](./docs/API_ARCHITECTURE.md#local-razorpay-test-backend-development-demo).
+[the architecture owner](./docs/api/vendor-dashboard-and-billing.md#local-razorpay-test-backend-development-demo).
 Production demo builds keep the simulated billing panel.
 
 `VITE_PUBLIC_SITE_URL` falls back to the browser's current origin when unset, which is why it
@@ -131,7 +131,7 @@ with fallback coordinates.
 |---------|---------|
 | `npm run dev` | Run Vite on port 5173 |
 | `npm run typecheck` | Type-check the project references |
-| `npm run lint` | Run ESLint over `src` |
+| `npm run lint` | Run ESLint over `src` and `packages/api-client/src` |
 | `npm run test` | Run all Vitest logic and component tiers once |
 | `npm run test:watch` | Run Vitest in watch mode |
 | `npm run dev:billing-helper` | Run the loopback-only local Plan Test helper |
@@ -140,6 +140,7 @@ with fallback coordinates.
 | `npm run preview` | Serve an existing production build |
 | `npm run fetch:openapi` | Fetch backend Swagger into `packages/api-client/openapi.json` |
 | `npm run generate:api` | Generate `packages/api-client/src/schema.d.ts` |
+| `npm run sync:api` | Fetch and generate in one step |
 
 `npm run build` needs devDependencies: besides Vite, Tailwind, and TypeScript,
 `src/styles/global.css` imports `shadcn/tailwind.css` at build time. An install that omits them
@@ -155,15 +156,20 @@ The API package also has a separate typecheck command:
 npm --prefix packages/api-client run typecheck
 ```
 
-`npm run sync:api` currently invokes `pnpm` inside the local package. Until that script is fixed,
-run `fetch:openapi` and `generate:api` separately.
+## Security headers and the demo store preview
+
+The Content-Security-Policy and related headers are defined in `src/shared/lib/security-headers.ts`
+for worker responses and repeated in `vercel.json` and `public/_headers` for static hosting;
+`src/worker.test.ts` fails when they differ. A new third-party host must be added to all three.
+`npm run dev` and `npm run preview` send no policy.
+
+`/demo-frame/*` proxies the public demo stores for the landing preview. It is read-only (`GET` and
+`HEAD`) and forwards no credentials.
 
 ## Cloudflare
 
 `wrangler.jsonc` publishes the Vite `dist/` directory as a Worker static asset, and
 `not_found_handling` sends unknown paths to `index.html` (the same job as the `vercel.json` rewrite).
-`pnpm-workspace.yaml` is still present, so Wrangler only deploys when that config file is in the
-project root. Without it, `npx wrangler deploy` stops at the workspace root.
 
 Workers Builds settings for this repository:
 
@@ -172,7 +178,7 @@ Workers Builds settings for this repository:
 | Root directory | `/` |
 | Build command | `npm run build` |
 | Deploy command | `npx wrangler deploy` |
-| Production branch | `cloudfare_changes` |
+| Production branch | Configured in the Workers Builds dashboard |
 
 The `name` in `wrangler.jsonc` must match the Worker name in the Cloudflare project. Set the same
 `VITE_USE_API`, `VITE_API_BASE_URL`, and `VITE_PUBLIC_SITE_URL` values used on Vercel as build
@@ -182,8 +188,8 @@ environment variables. Vite inlines them at build time.
 
 Start with [AGENTS.md](./AGENTS.md) for the shared working method, change boundaries, and
 task-specific reading guide. It is the source of repository instructions across coding tools.
-Use [CONTEXT.md](./CONTEXT.md) for domain terms and the relevant [ADRs](./docs/adr/) for accepted
-decisions. Detailed implementation facts belong in the owning document listed below.
+Use [CONTEXT.md](./CONTEXT.md) for domain terms. Detailed implementation facts belong in the owning
+document listed below.
 
 Keep changes tied to a verifiable outcome, update affected documentation alongside the work, and
 include verification results when handing it over. For a new tool session, carry forward the
@@ -196,7 +202,7 @@ outcome, decisions, and remaining work so the next session can resume from the c
 ├── AGENTS.md                 # Canonical tool-neutral workflow and guardrails
 ├── CONTEXT.md                # Product domain glossary
 ├── design-reference/         # Frozen static visual/behavior reference
-├── docs/                     # API, backend gaps, sessions, testing, and ADRs
+├── docs/                     # API, backend gaps, sessions, and testing
 ├── packages/
 │   └── api-client/
 │       ├── openapi.json      # Generated backend contract snapshot
@@ -312,8 +318,7 @@ demo-only tooling and are not the login UI. Their demo credentials are:
 |----------|---------|
 | [AGENTS.md](./AGENTS.md) | Shared working method, repository guardrails, and verification baseline |
 | [CONTEXT.md](./CONTEXT.md) | Product domain glossary for platform, vendor, draft, storefront and vendor platform billing concepts |
-| [docs/adr/](./docs/adr/) | Accepted decisions, their trade-offs, and removal conditions |
-| [docs/API_ARCHITECTURE.md](./docs/API_ARCHITECTURE.md) | Implemented API architecture and endpoint workflow |
+| [docs/API_ARCHITECTURE.md](./docs/API_ARCHITECTURE.md) | Implemented API architecture and endpoint workflow; domain behavior in `docs/api/` |
 | [docs/API_GAPS.md](./docs/API_GAPS.md) | Confirmed frontend/backend contract gaps |
 | [docs/VENDOR_BILLING_DECISIONS.md](./docs/VENDOR_BILLING_DECISIONS.md) | Vendor platform billing product rules and dated decisions |
 | [docs/VENDOR_BILLING_BACKEND_BRIEF.md](./docs/VENDOR_BILLING_BACKEND_BRIEF.md) | Self-contained backend brief: billing contract, gaps A–L, release blockers and Razorpay recipes |

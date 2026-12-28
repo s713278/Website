@@ -22,8 +22,8 @@ Test Mode Checkout path, whose callback remains unverified.
 The fixture statuses are labelled **Simulated billing** and grant no real entitlement. No backend
 billing write, provider cancellation, real refund or expiry enforcement is shipped by this preview.
 `/vendor/plan` has separate demo billing, and the Live API reads the backend billing API
-([Live API billing](./API_ARCHITECTURE.md#vendor-platform-billing-live-api)); see the
-[architecture owner](./API_ARCHITECTURE.md#vendor-platform-billing-preview). Fixture cancellation
+([Live API billing](./api/vendor-dashboard-and-billing.md#vendor-platform-billing-live-api)); see the
+[architecture owner](./api/vendor-dashboard-and-billing.md#vendor-platform-billing-preview). Fixture cancellation
 and race-refund progress are simulated presentation only. After a real Test callback, the preview
 refuses cancellation rather than pretend it cancelled a Razorpay object. The historical 18
 September provider observations below describe the earlier Checkout exercise only. The dated
@@ -53,7 +53,7 @@ only link to Plan, so Checkout opens nowhere else. They are messages only: the s
 are not gated. The demo "store state" switcher and its fixture states are removed; the demo store
 is always approved and active. As of 24 September, Live API and production demo builds were
 unchanged; the Live API's own chrome is described in
-[Live API billing](./API_ARCHITECTURE.md#vendor-platform-billing-live-api). The
+[Live API billing](./api/vendor-dashboard-and-billing.md#vendor-platform-billing-live-api). The
 [decision record](./VENDOR_BILLING_DECISIONS.md#six-state-demo-plan-prototype--24-september-2026)
 owns the six states. The 23 September and first 24 September Plan evidence below describes the
 earlier controls; the [six-state evidence](#six-state-prototype-evidence--24-september-2026) records
@@ -66,7 +66,7 @@ The preview supplies fabricated entitlement and schedule facts. The backend has 
 real trial, verified a provider callback, enforced expiry, or supplied cancellation and refund
 progress; the displayed cancellation and refund progress comes from fixtures. Its status controls
 demonstrate presentation only. The Live API's integration is separate and does not use the
-preview ([Live API billing](./API_ARCHITECTURE.md#vendor-platform-billing-live-api)).
+preview ([Live API billing](./api/vendor-dashboard-and-billing.md#vendor-platform-billing-live-api)).
 
 The biggest difference since 29 September 2026: the approved model is the [early first fee](./VENDOR_BILLING_DECISIONS.md#early-first-fee--29-september-2026) (₹399 at once during
 the trial, for the month that starts at the trial end), while the preview and prototype keep the
@@ -172,8 +172,8 @@ require the backend. See the validation record below for subsequent results.
   lifecycle, method restrictions, signature formulas, reminders, charges, timing and test limits.
 - [Backend billing brief](./VENDOR_BILLING_BACKEND_BRIEF.md): where the published billing API
   falls short, verification, enforcement, and acceptance cases.
-- Module boundaries: [Live API billing](./API_ARCHITECTURE.md#vendor-platform-billing-live-api) and
-  [the preview](./API_ARCHITECTURE.md#vendor-platform-billing-preview).
+- Module boundaries: [Live API billing](./api/vendor-dashboard-and-billing.md#vendor-platform-billing-live-api) and
+  [the preview](./api/vendor-dashboard-and-billing.md#vendor-platform-billing-preview).
 
 ## Plan Test Mode evidence — 23 September 2026
 

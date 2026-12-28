@@ -442,3 +442,20 @@ describe('mapCustomerOrder', () => {
     ).toBe(true)
   })
 })
+
+describe('pickup slots', () => {
+  const slot = (pickupSlot?: string) =>
+    mapCreateOrderFromCartBody({ vendorId: '1', deliveryMethod: 'STORE_PICKUP', pickupSlot }).pickup_slot
+
+  it('normalises the known slots and passes a custom one through', () => {
+    expect(slot('Morning')).toBe('Morning')
+    expect(slot('EVENING')).toBe('Evening')
+    expect(slot(' Afternoon ')).toBe('Afternoon')
+    expect(slot('09:00 - 12:00')).toBe('09:00 - 12:00')
+  })
+
+  it('omits a blank or missing slot', () => {
+    expect(slot('  ')).toBeUndefined()
+    expect(slot()).toBeUndefined()
+  })
+})

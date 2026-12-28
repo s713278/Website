@@ -8,12 +8,7 @@
 
 import type { ProductFeature } from '@/shared/types/product-details'
 import { mapProductDetailsData } from './product-details'
-
-type UnknownRecord = Record<string, unknown>
-
-function isRecord(value: unknown): value is UnknownRecord {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isRecord, type UnknownRecord } from './wire-primitives'
 
 function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null

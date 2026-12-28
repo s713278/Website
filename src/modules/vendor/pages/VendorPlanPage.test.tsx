@@ -18,9 +18,11 @@ import { resetDemoState } from '@/shared/api/fixtures/demo-state'
 import * as checkout from '@/shared/payments/razorpay-checkout'
 import { CheckoutBeforeOpenError, type SubscriptionCheckoutResult } from '@/shared/payments/razorpay-checkout'
 import { VendorPlanPage } from './VendorPlanPage'
+import { deferred } from '@/test/deferred'
 
 beforeEach(() => { vi.stubEnv('VITE_USE_API', 'false'); configureApiClient({ useApi: false }) })
 afterEach(() => {
+  configureApiClient({ useApi: undefined })
   cleanup(); vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers()
   resetDemoState(); useAuthStore.getState().clearSession(); resetLiveBilling(); resetLiveBillingPlansForTests()
 })
@@ -175,12 +177,6 @@ describe('VendorPlanPage', () => {
         listPaidPlans: vi.spyOn(liveBillingService, 'listPaidPlans').mockImplementation(plans),
         readHistory: vi.spyOn(liveBillingService, 'readHistory').mockImplementation(history),
       }
-    }
-
-    function deferred<T>() {
-      let resolve!: (value: T) => void
-      const promise = new Promise<T>((res) => { resolve = res })
-      return { promise, resolve }
     }
 
     const page = (vendorId: string) =>
@@ -643,6 +639,15 @@ describe('VendorPlanPage', () => {
         expect(cancel).toHaveBeenCalledOnce()
         expect(reads.readSubscription).toHaveBeenCalledOnce()
       })
+    })
+
+    it('does not start Checkout when the plan details cannot be read', async () => {
+      stubReads(async () => trial(), async () => [])
+      const subscribed = vi.spyOn(liveBillingService, 'subscribe')
+      show(accountFor(context('trial_active', 'vendor-1')))
+      fireEvent.click(await screen.findByRole('button', { name: 'Pay ₹399 with Razorpay' }))
+      expect(await screen.findByText('Couldn’t read your shop plan. Try again in a moment.')).toBeTruthy()
+      expect(subscribed).not.toHaveBeenCalled()
     })
 
     describe('Pay ₹399 with Razorpay during free days', () => {

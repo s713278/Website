@@ -254,3 +254,39 @@ describe('demo seeds', () => {
     }
   })
 })
+
+describe('business type and go-live in demo mode', () => {
+  it('lists the sample business types, by keyword and page', async () => {
+    const all = await setup.getBusinessTypes()
+    expect(all.items.map(({ id, name }) => [id, name])).toEqual([[1, 'Home Foods'], [2, 'Grocery']])
+
+    await expect(setup.getBusinessTypes({ keyword: 'groc' })).resolves.toMatchObject({ items: [{ name: 'Grocery' }], totalElements: 1 })
+    await expect(setup.getBusinessTypes({ pageNumber: 1, pageSize: 1 })).resolves.toMatchObject({ items: [{ name: 'Grocery' }], lastPage: true })
+  })
+
+  it('ends a cancelled business-type read in the abort', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    await expect(setup.getBusinessTypes({}, { signal: controller.signal })).rejects.toThrow()
+  })
+
+  it.each([REGULAR, SETTING_UP])('keeps the business type saved for store %s', async (vendorId) => {
+    await setup.saveBusinessType(vendorId, { businessType: ' Grocery ' })
+    await expect(setup.getVendorProfile(vendorId)).resolves.toMatchObject({ businessType: 'Grocery', businessTypeId: 2 })
+  })
+
+  it('puts a managed store that goes live under review', async () => {
+    const before = (await setup.getVendorContext(SETTING_UP)).onboarding.status
+    await setup.goLive(SETTING_UP)
+    const context = await setup.getVendorContext(SETTING_UP)
+
+    expect(context).toMatchObject({ vendorStatus: 'ACTIVE', approvalStatus: 'PENDING' })
+    expect(context.onboarding.status).not.toBe(before)
+    // Its own, still empty, catalog rather than a sample one seeded for an active store.
+    expect(context.subscription.usage.products).toBe(0)
+  })
+
+  it('takes go-live for the regular demo vendor, whose state is fixed', async () => {
+    await expect(setup.goLive(REGULAR)).resolves.toBeUndefined()
+  })
+})

@@ -1,5 +1,5 @@
+import { usersService, vendorsService } from '@mithra/api-client'
 import type { VendorInsights, VendorStoreProfile } from '@/modules/vendor/types/dashboard'
-import { apiGet } from '../client'
 import { demoVendorInsights, demoVendorStoreProfile } from '../fixtures/vendor-dashboard'
 import { mapVendorInsights, mapVendorStoreProfile } from '../mappers/vendor-dashboard'
 import { isLiveApi } from '../mode'
@@ -20,7 +20,7 @@ export async function getVendorInsights(userId: string | number): Promise<Vendor
     await demoDelay()
     return mapVendorInsights(demoVendorInsights())
   }
-  return mapVendorInsights(await apiGet(`/v1/users/${userId}/dashboard`))
+  return mapVendorInsights(await usersService.dashboard(userId))
 }
 
 /**
@@ -42,7 +42,7 @@ export async function getVendorStoreProfile(
     await demoDelay()
     return mapVendorStoreProfile(demoVendorStoreProfile(vendorId))
   }
-  return mapVendorStoreProfile(await apiGet(`/v1/vendors/${vendorId}`))
+  return mapVendorStoreProfile(await vendorsService.getById(vendorId))
 }
 
 export const vendorService = {

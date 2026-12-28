@@ -52,8 +52,27 @@ export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
 
-const SENSITIVE_KEY =
-  /^(authorization|access_token|refresh_token|token|password|otp|secret|authorization)$/i;
+/** Matched against the whole key, ignoring case and underscores, so both spellings are covered. */
+const SENSITIVE_KEYS = new Set([
+  // Credentials and secrets
+  'authorization', 'accesstoken', 'refreshtoken', 'token', 'password', 'otp', 'secret', 'apikey',
+  'razorpaysignature',
+  // Contact details
+  'phone', 'phonenumber', 'displayphonenumber', 'mobile', 'mobilenumber', 'newmobilenumber',
+  'oldmobilenumber', 'customermobile', 'contactnumber', 'whatsapp', 'whatsappnumber',
+  'orderwhatsappnumber', 'supportwhatsappnumber', 'email', 'communicationemail', 'contact',
+  'contacts', 'contactperson',
+  // Payment and tax identifiers
+  'upi', 'upiid', 'upiaccount', 'accountnumber', 'bankaccount', 'ifsc', 'ifsccode', 'pan',
+  'pannumber', 'gst', 'gstin', 'gstnumber',
+  // Addresses
+  'address', 'address1', 'address2', 'addresses', 'addressmap', 'billingaddress',
+  'businessaddress', 'deliveryaddress', 'mainaddress',
+]);
+
+function isSensitiveKey(key: string): boolean {
+  return SENSITIVE_KEYS.has(key.replace(/_/g, '').toLowerCase());
+}
 
 function scrubValue(value: unknown, depth = 0): unknown {
   if (depth > 4) return '[Truncated]';
@@ -66,7 +85,7 @@ function scrubValue(value: unknown, depth = 0): unknown {
   if (typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-      out[key] = SENSITIVE_KEY.test(key) ? '[Redacted]' : scrubValue(entry, depth + 1);
+      out[key] = isSensitiveKey(key) ? '[Redacted]' : scrubValue(entry, depth + 1);
     }
     return out;
   }
@@ -264,7 +283,7 @@ export function toApiError(
 ): ApiError {
   if (isApiError(error)) return error;
 
-  let kind: ApiErrorKind = 'unknown';
+  let kind: ApiErrorKind;
   let nextStatus = status;
   let nextBody: unknown = body;
   let nextPath = path;

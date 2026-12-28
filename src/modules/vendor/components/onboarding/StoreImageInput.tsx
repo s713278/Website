@@ -59,7 +59,7 @@ export function StoreImageInput({ kind, issues, savesReachStore, loadState = 'lo
     const chosen = event.currentTarget.files?.[0]
     event.currentTarget.value = ''
     if (!chosen) return
-    const invalid = imageSelectionError(chosen)
+    const invalid = imageSelectionError(chosen, kind)
     if (invalid) {
       setSelectionError(copy.imageProblem(invalid))
       return
@@ -114,7 +114,7 @@ export function StoreImageInput({ kind, issues, savesReachStore, loadState = 'lo
       <Button type="button" variant="link" size="sm" className="mt-1 h-8 cursor-pointer px-0 text-xs text-[var(--md-green-700)] dark:text-emerald-400" aria-describedby={`${id}-guidance ${id}-formats${error ? ` ${id}-error` : ''}`} onClick={() => inputRef.current?.click()}>
         <UploadIcon className="size-3.5" aria-hidden="true" />{url ? 'Replace' : 'Upload'} {kind}
       </Button>
-      <p id={`${id}-formats`} className="mt-2 text-xs text-[var(--ob-ink-soft)]">PNG, JPEG, or GIF · 5 MB max</p>
+      <p id={`${id}-formats`} className="mt-2 text-xs text-[var(--ob-ink-soft)]">JPEG, PNG, WebP or GIF · {isLogo ? '1' : '5'} MB max</p>
       <p className="mt-1 text-xs leading-5 text-[var(--ob-ink-soft)]">{isLogo ? copy.logoFit : 'Banner edges may be cropped. Keep important content in the centre.'}</p>
       {file ? <p className="mt-2 break-all text-xs font-medium">{file.name} · {savesReachStore ? 'Not saved yet' : 'Preview only'}</p>
         : url ? <p className="mt-2 text-xs font-medium text-[var(--ob-brand)]">Saved image</p> : null}

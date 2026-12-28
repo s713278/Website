@@ -18,6 +18,7 @@ import {
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import type { User } from '@/shared/types'
 import { VendorLoginPage } from './VendorLoginPage'
+import { deferred } from '@/test/deferred'
 
 vi.mock('@/app/router/vendor-dashboard-chunks', () => ({ preloadVendorDashboard: vi.fn() }))
 
@@ -47,12 +48,6 @@ const session: OtpAuthSession = {
     status: 'ACTIVE',
     onboarding: { status: 'COMPLETED', description: null, nextStep: 11 },
   }],
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((res) => { resolve = res })
-  return { promise, resolve }
 }
 
 const neverSettles = () => new Promise<never>(() => {})
@@ -86,6 +81,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  configureApiClient({ useApi: undefined })
   cleanup()
   useAuthStore.getState().clearSession()
   invalidateAll()

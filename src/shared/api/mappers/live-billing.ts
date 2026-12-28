@@ -94,13 +94,26 @@ function monthlyPlan(payload: unknown): LiveBillingPlan {
 }
 
 /**
+ * The plan an existing subscription is shown with. Unreadable plan metadata must not hide the
+ * subscription; its empty `code` means Checkout cannot be started from it.
+ */
+function shownPlan(payload: unknown): LiveBillingPlan {
+  try {
+    return monthlyPlan(payload)
+  } catch (error) {
+    if (!(error instanceof LiveBillingUnreadableError)) throw error
+    return { code: '', name: 'Monthly plan', price: LIVE_MONTHLY_PRICE }
+  }
+}
+
+/**
  * Maps `GET …/subscription` (or its 404) and the plans list to a billing view. The first matching
  * row of the spec's mapping table wins; a response matching none throws `LiveBillingUnreadableError`.
  * The backend's `days_remaining` (which rounds down, G) and its display labels are ignored.
  */
 export function mapLiveBilling(read: LiveSubscriptionRead, plans: unknown, now: Date): LiveBillingView {
-  const plan = monthlyPlan(plans)
-  if (read.kind === 'not-live') return { state: 'not_live', plan }
+  if (read.kind === 'not-live') return { state: 'not_live', plan: monthlyPlan(plans) }
+  const plan = shownPlan(plans)
 
   const subscription = record(read.subscription)
   const status = subscription.status
@@ -283,20 +296,24 @@ export function mapLiveBillingHistory(payload: unknown, trialStartedAt: string |
     const title = historyTitle(event, events)
     if (!title) continue
     const key = `${String(event.event_type)}:${String(event.external_payment_id ?? event.external_subscription_id ?? event.event_at)}`
-    if (shown.has(key)) continue
+    // A row without a readable time is left out rather than guessed; a later copy may have one.
+    const at = eventAt(event)
+    if (at === null || shown.has(key)) continue
     shown.add(key)
     const amount = typeof event.amount === 'number' && Number.isFinite(event.amount) ? event.amount : null
-    rows.push({ title, at: eventAt(event), amount })
+    rows.push({ title, at, amount })
   }
   if (trialStartedAt) rows.push({ title: 'Free days started', at: trialStartedAt, amount: null })
   return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 }
 
-/** A shown event's time; one without a readable time makes the history unreadable. */
-function eventAt(event: WireRecord): string {
-  const at = instant(event.event_at)
-  if (at === null) throw new LiveBillingUnreadableError()
-  return at
+/** An event's time, or `null` when it is missing or unreadable. */
+function eventAt(event: WireRecord): string | null {
+  try {
+    return instant(event.event_at)
+  } catch {
+    return null
+  }
 }
 
 function historyTitle(event: WireRecord, events: WireRecord[]): string | null {
@@ -305,9 +322,9 @@ function historyTitle(event: WireRecord, events: WireRecord[]): string | null {
     case 'CANCELLATION_REQUESTED': return planStopped(event) ? 'Plan stopped' : 'AutoPay turned off'
     case 'SUBSCRIPTION_CANCELLED': {
       // A stopped plan's subscription ends at P; the stop already says so.
-      const ended = Date.parse(eventAt(event))
+      const ended = Date.parse(eventAt(event) ?? '')
       const stoppedFirst = events.some((other) => planStopped(other) && other.external_subscription_id === event.external_subscription_id
-        && Date.parse(eventAt(other)) <= ended)
+        && Date.parse(eventAt(other) ?? '') <= ended)
       return stoppedFirst ? null : 'AutoPay ended'
     }
     default: return null

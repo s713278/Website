@@ -7,7 +7,6 @@ import {
   ApiError,
   authService,
   configureApiClient,
-  isApiEnabled,
   liveBillingService,
   mapVendorContext,
   platformCategoriesService,
@@ -96,7 +95,7 @@ afterEach(() => {
   useAuthStore.getState().clearSession()
   useAuthStore.getState().setHydrated(false)
   vi.restoreAllMocks()
-  vi.unstubAllEnvs(); configureApiClient({ useApi: isApiEnabled() })
+  vi.unstubAllEnvs(); configureApiClient({ useApi: undefined })
 })
 
 describe('vendor order routes', () => {

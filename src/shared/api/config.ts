@@ -23,21 +23,20 @@ export function isApiEnabled(): boolean {
   return flag === 'true' || flag === '1'
 }
 
-let useApi = isApiEnabled()
+/** Unset means "follow VITE_USE_API". */
+let useApiOverride: boolean | undefined = undefined
 
 export { getApiBaseUrl }
 
 export function configureApiClient(partial: Partial<ClientConfig> = {}) {
-  if (partial.useApi !== undefined) useApi = partial.useApi
-  configurePackageClient({
-    baseURL: partial.baseURL,
-    timeoutMs: partial.timeoutMs,
-    onUnauthorized: partial.onUnauthorized,
-    onForbidden: partial.onForbidden,
-  })
+  const { useApi, ...transport } = partial
+  // Only an explicit key changes the mode; `useApi: undefined` returns to the env setting.
+  if ('useApi' in partial) useApiOverride = useApi
+  // Forward only what the caller passed: an omitted handler must not clear the current one.
+  configurePackageClient(transport)
   return getClientConfig()
 }
 
 export function getClientConfig(): ClientConfig {
-  return { ...getPackageClientConfig(), useApi }
+  return { ...getPackageClientConfig(), useApi: useApiOverride ?? isApiEnabled() }
 }

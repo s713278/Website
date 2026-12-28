@@ -9,21 +9,12 @@ import {
   CATALOG_IMPORT_TEMPLATE_FILENAME,
 } from '@/shared/api'
 import { AdminCatalogImportPage } from './AdminCatalogImportPage'
+import { deferred } from '@/test/deferred'
 
 const SAMPLE_CSV = [
   '\uFEFFcategory,product,qty,unit,price,mrp,description,sku_code',
   'Pickles & Podi,Amla Pickle,500,gr,200,220,Homemade amla pickle,AML-500',
 ].join('\n')
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
 
 let downloadTemplate: MockInstance<typeof adminCatalogImportService.downloadTemplate>
 let createObjectURL: ReturnType<typeof vi.fn<(obj: Blob | MediaSource) => string>>

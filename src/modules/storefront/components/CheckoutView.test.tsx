@@ -101,7 +101,7 @@ function reservedWindow() {
 
 describe('CheckoutView', () => {
   beforeEach(() => {
-    useAuthStore.setState({ user: customer })
+    useAuthStore.getState().applySession({ token: 'test-token', refreshToken: null, user: customer })
     useDeliveryAddressStore.setState({
       selectedId: 'addr-1',
       addresses: [
@@ -121,7 +121,7 @@ describe('CheckoutView', () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
-    useAuthStore.setState({ user: null })
+    useAuthStore.getState().clearSession()
     useDeliveryAddressStore.setState({ addresses: [], selectedId: null })
   })
 
@@ -314,6 +314,23 @@ describe('CheckoutView', () => {
       ).toBeTruthy()
       expect(screen.getByText('+91 9876543210')).toBeTruthy()
     })
+  })
+
+  it('fills a missing name from the saved profile when the address form opens', async () => {
+    useAuthStore
+      .getState()
+      .applySession({ token: 'test-token', refreshToken: null, user: { ...customer, name: '' } })
+    const read = vi
+      .spyOn(ordersService, 'getCustomerProfile')
+      .mockResolvedValue({ success: true, data: { name: 'Riddhi' } })
+    renderCheckout()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+
+    await waitFor(() => {
+      expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Riddhi')
+    })
+    expect(read).toHaveBeenCalledWith('42')
   })
 
   it('creates the order, then opens WhatsApp with the vendor message', async () => {

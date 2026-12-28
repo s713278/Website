@@ -77,7 +77,7 @@ describe('StorefrontStep in a vendor’s own setup', () => {
     expect(screen.getByText(/stay in this tab for preview only/)).toBeTruthy()
     expect(screen.getByText(/Could not load your saved banner/)).toBeTruthy()
 
-    choose(new File(['x'], 'logo.webp', { type: 'image/webp' }))
-    expect(screen.getByText('Choose a PNG, JPEG, or GIF image. Your previous image is unchanged.')).toBeTruthy()
+    choose(new File(['x'], 'logo.heic', { type: 'image/heic' }))
+    expect(screen.getByText('Choose a JPEG, PNG, WebP or GIF image. Your previous image is unchanged.')).toBeTruthy()
   })
 })

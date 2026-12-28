@@ -1,24 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BEARER, installFakeApi, signIn, uninstallFakeApi } from '@/test/fake-api'
 
 let live = true
-const apiGet = vi.fn()
-
 vi.mock('../mode', () => ({ isLiveApi: () => live }))
-
-vi.mock('@mithra/api-client', async () => {
-  const actual = await vi.importActual<typeof import('@mithra/api-client')>('@mithra/api-client')
-  return { ...actual, apiGet: (...args: unknown[]) => apiGet(...args) }
-})
 
 const { listVendorSubscriptions } = await import('./vendor-subscriptions.service')
 
+let server: ReturnType<typeof installFakeApi>
+
 beforeEach(() => {
   live = true
-  apiGet.mockReset()
+  server = installFakeApi()
+  signIn()
 })
 
 afterEach(() => {
-  vi.restoreAllMocks()
+  uninstallFakeApi()
+  vi.unstubAllGlobals()
 })
 
 describe('listVendorSubscriptions', () => {
@@ -30,11 +28,11 @@ describe('listVendorSubscriptions', () => {
     expect(new Set(page.subscriptions.map((subscription) => subscription.status))).toEqual(
       new Set(['PENDING', 'ACTIVE', 'DELETED', 'EXPIRED']),
     )
-    expect(apiGet).not.toHaveBeenCalled()
+    expect(server.get).not.toHaveBeenCalled()
   })
 
   it('uses the endpoint paging names and the signed-in vendor id supplied by its caller', async () => {
-    apiGet.mockResolvedValue({
+    server.get.mockResolvedValue({
       data: {
         result: [],
         page_number: 2,
@@ -47,9 +45,17 @@ describe('listVendorSubscriptions', () => {
 
     await listVendorSubscriptions('vendor-42', { page: 2, status: 'DELETED' })
 
-    expect(apiGet).toHaveBeenCalledWith(
+    expect(server.get).toHaveBeenCalledWith(
       '/v1/vendors/vendor-42/subs?page_number=2&page_size=10&status=DELETED',
     )
+    expect(server.requests[0].headers.Authorization).toBe(BEARER)
   })
 
+  it('omits the status filter when there is none', async () => {
+    server.get.mockResolvedValue({ data: { result: [] } })
+
+    await listVendorSubscriptions('vendor-42')
+
+    expect(server.get).toHaveBeenCalledWith('/v1/vendors/vendor-42/subs?page_number=0&page_size=10')
+  })
 })

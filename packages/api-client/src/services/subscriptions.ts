@@ -1,10 +1,14 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../client/http';
-import type { ApiEnvelope } from '../client/types';
+import type { ApiEnvelope, RequestConfig } from '../client/types';
+import type { operations } from '../schema';
 
 /** Vendor subscriptions (08) + SKU plans (10) + platform subscription plans */
 export const subscriptionsService = {
-  listByVendor: (vendorId: number | string) =>
-    apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}/subs`),
+  listByVendor: (
+    vendorId: number | string,
+    params?: operations['fetchSubsByVendorId']['parameters']['query'],
+    config?: Pick<RequestConfig, 'signal'>,
+  ) => apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}/subs`, { ...config, params }),
   createOnBehalf: (vendorId: number | string, body: Record<string, unknown>) =>
     apiPost<ApiEnvelope>(`/v1/vendors/${vendorId}/subs`, body),
   getById: (vendorId: number | string, subId: number | string) =>

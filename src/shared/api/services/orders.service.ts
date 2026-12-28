@@ -1,6 +1,5 @@
 import type { CartLine } from '@/modules/storefront/types'
 import { reverseGeocode as lookupAreaFromCoords } from '@/shared/lib/customer-location'
-import { apiGet, apiPatch, apiPost } from '../client'
 import { isLiveApi } from '../mode'
 import {
   asNumericId,
@@ -13,7 +12,7 @@ import {
   mapPlacedOrder,
   parseLocationParts,
 } from '../mappers/storefront-order'
-import type { ApiEnvelope } from '../types'
+import { ordersService as apiOrdersService, usersService, type OpenEnum } from '@mithra/api-client'
 
 export type CustomerOrderItem = {
   name: string
@@ -43,7 +42,7 @@ export type CustomerOrder = {
   storeId?: string
   storeName: string
   total: number
-  status: 'placed' | 'preparing' | 'on_the_way' | 'delivered' | string
+  status: OpenEnum<'placed' | 'preparing' | 'on_the_way' | 'delivered'>
   placedAt: string
   items: CustomerOrderItem[]
   addressId?: number
@@ -165,16 +164,13 @@ async function saveCheckoutAddress(
   input: PlaceOrderInput,
   setAsDefault = true,
 ) {
-  const path = `/v1/users/${userId}`
   const filled = await fillCheckoutAddress(input)
-  const saved = await apiPatch<ApiEnvelope<unknown>>(
-    path,
-    mapNameAndAddressRequest(filled),
-    { params: { setAsDefault } },
-  )
+  const saved = await usersService.patchProfile(userId, mapNameAndAddressRequest(filled), {
+    params: { setAsDefault },
+  })
   const fromSave = extractAddressId(saved)
   if (fromSave) return fromSave
-  const refreshed = await apiGet<ApiEnvelope<unknown>>(path)
+  const refreshed = await usersService.get(userId)
   return extractAddressId(refreshed)
 }
 
@@ -237,12 +233,18 @@ async function resolveAddressId(input: PlaceOrderInput): Promise<number | null> 
   const existing = asNumericId(input.addressId)
   if (existing) return existing
 
-  const profile = await apiGet<ApiEnvelope<unknown>>(`/v1/users/${userId}`)
+  const profile = await usersService.get(userId)
   const fromProfile = extractAddressId(profile)
   if (fromProfile) return fromProfile
 
   if (hasCheckoutPin(input)) return null
   return saveCheckoutAddress(userId, input)
+}
+
+/** The signed-in customer's saved profile, as the backend sends it; `null` in demo mode. */
+export async function getCustomerProfile(userId: string): Promise<unknown> {
+  if (!isLiveApi()) return null
+  return usersService.get(userId)
 }
 
 export async function placeOrder(input: PlaceOrderInput): Promise<CustomerOrder> {
@@ -294,7 +296,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<CustomerOrder>
     pickupSlot: input.pickupSlot,
   })
 
-  const res = await apiPost<ApiEnvelope<unknown>>('/v1/orders/from-cart', body)
+  const res = await apiOrdersService.createFromCart(body)
   const placed = mapPlacedOrder(res, {
     storeId: input.storeId,
     storeName: input.storeName,
@@ -370,9 +372,8 @@ export async function listMyOrdersPage(
   const existing = historyPageByKey.get(key)
   if (existing) return existing
 
-  const pending = apiGet<ApiEnvelope<unknown>>(`/v1/users/${userId}/orders/history/paged`, {
-    params: { page: pageNumber, size: pageSize },
-  })
+  const pending = apiOrdersService
+    .userHistoryPaged(userId, { page: pageNumber, size: pageSize })
     .then(mapCustomerOrderHistoryPage)
     .finally(() => {
       historyPageByKey.delete(key)
@@ -404,7 +405,8 @@ export async function getMyOrder(
   const existing = detailByKey.get(key)
   if (existing) return existing
 
-  const pending = apiGet<ApiEnvelope<unknown>>(`/v1/users/${uid}/orders/${oid}`)
+  const pending = apiOrdersService
+    .userOrderDetail(uid, oid)
     .then(mapCustomerOrderDetail)
     .finally(() => {
       detailByKey.delete(key)
@@ -414,6 +416,7 @@ export async function getMyOrder(
 }
 
 export const ordersService = {
+  getCustomerProfile,
   placeOrder,
   updateCustomerDeliveryAddress,
   listMyOrders,

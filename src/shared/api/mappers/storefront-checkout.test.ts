@@ -356,3 +356,20 @@ describe('formatDeliveryEstimate', () => {
     expect(formatDeliveryEstimate(['2026-09-26'])).toMatch(/^26 /)
   })
 })
+
+describe('payment options setup does not know', () => {
+  it('keeps every typed option with its label, default and details', () => {
+    const options = mapStorefrontCheckoutOptions({ data: { payment_options: [
+      { type: 'in_store_payment', label: 'Pay at the store', default: true },
+      { type: 'ONLINE', details: { account_holder_name: 'Asha' } },
+      { type: 'WALLET_PAY' },
+      { type: '  ' },
+    ] } })!.paymentOptions
+    expect(options.map(({ id, type, label, isDefault }) => [id, type, label, isDefault])).toEqual([
+      ['in_store_payment', 'IN_STORE_PAYMENT', 'Pay at the store', true],
+      ['online', 'ONLINE', 'UPI / Card / Net Banking', false],
+      ['wallet_pay', 'WALLET_PAY', 'Wallet pay', false],
+    ])
+    expect(options[1].details).toEqual({ accountHolderName: 'Asha' })
+  })
+})

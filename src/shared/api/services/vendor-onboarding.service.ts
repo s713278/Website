@@ -64,6 +64,7 @@ import {
   createDemoPlatformProduct,
   createDemoSizes,
   deleteDemoSize,
+  demoBusinessTypeRows,
   demoPlatformCategoryRows,
   demoPlatformProductRows,
   demoVendorCategories,
@@ -76,7 +77,9 @@ import {
 import { demoVendorContext, demoVendorStoreProfile } from '../fixtures/vendor-dashboard'
 import {
   demoCheckoutOptions,
+  demoGoLive,
   demoStorefront,
+  saveDemoBusinessType,
   saveDemoCheckoutOptions,
   saveDemoStorefront,
 } from '../fixtures/vendor-store-setup'
@@ -101,6 +104,10 @@ async function getBusinessTypes(
   params: BusinessTypeQuery = {},
   config: RequestOptions = {},
 ): Promise<ReferencePage<BusinessTypeReference>> {
+  if (!isLiveApi()) {
+    await demoRead(config.signal)
+    return mapBusinessTypePage(demoReferencePage(demoBusinessTypeRows(params), params))
+  }
   return mapBusinessTypePage(await apiCatalogService.getBusinessTypes(params, config))
 }
 
@@ -189,7 +196,13 @@ async function saveBusinessType(
   vendorId: number | string,
   input: BusinessTypeSaveInput,
 ): Promise<void> {
-  await apiVendorsService.updateBusinessType(vendorId, mapBusinessTypeRequest(input))
+  const body = mapBusinessTypeRequest(input)
+  if (!isLiveApi()) {
+    await demoDelay()
+    saveDemoBusinessType(vendorId, body)
+    return
+  }
+  await apiVendorsService.updateBusinessType(vendorId, body)
 }
 
 /** PATCH /v1/vendors/{vendor_id}/categories */
@@ -488,6 +501,11 @@ async function getVendorProfile(
 
 /** POST /v1/vendors/{vendor_id}/go-live — activates, then awaits admin approval. */
 async function goLive(vendorId: number | string): Promise<void> {
+  if (!isLiveApi()) {
+    await demoDelay()
+    demoGoLive(vendorId)
+    return
+  }
   await apiVendorsService.goLive(vendorId)
 }
 

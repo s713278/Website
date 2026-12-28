@@ -1,6 +1,7 @@
 import type {
   BusinessTypeReference,
   CategoryReference,
+  OpenEnum,
   ProductReference,
 } from '@/shared/api'
 
@@ -50,7 +51,9 @@ export type SchedulingStrategy =
   | 'PREDEFINED_DAYS'
   | 'INSTANT'
 export type ShippingStrategy = 'FLAT' | 'ORDER_AMOUNT_THRESHOLD'
-export type PaymentType = 'PRE_PAID' | 'ONLINE' | 'CASH_ON_DELIVERY'
+export type KnownPaymentType = 'PRE_PAID' | 'ONLINE' | 'CASH_ON_DELIVERY'
+/** A saved store can hold methods setup does not offer, such as `IN_STORE_PAYMENT`. */
+export type PaymentType = OpenEnum<KnownPaymentType>
 export type OtpDigits = [string, string, string, string]
 export type StorefrontThemePreset = 'WARM' | 'FRESH' | 'MINIMAL' | 'BOLD'
 export type StorefrontButtonShape = 'PILL' | 'ROUNDED' | 'SQUARE'
@@ -138,6 +141,8 @@ export type DeliveryDraft = {
 
 export type PaymentOptionDraft = {
   type: PaymentType
+  /** The backend's wording for a method setup does not offer, sent back on save. */
+  label?: string
   enabled: boolean
   isDefault: boolean
 }

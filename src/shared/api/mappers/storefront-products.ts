@@ -1,11 +1,6 @@
 import type { Product, ProductPage, ProductVariant, SkuType } from '@/modules/storefront/types'
 import { mapSkuMeasurement } from './sku-measurement'
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
+import { asRecord } from './wire-primitives'
 
 function httpUrl(value: unknown): string | undefined {
   return typeof value === 'string' && /^https?:\/\//.test(value) ? value : undefined
@@ -57,7 +52,7 @@ function formatSkuSizeLabel(raw: Record<string, unknown>): string {
   if (skuSize) return skuSize
 
   const skuVariant = typeof raw.sku_variant === 'string' ? raw.sku_variant.trim() : ''
-  if (skuVariant && /\d/.test(skuVariant) && !GENERIC_TYPE_LABELS.has(skuVariant.toUpperCase())) {
+  if (skuVariant && !GENERIC_TYPE_LABELS.has(skuVariant.toUpperCase())) {
     return skuVariant
   }
 
@@ -74,7 +69,7 @@ function formatSkuSizeLabel(raw: Record<string, unknown>): string {
   if (fromName) return fromName
 
   // API sometimes sends the full size in `unit` ("2 kg") without quantity_value.
-  if (measured.unit && /\d/.test(measured.unit)) return measured.unit
+  if (measured.unit && !GENERIC_TYPE_LABELS.has(measured.unit.toUpperCase())) return measured.unit
   return ''
 }
 

@@ -1,5 +1,5 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../client/http';
-import type { ApiEnvelope } from '../client/types';
+import type { ApiEnvelope, RequestConfig } from '../client/types';
 
 /** User profile (tag 05) + user subscriptions (tag 03) */
 export const usersService = {
@@ -7,8 +7,11 @@ export const usersService = {
   get: (userId: number | string) => apiGet<ApiEnvelope>(`/v1/users/${userId}`),
   update: (userId: number | string, body: Record<string, unknown>) =>
     apiPut<ApiEnvelope>(`/v1/users/${userId}`, body),
-  patchProfile: (userId: number | string, body: Record<string, unknown>) =>
-    apiPatch<ApiEnvelope>(`/v1/users/${userId}`, body),
+  patchProfile: (
+    userId: number | string,
+    body: Record<string, unknown>,
+    config?: Pick<RequestConfig, 'params' | 'signal'>,
+  ) => apiPatch<ApiEnvelope>(`/v1/users/${userId}`, body, config),
   updateMobile: (userId: number | string, body: Record<string, unknown>) =>
     apiPatch<ApiEnvelope>(`/v1/users/${userId}/mobile`, body),
   updateDeliveryInstructions: (userId: number | string, body: Record<string, unknown>) =>

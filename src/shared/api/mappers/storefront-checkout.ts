@@ -2,6 +2,9 @@
  * Customer checkout: GET /v1/vendors/{id}/checkout_options → storefront UI options.
  * Separate from vendor-onboarding's CheckoutOptionsSnapshot (wizard resume).
  */
+import { humanizeCode } from '@/shared/lib/humanize-code'
+import type { OpenEnum } from '@mithra/api-client'
+import { asRecord, readText as asString } from './wire-primitives'
 
 export type StorefrontCheckoutSlot = {
   id: string
@@ -14,7 +17,8 @@ export type StorefrontCheckoutSlot = {
 export type StorefrontCheckoutPayment = {
   id: string
   label: string
-  type: 'CASH_ON_DELIVERY' | 'ONLINE' | 'PRE_PAID'
+  /** The known methods, or any other type the backend sends. */
+  type: OpenEnum<'CASH_ON_DELIVERY' | 'ONLINE' | 'PRE_PAID'>
   isDefault?: boolean
     details?: {
     upiAccount?: string
@@ -59,18 +63,6 @@ export type StorefrontCheckoutOptions = {
   orderAcceptancePolicy: string | null
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
-
-function asString(value: unknown): string | null {
-  if (typeof value === 'string' && value.trim()) return value.trim()
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  return null
-}
-
 function asNumber(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value
   if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value)
@@ -100,13 +92,14 @@ function firstNumber(record: Record<string, unknown>, ...keys: string[]): number
 function paymentLabel(type: StorefrontCheckoutPayment['type']): string {
   if (type === 'CASH_ON_DELIVERY') return 'Cash on Delivery'
   if (type === 'PRE_PAID') return 'Pre-paid'
-  return 'UPI / Card / Net Banking'
+  if (type === 'ONLINE') return 'UPI / Card / Net Banking'
+  return humanizeCode(type)
 }
 
 function paymentId(type: StorefrontCheckoutPayment['type']): string {
   if (type === 'CASH_ON_DELIVERY') return 'cod'
   if (type === 'PRE_PAID') return 'prepaid'
-  return 'online'
+  return type.toLowerCase()
 }
 
 function mapSlotLabel(value: unknown): string | null {
@@ -305,7 +298,7 @@ export function mapStorefrontCheckoutOptions(payload: unknown): StorefrontChecko
     const row = asRecord(entry)
     if (!row) continue
     const type = asString(row.type)?.toUpperCase()
-    if (type !== 'CASH_ON_DELIVERY' && type !== 'ONLINE' && type !== 'PRE_PAID') continue
+    if (!type) continue
     const details = asRecord(row.details)
     const upiAccount =
       asString(details?.upi_account) ?? asString(details?.upiAccount) ?? asString(details?.upi_id)

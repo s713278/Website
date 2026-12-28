@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ordersService, type CustomerOrder } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import { OrdersPage } from './OrdersPage'
+import { deferred } from '@/test/deferred'
 
 afterEach(() => {
   cleanup()
@@ -24,14 +25,6 @@ function order(id: string, storeId = '273'): CustomerOrder {
     placedAt: '2026-09-25T00:00:00.000Z',
     items: [{ name: `Item ${id}`, qty: 1 }],
   }
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((res) => {
-    resolve = res
-  })
-  return { promise, resolve }
 }
 
 function signIn() {

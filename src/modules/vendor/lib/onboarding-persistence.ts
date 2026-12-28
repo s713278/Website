@@ -34,35 +34,8 @@ export type DraftReadResult =
   | { kind: 'unavailable' }
 
 const STEPS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-const FULFILLMENT_TYPES = new Set(['HOME_DELIVERY', 'STORE_PICKUP', 'BOTH'])
-const SCHEDULING_STRATEGIES = new Set([
-  'FIXED_WINDOW',
-  'CUSTOMER_SELECT_DATE',
-  'PREDEFINED_DAYS',
-  'INSTANT',
-])
-const SHIPPING_STRATEGIES = new Set(['FLAT', 'ORDER_AMOUNT_THRESHOLD'])
-const PAYMENT_TYPES = new Set(['PRE_PAID', 'CASH_ON_DELIVERY'])
-const WEEKDAYS = new Set([
-  'MONDAY',
-  'TUESDAY',
-  'WEDNESDAY',
-  'THURSDAY',
-  'FRIDAY',
-  'SATURDAY',
-  'SUNDAY',
-])
-const THEME_PRESETS = new Set(['WARM', 'FRESH', 'MINIMAL', 'BOLD'])
-const BUTTON_SHAPES = new Set(['PILL', 'ROUNDED', 'SQUARE'])
-const CARD_STYLES = new Set(['FLAT', 'SHADOW', 'BORDER'])
-
 function isRecord(value: unknown): value is UnknownRecord {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
-function hasOnlyKeys(value: UnknownRecord, keys: readonly string[]): boolean {
-  const allowed = new Set(keys)
-  return Object.keys(value).every((key) => allowed.has(key))
 }
 
 function isString(value: unknown): value is string {
@@ -89,6 +62,14 @@ function isReferenceId(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value !== 0
 }
 
+/**
+ * A value this build may not know yet. Unknown values and unknown keys are kept: only the
+ * shape setup reads is checked, so a newer build or backend never discards a draft.
+ */
+function isEnumValue(value: unknown): value is string {
+  return isString(value) && value.trim().length > 0
+}
+
 /** The pending marker is either absent or the literal `true`. Never `false`. */
 function isPendingMarker(value: unknown): value is true | undefined {
   return value === undefined || value === true
@@ -102,16 +83,69 @@ function isIsoDate(value: unknown): value is string {
   return isString(value) && value.length > 0 && !Number.isNaN(Date.parse(value))
 }
 
+/** Only `http:`/`https:` URLs and same-origin paths; `''` means no image. */
 function isSafeAssetUrl(value: unknown): value is string | null {
   if (value === null) return true
-  return isString(value) && !/^(?:blob|data):/i.test(value.trim())
+  if (!isString(value)) return false
+  const url = value.trim()
+  if (url === '') return true
+  // A browser drops tabs and newlines from a URL, which can turn a path into `//host`.
+  if (/[\t\n\r]/.test(url)) return false
+  if (url.startsWith('/')) return !/^\/[/\\]/.test(url)
+  return /^https?:\/\//i.test(url)
+}
+
+/**
+ * Nulls an `icon` or `imageUrl` that fails the rule above, so one bad value from an older draft
+ * does not discard the whole draft. `blob:` and `data:` are left for validation to reject.
+ */
+function withoutUnsafeAssets(entry: unknown): unknown {
+  if (Array.isArray(entry)) return entry.map(withoutUnsafeAssets)
+  if (!isRecord(entry)) return entry
+  const cleaned = { ...entry }
+  for (const key of ['icon', 'imageUrl']) {
+    const value = cleaned[key]
+    if (isString(value) && !/^(?:blob|data):/i.test(value.trim()) && !isSafeAssetUrl(value)) cleaned[key] = null
+  }
+  return cleaned
+}
+
+/** Cleans the catalog references only: other `icon` fields, such as badges, hold names. */
+function withCleanDraftAssets(draft: unknown): unknown {
+  if (!isRecord(draft)) return draft
+  const { business, categories, products } = draft
+  return {
+    ...draft,
+    ...(isRecord(business)
+      ? { business: { ...business, businessType: withoutUnsafeAssets(business.businessType) } }
+      : {}),
+    ...(categories === undefined ? {} : { categories: withoutUnsafeAssets(categories) }),
+    ...(products === undefined ? {} : { products: withoutUnsafeAssets(products) }),
+  }
+}
+
+function withCleanEnvelopeAssets(envelope: unknown): unknown {
+  if (!isRecord(envelope)) return envelope
+  const { draft, previewSnapshot, edits } = envelope
+  const cleaned: Record<string, unknown> = { ...envelope, draft: withCleanDraftAssets(draft) }
+  if (isRecord(previewSnapshot)) {
+    cleaned.previewSnapshot = { ...previewSnapshot, draft: withCleanDraftAssets(previewSnapshot.draft) }
+  }
+  if (isRecord(edits)) {
+    cleaned.edits = Object.fromEntries(Object.entries(edits).map(([field, entry]) => [
+      field,
+      (field === 'businessType' || field === 'categories' || field === 'products') && isRecord(entry) && 'saved' in entry
+        ? { ...entry, saved: withoutUnsafeAssets(entry.saved) }
+        : entry,
+    ]))
+  }
+  return cleaned
 }
 
 function isBusinessTypeReference(
   value: unknown,
 ): value is NonNullable<VendorOnboardingDraftV1['business']['businessType']> {
   return isRecord(value) &&
-    hasOnlyKeys(value, ['id', 'name', 'icon', 'displayOrder']) &&
     isReferenceId(value.id) &&
     isString(value.name) &&
     isSafeAssetUrl(value.icon) &&
@@ -122,7 +156,6 @@ function isCategoryReference(
   value: unknown,
 ): value is VendorOnboardingDraftV1['categories'][number] {
   return isRecord(value) &&
-    hasOnlyKeys(value, ['id', 'name', 'icon', 'businessTypeId', 'description', 'imageUrl', 'displayOrder', 'pending']) &&
     isReferenceId(value.id) &&
     isString(value.name) &&
     (value.icon === undefined || isSafeAssetUrl(value.icon)) &&
@@ -135,17 +168,6 @@ function isCategoryReference(
 
 function isSelectedProduct(value: unknown): value is SelectedProduct {
   return isRecord(value) &&
-    hasOnlyKeys(value, [
-      'id',
-      'name',
-      'description',
-      'icon',
-      'imageUrl',
-      'measurementId',
-      'measurementName',
-      'categoryId',
-      'pending',
-    ]) &&
     isReferenceId(value.id) &&
     isString(value.name) &&
     isNullableString(value.description) &&
@@ -159,21 +181,6 @@ function isSelectedProduct(value: unknown): value is SelectedProduct {
 
 function isDraftSku(value: unknown): value is DraftSku {
   return isRecord(value) &&
-    hasOnlyKeys(value, [
-      'id',
-      'productId',
-      'name',
-      'description',
-      'skuType',
-      'measurementType',
-      'unit',
-      'quantity',
-      'listPrice',
-      'salePrice',
-      'active',
-      'homeDelivery',
-      'storePickup',
-    ]) &&
     isString(value.id) &&
     isReferenceId(value.productId) &&
     isString(value.name) &&
@@ -191,64 +198,41 @@ function isDraftSku(value: unknown): value is DraftSku {
 }
 
 function isDelivery(value: unknown): value is DeliveryDraft {
-  if (!isRecord(value) || !hasOnlyKeys(value, [
-    'fulfillmentType',
-    // Setup no longer offers an order-acceptance choice and nothing reads the value, but a
-    // draft written before it was removed still carries the key, and an unknown key fails
-    // the whole draft — which would throw away a vendor's work. So it stays allowed and
-    // unvalidated. `toPersistedDraft` spreads `delivery`, so a draft that has the key goes
-    // on re-persisting it; accepted, because nothing reads it.
-    'orderAcceptancePolicy',
-    'schedulingStrategy',
-    'fixedWindow',
-    'customerSelectDate',
-    'predefinedDays',
-    'instant',
-    'shippingStrategy',
-    'shipping',
-    'slots',
-    'consentTitle',
-    'consentText',
-  ])) return false
-  if (!isString(value.fulfillmentType) || !FULFILLMENT_TYPES.has(value.fulfillmentType)) return false
-  if (!isString(value.schedulingStrategy) || !SCHEDULING_STRATEGIES.has(value.schedulingStrategy)) return false
-  if (!isString(value.shippingStrategy) || !SHIPPING_STRATEGIES.has(value.shippingStrategy)) return false
+  if (!isRecord(value)) return false
+  if (!isEnumValue(value.fulfillmentType) || !isEnumValue(value.schedulingStrategy) || !isEnumValue(value.shippingStrategy)) return false
 
   const fixed = value.fixedWindow
   const customer = value.customerSelectDate
   const predefined = value.predefinedDays
   const instant = value.instant
   const shipping = value.shipping
-  if (!isRecord(fixed) || !hasOnlyKeys(fixed, ['minDeliveryDays', 'maxDeliveryDays']) ||
+  if (!isRecord(fixed) ||
     !isFiniteNumber(fixed.minDeliveryDays) || !isFiniteNumber(fixed.maxDeliveryDays)) return false
-  if (!isRecord(customer) || !hasOnlyKeys(customer, ['minAdvanceBookingDays', 'maxAdvanceBookingDays', 'cutoffTime']) ||
+  if (!isRecord(customer) ||
     !isFiniteNumber(customer.minAdvanceBookingDays) || !isFiniteNumber(customer.maxAdvanceBookingDays) || !isString(customer.cutoffTime)) return false
-  if (!isRecord(predefined) || !hasOnlyKeys(predefined, ['days', 'maxOrdersPerDay']) ||
-    !Array.isArray(predefined.days) || !predefined.days.every((day) => isString(day) && WEEKDAYS.has(day)) ||
+  if (!isRecord(predefined) ||
+    !Array.isArray(predefined.days) || !predefined.days.every(isEnumValue) ||
     !isFiniteNumber(predefined.maxOrdersPerDay)) return false
-  if (!isRecord(instant) || !hasOnlyKeys(instant, ['minPrepTimeMinutes', 'maxPrepTimeMinutes', 'operatingUntil', 'orderCutoffTime']) ||
+  if (!isRecord(instant) ||
     !isFiniteNumber(instant.minPrepTimeMinutes) || !isFiniteNumber(instant.maxPrepTimeMinutes) ||
     !isString(instant.operatingUntil) || !isString(instant.orderCutoffTime)) return false
-  if (!isRecord(shipping) || !hasOnlyKeys(shipping, ['charge', 'freeDeliveryThreshold']) ||
+  if (!isRecord(shipping) ||
     !isFiniteNumber(shipping.charge) || !isFiniteNumber(shipping.freeDeliveryThreshold)) return false
   if (!Array.isArray(value.slots) || !value.slots.every((slot) =>
-    isRecord(slot) && hasOnlyKeys(slot, ['id', 'startTime', 'endTime']) &&
+    isRecord(slot) &&
     isString(slot.id) && isString(slot.startTime) && isString(slot.endTime))) return false
   return isString(value.consentTitle) && isString(value.consentText)
 }
 
 function isPayment(value: unknown): value is PaymentOptionDraft {
   return isRecord(value) &&
-    hasOnlyKeys(value, ['type', 'enabled', 'isDefault']) &&
-    isString(value.type) &&
-    PAYMENT_TYPES.has(value.type) &&
+    isEnumValue(value.type) &&
     isBoolean(value.enabled) &&
     isBoolean(value.isDefault)
 }
 
 function isTrustBadge(value: unknown): value is StorefrontBadgeDraft {
   return isRecord(value) &&
-    hasOnlyKeys(value, ['id', 'icon', 'title', 'subtitle', 'enabled']) &&
     isString(value.id) &&
     isString(value.icon) &&
     isString(value.title) &&
@@ -258,24 +242,6 @@ function isTrustBadge(value: unknown): value is StorefrontBadgeDraft {
 
 function isStorefront(value: unknown): value is StorefrontDraft {
   return isRecord(value) &&
-    hasOnlyKeys(value, [
-      'storeName',
-      'tagline',
-      'businessLocation',
-      'instagram',
-      'primaryColor',
-      'accentColor',
-      'backgroundColor',
-      'textColor',
-      'fontFamily',
-      'themePreset',
-      'buttonShape',
-      'cardStyle',
-      'welcomeMessage',
-      'announcementBar',
-      'heroBadges',
-      'trustStrip',
-    ]) &&
     isString(value.storeName) &&
     isString(value.tagline) &&
     isString(value.businessLocation) &&
@@ -285,9 +251,9 @@ function isStorefront(value: unknown): value is StorefrontDraft {
     isString(value.backgroundColor) &&
     isString(value.textColor) &&
     isString(value.fontFamily) &&
-    (value.themePreset === null || (isString(value.themePreset) && THEME_PRESETS.has(value.themePreset))) &&
-    isString(value.buttonShape) && BUTTON_SHAPES.has(value.buttonShape) &&
-    isString(value.cardStyle) && CARD_STYLES.has(value.cardStyle) &&
+    (value.themePreset === null || isEnumValue(value.themePreset)) &&
+    isEnumValue(value.buttonShape) &&
+    isEnumValue(value.cardStyle) &&
     isString(value.welcomeMessage) &&
     isString(value.announcementBar) &&
     Array.isArray(value.heroBadges) && value.heroBadges.every(isString) &&
@@ -295,7 +261,7 @@ function isStorefront(value: unknown): value is StorefrontDraft {
 }
 
 function isPublication(value: unknown): boolean {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['state', 'draftSlug', 'completedAt'])) return false
+  if (!isRecord(value)) return false
   if (value.state === 'draft') return value.draftSlug === null && value.completedAt === null
   return value.state === 'prototype-complete' && isString(value.draftSlug) &&
     value.draftSlug.length > 0 && isIsoDate(value.completedAt)
@@ -305,35 +271,21 @@ function isPublication(value: unknown): boolean {
 const PREVIOUS_DRAFT_VERSION = 4
 
 function isPersistedDraft(value: unknown, version: number = ONBOARDING_DRAFT_VERSION): value is PersistedOnboardingDraftV1 {
-  if (!isRecord(value) || !hasOnlyKeys(value, [
-    'version',
-    'currentStep',
-    'completedSteps',
-    'catalogSource',
-    'mobileVerified',
-    'business',
-    'categories',
-    'products',
-    'skus',
-    'delivery',
-    'payments',
-    'storefront',
-    'publication',
-  ])) return false
+  if (!isRecord(value)) return false
   if (value.version !== version || !isStep(value.currentStep)) return false
   if (!Array.isArray(value.completedSteps) || !value.completedSteps.every(isStep)) return false
   if (value.catalogSource !== 'account' && value.catalogSource !== 'sample') return false
   if (!isBoolean(value.mobileVerified)) return false
   // ownerName and contactPerson are no longer collected; drafts saved with them stay readable.
-  if (!isRecord(value.business) || !hasOnlyKeys(value.business, ['businessType', 'businessName', 'ownerName', 'contactPerson'])) return false
+  if (!isRecord(value.business)) return false
   if (value.business.businessType !== null && !isBusinessTypeReference(value.business.businessType)) return false
   if (!isString(value.business.businessName)) return false
   if (!Array.isArray(value.categories) || value.categories.length > ONBOARDING_CONFIG.maxPersistedCategories || !value.categories.every(isCategoryReference)) return false
   if (!Array.isArray(value.products) || !value.products.every(isSelectedProduct)) return false
   if (!Array.isArray(value.skus) || !value.skus.every(isDraftSku)) return false
   if (!isDelivery(value.delivery)) return false
-  if (!Array.isArray(value.payments) || value.payments.length !== PAYMENT_TYPES.size || !value.payments.every(isPayment)) return false
-  if (new Set(value.payments.map((payment) => payment.type)).size !== PAYMENT_TYPES.size) return false
+  if (!Array.isArray(value.payments) || !value.payments.every(isPayment)) return false
+  if (new Set(value.payments.map((payment) => payment.type)).size !== value.payments.length) return false
   if (!isStorefront(value.storefront) || !isPublication(value.publication)) return false
 
   const business = value.business as PersistedOnboardingDraftV1['business']
@@ -364,7 +316,6 @@ function isPersistedDraft(value: unknown, version: number = ONBOARDING_DRAFT_VER
 
 function isPreviewSnapshot(value: unknown, version: number): value is LocalPreviewSnapshotV1 {
   return isRecord(value) &&
-    hasOnlyKeys(value, ['slug', 'completedAt', 'draft']) &&
     isString(value.slug) &&
     isIsoDate(value.completedAt) &&
     isPersistedDraft(value.draft, version) &&
@@ -392,21 +343,9 @@ function isFieldEdits(value: unknown): value is FieldEdits {
   return isRecord(value) && Object.entries(value).every(([field, entry]) =>
     isDraftField(field) &&
     isRecord(entry) &&
-    hasOnlyKeys(entry, ['at', 'saved']) &&
     isFiniteNumber(entry.at) && entry.at >= 0 &&
     (!('saved' in entry) || isSavedValue(field, entry.saved)))
 }
-
-const ENVELOPE_KEYS = [
-  'version',
-  'revision',
-  'updatedAt',
-  'ownerId',
-  'furthestVisitedStep',
-  'editedSteps',
-  'draft',
-  'previewSnapshot',
-] as const
 
 /**
  * A stored envelope, or `null` when it cannot be read: unknown or damaged drafts are
@@ -420,11 +359,11 @@ const ENVELOPE_KEYS = [
  * changed, so its Step 9 records only the store name the account can show: the other details
  * count as saved. `hasLocalEdits` is read for the last time here.
  */
-export function parsePersistedEnvelope(value: unknown): VendorOnboardingPersistedEnvelopeV1 | null {
+export function parsePersistedEnvelope(stored: unknown): VendorOnboardingPersistedEnvelopeV1 | null {
+  const value = withCleanEnvelopeAssets(stored)
   if (!isRecord(value)) return null
   const previous = value.version === PREVIOUS_DRAFT_VERSION
   if (!previous && value.version !== ONBOARDING_DRAFT_VERSION) return null
-  if (!hasOnlyKeys(value, [...ENVELOPE_KEYS, previous ? 'hasLocalEdits' : 'edits'])) return null
   if (value.ownerId !== null && !isString(value.ownerId)) return null
   if (!Number.isSafeInteger(value.revision) || Number(value.revision) < 0) return null
   if (!isIsoDate(value.updatedAt) || !isStep(value.furthestVisitedStep)) return null
@@ -435,7 +374,7 @@ export function parsePersistedEnvelope(value: unknown): VendorOnboardingPersiste
   const version = Number(value.version)
   if (!isPersistedDraft(value.draft, version)) return null
   if (value.previewSnapshot !== null && !isPreviewSnapshot(value.previewSnapshot, version)) return null
-  if (!previous) return value as VendorOnboardingPersistedEnvelopeV1
+  if (!previous) return value as unknown as VendorOnboardingPersistedEnvelopeV1
 
   const snapshot = value.previewSnapshot as LocalPreviewSnapshotV1 | null
   const everyStep = value.editedSteps === undefined && value.hasLocalEdits !== false

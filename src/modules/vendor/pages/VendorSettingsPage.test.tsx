@@ -9,6 +9,7 @@ import type { StoreState, VendorStoreProfile } from '@/modules/vendor/types/dash
 import { apiErrorFromResponse, liveBillingService, vendorImagesService, vendorService } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import { VendorSettingsPage } from './VendorSettingsPage'
+import { deferred } from '@/test/deferred'
 
 beforeEach(() => {
   useAuthStore.getState().applySession({
@@ -76,16 +77,6 @@ function fileOfSize(name: string, type: string, size: number) {
   const file = new File(['x'], name, { type })
   Object.defineProperty(file, 'size', { value: size })
   return file
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason?: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
 }
 
 async function settle() {

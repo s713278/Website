@@ -53,8 +53,11 @@ export const vendorsService = {
 
   getProducts: (vendorId: number | string, config?: Pick<RequestConfig, 'signal'>) =>
     apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}/products`, { ...config, skipAuth: true }),
-  getProductSkus: (vendorId: number | string, config?: Pick<RequestConfig, 'signal' | 'params'>) =>
-    apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}/products/skus`, { ...config, skipAuth: true }),
+  /** Public by default; the vendor console passes `skipAuth: false` to read its own catalog. */
+  getProductSkus: (
+    vendorId: number | string,
+    config?: Pick<RequestConfig, 'signal' | 'params' | 'skipAuth'>,
+  ) => apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}/products/skus`, { skipAuth: true, ...config }),
   searchSkus: (
     vendorId: number | string,
     queryOrParams?: string | { keyword?: string; page_number?: number; page_size?: number },
@@ -90,7 +93,10 @@ export const vendorsService = {
     vendorId: number | string,
     body: components['schemas']['AssignProductsRequest'],
   ) => apiPatch<ApiEnvelope>(`/v1/vendors/${vendorId}/assign/products`, body),
-  unassignProducts: (vendorId: number | string, body: Record<string, unknown>) =>
+  unassignProducts: (
+    vendorId: number | string,
+    body: operations['unAssignProducts']['requestBody']['content']['application/json'],
+  ) =>
     apiPatch<ApiEnvelope>(`/v1/vendors/${vendorId}/delete/products`, body),
 
   createSku: (

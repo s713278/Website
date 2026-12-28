@@ -236,6 +236,7 @@ function toPaymentInput(
   return {
     options: draft.payments.map((option) => ({
       type: option.type,
+      ...(option.label ? { label: option.label } : {}),
       enabled: option.enabled,
       isDefault: option.isDefault,
     })),
@@ -579,12 +580,17 @@ async function persistCategories(
   draft: VendorOnboardingDraftV1,
   onAssigned: OnAssigned,
   onCreated: OnCreated,
-  cachedCategories?: VendorCategoryRef[],
+  cachedCategories: VendorCategoryRef[] | undefined,
+  isCurrent: () => boolean,
 ): Promise<void> {
   // Author any pending categories first, recording their platform ids into the draft before
   // the assign below ever runs. The assign then works on positive ids only.
-  const minted = await mintPendingEntries(draft, 4, onCreated)
+  const minted = await mintPendingEntries(draft, 4, (entry) => {
+    assertStoreCurrent(isCurrent)
+    onCreated(entry)
+  })
   const existing = cachedCategories ?? await vendorOnboardingService.getVendorCategories(vendorId)
+  assertStoreCurrent(isCurrent)
   const categoryIds = categoriesToAssign(
     minted.categories.map((category) => category.id),
     existing.map((category) => category.platformCategoryId),
@@ -592,6 +598,7 @@ async function persistCategories(
   // Nothing new to assign: skip the additive PATCH that would 417, and let Continue advance.
   if (!categoryIds.length) return
   await vendorOnboardingService.saveCategories(vendorId, categoryIds)
+  assertStoreCurrent(isCurrent)
   onAssigned({ categoryIds })
 }
 
@@ -600,9 +607,15 @@ type ProductPersistenceService = Pick<
   'getVendorProducts' | 'assignProducts'
 >
 
+function assertStoreCurrent(isCurrent: () => boolean): void {
+  if (!isCurrent()) {
+    throw new Error('Your active store changed. Reopen setup for this store before saving.')
+  }
+}
+
 /**
  * Whether the vendor signed in when this was called still is, with `vendorId` as their active
- * store: the owner check for a product or size save made from a vendor's own setup.
+ * store: the owner check for a save made from a vendor's own setup.
  */
 function signedInOwnerCheck(vendorId: string): () => boolean {
   const owner = useAuthStore.getState().user
@@ -740,11 +753,7 @@ export async function persistSkus(
   cachedProducts?: VendorProductRef[],
   isCurrent: () => boolean = signedInOwnerCheck(vendorId),
 ): Promise<void> {
-  const assertOwner = () => {
-    if (!isCurrent()) {
-      throw new Error('Your active store changed. Reopen setup for this store before saving.')
-    }
-  }
+  const assertOwner = () => assertStoreCurrent(isCurrent)
   assertOwner()
   const cachedIds = cachedProducts ? vendorProductIdByPlatformId(cachedProducts) : null
   const cacheCovers = cachedIds != null && [...draft.products.map((product) => product.id),
@@ -855,8 +864,8 @@ export async function persistSkus(
  * `onCreated` records each authored entry's platform id into the draft before it is
  * assigned; it is required for the same reason — dropping it would risk a duplicate mint.
  *
- * `isCurrent` is the owner check for Steps 5 and 6, the only steps that make one. Both default
- * to `signedInOwnerCheck`: the vendor signed in when the save starts, on that store.
+ * `isCurrent` is the owner check for Steps 3 to 8; Step 9 uses `imageOptions.isCurrent`. It
+ * defaults to `signedInOwnerCheck`: the vendor signed in when the save starts, on that store.
  */
 export async function persistStep(
   step: OnboardingStep,
@@ -869,11 +878,14 @@ export async function persistStep(
   imageOptions: ImageSaveOptions = {},
   isCurrent?: () => boolean,
 ): Promise<void> {
+  // Taken before any await, so it remembers who started the save.
+  const current = isCurrent ?? signedInOwnerCheck(vendorId)
   if (step === 3) {
     const businessType = draft.business.businessType
     if (!businessType) return
     // `name` holds the exact backend `type` value, not a display label.
     await vendorOnboardingService.saveBusinessType(vendorId, { businessType: businessType.name })
+    assertStoreCurrent(current)
     return
   }
 
@@ -883,15 +895,15 @@ export async function persistStep(
   // Each is diffed against this visit's current read when it holds one.
   if (step === 4) {
     return persistCategories(vendorId, draft, onAssigned, onCreated,
-      peekOnboardingResource(vendorId, 'categories')?.value)
+      peekOnboardingResource(vendorId, 'categories')?.value, current)
   }
   if (step === 5) {
     return persistProducts(vendorId, draft, onAssigned, onCreated, vendorOnboardingService,
-      peekOnboardingResource(vendorId, 'products')?.value, isCurrent)
+      peekOnboardingResource(vendorId, 'products')?.value, current)
   }
   if (step === 6) {
     return persistSkus(vendorId, draft, onAssigned, vendorOnboardingService, knownSkuIds,
-      peekOnboardingResource(vendorId, 'products')?.value, isCurrent)
+      peekOnboardingResource(vendorId, 'products')?.value, current)
   }
 
   // Steps 7 and 8 share one payload, and payment_options replaces the existing set,
@@ -902,6 +914,7 @@ export async function persistStep(
       toDeliveryInput(draft),
       toPaymentInput(draft, runtime),
     )
+    assertStoreCurrent(current)
     return
   }
 

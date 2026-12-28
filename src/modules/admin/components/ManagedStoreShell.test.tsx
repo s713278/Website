@@ -10,7 +10,6 @@ import { clearVendorHeaderHint, readVendorHeaderHint } from '@/modules/vendor/st
 import {
   ApiError,
   configureApiClient,
-  isApiEnabled,
   liveBillingService,
   mapVendorContext,
   vendorOnboardingService,
@@ -116,7 +115,7 @@ afterEach(() => {
   useAuthStore.getState().clearSession()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
-  configureApiClient({ useApi: isApiEnabled() })
+  configureApiClient({ useApi: undefined })
 })
 
 describe('ManagedStoreShell chrome and isolation', () => {

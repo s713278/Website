@@ -33,6 +33,7 @@ export {
 export type {
   ApiEnvelope,
   AuthTokensResponse,
+  OpenEnum,
   ApiErrorKind,
   ApiErrorLogger,
   HttpMethod,
@@ -131,12 +132,16 @@ export { useApiError } from './useApiError'
 /** Domain services — single access point for the app */
 export * from './services'
 
-export { mapVendorBillingStatus, rupeesToMinorPaise, VendorBillingUnavailableError } from './mappers/vendor-billing'
+/** Live API billing: `liveBillingService` (from `./services`) and the readers of its payloads. */
 export { LiveBillingUnreadableError, confirmingLiveBilling, mapLiveBilling, mapLiveBillingHistory, mapLiveCheckout, mapLiveLatestPayment, mapLivePlanName, mapLiveTrialEnd, mapLiveTrialStart } from './mappers/live-billing'
 export type { LiveBillingHistoryRow, LiveBillingPlan, LiveBillingView, LiveLatestPayment } from './mappers/live-billing'
-export type { BillingAction, BillingCheckoutAttempt, BillingSource, SimulatedCancellationStep, SimulatedRenewalStep, VendorBillingService, VendorBillingStatus } from './services/vendor-billing.service'
+
+/**
+ * Demo and preview billing only (the Plan page in Demo Mode and `/dev/vendor-billing`).
+ * Nothing below reads or changes Live API billing.
+ */
+export type { BillingCheckoutAttempt, SimulatedCancellationStep, SimulatedRenewalStep, VendorBillingService, VendorBillingStatus } from './services/vendor-billing.service'
 export { billingFixtureVendorId, createVendorBillingMockService } from './services/vendor-billing-fixture.service'
-export type { BillingFixtureScenario } from './services/vendor-billing-fixture.service'
 export { billingFailure } from './services/vendor-billing-error'
 export { createVendorBillingPreviewService } from './services/vendor-billing-preview.service'
 export { createVendorBillingContextService } from './services/vendor-billing-context.service'

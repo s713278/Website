@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { ApiError, configureApiClient, vendorOnboardingService } from '@/shared/api'
 import { createEmptyOnboardingDraft } from '../data/onboarding-defaults'
 import type {
   DraftCategory,
@@ -7,7 +8,7 @@ import type {
   VendorOnboardingDraftV1,
 } from '../types/onboarding'
 import { PENDING_ID_BASE } from './onboarding-pending-id'
-import { applyCreatedEntry, type CreatedCatalogEntry } from './onboarding-sync'
+import { applyCreatedEntry, persistStep, type CreatedCatalogEntry } from './onboarding-sync'
 
 /**
  * The write machinery for authored catalog entries. These prove the one ordering the whole
@@ -15,30 +16,9 @@ import { applyCreatedEntry, type CreatedCatalogEntry } from './onboarding-sync'
  * follows, so a create-then-failed-assign leaves one entry a retry adopts, never a duplicate.
  */
 
-const service = vi.hoisted(() => ({
-  createCategory: vi.fn(),
-  createProduct: vi.fn(),
-  getCategories: vi.fn(),
-  getVendorCategories: vi.fn(),
-  saveCategories: vi.fn(),
-  getVendorProducts: vi.fn(),
-  assignProducts: vi.fn(),
-}))
-
-vi.mock('@/shared/api', () => ({
-  isLiveApi: () => true,
-  getErrorMessage: (error: unknown, fallback: string) =>
-    error instanceof Error ? error.message : fallback,
-  isApiError: (error: unknown): error is { status: number } =>
-    typeof error === 'object' && error !== null && 'status' in error,
-  vendorProductIdByPlatformId: () => new Map(),
-  vendorOnboardingService: service,
-}))
-
-// Imported after the mock is registered so it binds to the mocked service.
-const { persistStep } = await import('./onboarding-sync')
-
 const runtime = {} as OnboardingRuntimeState
+/** The store being saved stays the current one; `onboarding-sync.test.ts` covers the rest. */
+const stillCurrent = () => true
 
 function pendingCategory(id: number, overrides: Partial<DraftCategory> = {}): DraftCategory {
   return { id, name: 'Bakery', businessTypeId: 7, description: 'Fresh', imageUrl: null, displayOrder: null, pending: true, ...overrides }
@@ -46,6 +26,10 @@ function pendingCategory(id: number, overrides: Partial<DraftCategory> = {}): Dr
 
 function pendingProduct(id: number, categoryId: number, overrides: Partial<SelectedProduct> = {}): SelectedProduct {
   return { id, name: 'Sourdough', description: null, imageUrl: null, measurementId: 3, measurementName: 'Loaf', categoryId, pending: true, ...overrides }
+}
+
+function categoryPage(...items: DraftCategory[]) {
+  return { items, pageNumber: 0, pageSize: 200, totalElements: items.length, totalPages: 1, lastPage: true }
 }
 
 /**
@@ -64,8 +48,27 @@ function fakeStore(initial: VendorOnboardingDraftV1) {
   }
 }
 
+type Service = typeof vendorOnboardingService
+type Stubbed =
+  | 'createCategory' | 'createProduct' | 'getCategories' | 'getVendorCategories' | 'saveCategories' | 'getVendorProducts' | 'assignProducts'
+let service: { [K in Stubbed]: MockInstance<Service[K]> }
+
 beforeEach(() => {
-  vi.clearAllMocks()
+  configureApiClient({ useApi: true })
+  service = {
+    createCategory: vi.spyOn(vendorOnboardingService, 'createCategory'),
+    createProduct: vi.spyOn(vendorOnboardingService, 'createProduct'),
+    getCategories: vi.spyOn(vendorOnboardingService, 'getCategories'),
+    getVendorCategories: vi.spyOn(vendorOnboardingService, 'getVendorCategories'),
+    saveCategories: vi.spyOn(vendorOnboardingService, 'saveCategories'),
+    getVendorProducts: vi.spyOn(vendorOnboardingService, 'getVendorProducts'),
+    assignProducts: vi.spyOn(vendorOnboardingService, 'assignProducts'),
+  }
+})
+
+afterEach(() => {
+  configureApiClient({ useApi: undefined })
+  vi.restoreAllMocks()
 })
 
 describe('persistStep step 4 — authoring categories', () => {
@@ -87,7 +90,7 @@ describe('persistStep step 4 — authoring categories', () => {
     await persistStep(4, 'v1', store.draft, runtime, () => {}, (entry) => {
       order.push('record')
       store.record(entry)
-    })
+    }, [], {}, stillCurrent)
 
     expect(service.createCategory).toHaveBeenCalledWith({ name: 'Bakery', description: 'Fresh' })
     // The ordering the feature turns on: recorded before it is assigned.
@@ -108,7 +111,7 @@ describe('persistStep step 4 — authoring categories', () => {
     const record = (entry: CreatedCatalogEntry) => store.record(entry)
 
     // First Continue: create succeeds, assign fails.
-    await expect(persistStep(4, 'v1', store.draft, runtime, () => {}, record)).rejects.toThrow('assign failed')
+    await expect(persistStep(4, 'v1', store.draft, runtime, () => {}, record, [], {}, stillCurrent)).rejects.toThrow('assign failed')
     expect(service.createCategory).toHaveBeenCalledTimes(1)
     expect(store.draft.categories).toHaveLength(1)
     expect(store.draft.categories[0].id).toBe(5001)
@@ -116,15 +119,15 @@ describe('persistStep step 4 — authoring categories', () => {
 
     // Retry: the entry is no longer pending, so it is assigned — never minted a second time.
     service.saveCategories.mockResolvedValue(undefined)
-    await persistStep(4, 'v1', store.draft, runtime, () => {}, record)
+    await persistStep(4, 'v1', store.draft, runtime, () => {}, record, [], {}, stillCurrent)
     expect(service.createCategory).toHaveBeenCalledTimes(1)
     expect(store.draft.categories).toHaveLength(1)
     expect(service.saveCategories).toHaveBeenLastCalledWith('v1', [5001])
   })
 
   it('recovers from a 409 by adopting the existing platform category', async () => {
-    service.createCategory.mockRejectedValue({ status: 409 })
-    service.getCategories.mockResolvedValue({ items: [{ id: 7777, name: 'Bakery' }] })
+    service.createCategory.mockRejectedValue(new ApiError('Already exists', 409))
+    service.getCategories.mockResolvedValue(categoryPage({ ...pendingCategory(7777), pending: undefined }))
     service.getVendorCategories.mockResolvedValue([])
     service.saveCategories.mockResolvedValue(undefined)
     const store = fakeStore({
@@ -132,7 +135,7 @@ describe('persistStep step 4 — authoring categories', () => {
       categories: [pendingCategory(PENDING_ID_BASE)],
     })
 
-    await persistStep(4, 'v1', store.draft, runtime, () => {}, (entry) => store.record(entry))
+    await persistStep(4, 'v1', store.draft, runtime, () => {}, (entry) => store.record(entry), [], {}, stillCurrent)
 
     expect(service.getCategories).toHaveBeenCalledWith({ pageSize: 200 })
     expect(store.draft.categories[0].id).toBe(7777)
@@ -140,15 +143,15 @@ describe('persistStep step 4 — authoring categories', () => {
   })
 
   it('propagates a 409 that resolves to no existing category', async () => {
-    service.createCategory.mockRejectedValue({ status: 409 })
-    service.getCategories.mockResolvedValue({ items: [] })
+    service.createCategory.mockRejectedValue(new ApiError('Already exists', 409))
+    service.getCategories.mockResolvedValue(categoryPage())
     const store = fakeStore({
       ...createEmptyOnboardingDraft(),
       categories: [pendingCategory(PENDING_ID_BASE)],
     })
 
     await expect(
-      persistStep(4, 'v1', store.draft, runtime, () => {}, (entry) => store.record(entry)),
+      persistStep(4, 'v1', store.draft, runtime, () => {}, (entry) => store.record(entry), [], {}, stillCurrent),
     ).rejects.toBeTruthy()
     expect(service.saveCategories).not.toHaveBeenCalled()
   })

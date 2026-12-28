@@ -2,8 +2,10 @@ import {
   getProfile as apiGetProfile,
   refreshAccessToken,
   requestOtp as apiRequestOtp,
+  signOut as apiSignOut,
   unwrapData,
   verifyOtp as apiVerifyOtp,
+  type ApiEnvelope,
 } from '@mithra/api-client'
 import type { SignInScreenRole, User, UserRole, VendorMembership } from '@/shared/types'
 import {
@@ -14,17 +16,10 @@ import {
   type LoginInput,
   type RegisterInput,
 } from '@/shared/auth/api/demo-auth'
-import { apiPost } from '../client'
 import { toApiError } from '../errors'
 import { mapVendorOnboardingProgress, type VendorContext } from '../mappers/vendor-onboarding'
 import { isLiveApi } from '../mode'
-import {
-  clearTokens,
-  getAccessToken,
-  getRefreshToken,
-  parseTokenResponse,
-  setTokens,
-} from '../tokens'
+import { clearTokens, parseTokenResponse, setTokens } from '../tokens'
 
 export type { LoginInput, RegisterInput, AuthSession }
 export { DEMO_CREDENTIALS }
@@ -140,7 +135,7 @@ const credentialRefusalHandlers = new Set<() => void>()
 /**
  * Run cleanup when a verification is refused *after* the backend accepted the request.
  *
- * `verifyOtp` clears the api-client token store on those paths, but the app's identity
+ * `verifyOtp` clears any stored tokens on those paths, but the app's identity
  * remains in Zustand and under `md-auth` until clearSession runs. Clear both so the UI
  * cannot keep presenting an identity whose verification was refused.
  *
@@ -287,12 +282,9 @@ export async function requestOtp(input: OtpRequestInput) {
 /**
  * POST /v1/auth/verify-otp via @mithra/api-client.
  *
- * The package-level call stores whatever tokens come back *before* this function can
- * judge the response, so every refusal below has to undo that. Leaving them would put a
- * live bearer credential in `localStorage` for a login the app deliberately rejected —
- * and when a vendor was already signed in and is changing their number, it would leave
- * the refused number's token sitting under the first vendor's still-persisted user.
- * Tokens are only ever adopted into a session by `applySession()`.
+ * Nothing is stored here: tokens are adopted into a session only by `applySession()`, after
+ * the checks below pass. A refusal also clears the tokens of any session already signed in,
+ * so a refused number change signs the vendor out.
  */
 export async function verifyOtp(input: OtpVerifyInput): Promise<OtpAuthSession> {
   const mobile = digitsPhone(input.phone)
@@ -353,13 +345,7 @@ export async function verifyOtp(input: OtpVerifyInput): Promise<OtpAuthSession> 
       signInVendors: vendors,
     }
   } catch (error) {
-    // No session is being created, so nothing may keep the credentials the package just
-    // wrote. Any prior session's tokens are already gone — overwritten by that same
-    // write — so the caller is signed out either way; that is the safe direction.
-    //
-    // This covers every post-response refusal, not just `AuthSessionError`: a success
-    // envelope with no recognizable access token lands here too, and it has written
-    // credentials just the same.
+    // Fail closed: every post-response refusal ends any prior session too.
     clearTokens()
     notifyCredentialsRefused()
     throw error
@@ -394,19 +380,21 @@ export async function register(input: RegisterInput): Promise<AuthSession> {
   return session
 }
 
-export async function getProfile<T = User>() {
+export async function getProfile<T = User>(): Promise<ApiEnvelope<T>> {
+  // Demo mode holds no account on any server; the profile answers with no data.
+  if (!isLiveApi()) {
+    await demoDelay()
+    return { success: true, status: 200 }
+  }
   return apiGetProfile<T>()
 }
 
 export async function signOut() {
-  try {
-    const refresh = getRefreshToken()
-    if (getAccessToken() || refresh) {
-      await apiPost('/v1/auth/signout', { refresh_token: refresh }, { skipRefresh: true })
-    }
-  } finally {
+  if (!isLiveApi()) {
     clearTokens()
+    return
   }
+  await apiSignOut()
 }
 
 export const authService = {

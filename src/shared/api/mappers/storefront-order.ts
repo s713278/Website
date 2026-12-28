@@ -3,6 +3,12 @@
  * Only documented OpenAPI fields — do not invent keys.
  */
 
+import type { OpenEnum } from '@mithra/api-client'
+import { asRecord, readText as asString } from './wire-primitives'
+
+/** The two documented slots; a store's own slot label is sent as written. */
+export type PickupSlot = OpenEnum<'Morning' | 'Evening'>
+
 export type CreateOrderFromCartBody = {
   vendor_id: number
   delivery_method: 'HOME_DELIVERY' | 'STORE_PICKUP' | 'BOTH'
@@ -10,7 +16,7 @@ export type CreateOrderFromCartBody = {
   delivery_date?: string
   order_timing_type?: 'INSTANT' | 'FIXED_WINDOW' | 'CUSTOMER_SELECT_DATE' | 'PREDEFINED_DAYS'
   pickup_address_id?: number
-  pickup_slot?: 'Morning' | 'Evening'
+  pickup_slot?: PickupSlot
   payment_type_id?: number
   clear_cart?: boolean
   notes?: string
@@ -27,18 +33,6 @@ export type PlaceOrderDraft = {
   notes?: string | null
    pickupAddressId?: string | number | null
    pickupSlot?: string | null
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
-
-function asString(value: unknown): string | null {
-  if (typeof value === 'string' && value.trim()) return value.trim()
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  return null
 }
 
 export function asNumericId(value: unknown): number | null {
@@ -92,13 +86,12 @@ function timingType(
     : undefined
 }
 
-function pickupSlot(value: string | null | undefined): 'Morning' | 'Evening' | undefined {
+function pickupSlot(value: string | null | undefined): PickupSlot | undefined {
   const slot = value?.trim()
-  if (slot === 'Morning' || slot === 'Evening') return slot
   const upper = slot?.toUpperCase()
   if (upper === 'MORNING') return 'Morning'
   if (upper === 'EVENING') return 'Evening'
-  return undefined
+  return slot || undefined
 }
 
 export type CheckoutAddressDraft = {

@@ -1192,6 +1192,80 @@ describe('savedResources', () => {
   })
 })
 
+describe('a save for a store that is no longer current', () => {
+  const runtime = createEmptyRuntimeState()
+  const gone = /active store changed/
+  const category = (id: number) => ({
+    id, name: 'Juices', businessTypeId: 7, description: null, imageUrl: null, displayOrder: 1,
+  })
+  const pending = (id: number) => ({ ...category(id), pending: true as const })
+  const checkoutDraft = () => draftWith({})
+
+  let current = true
+  const isCurrent = () => current
+  const leave = async () => { current = false }
+
+  beforeEach(() => { current = true })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  const run = (step: 3 | 4 | 7 | 8, draftToSave: VendorOnboardingDraftV1, onAssigned = vi.fn(), onCreated = vi.fn()) =>
+    persistStep(step, '77', draftToSave, runtime, onAssigned, onCreated, [], {}, isCurrent)
+
+  it('fails Step 3 when the store changes during the business type save', async () => {
+    vi.spyOn(vendorOnboardingService, 'saveBusinessType').mockImplementation(leave)
+    const draftToSave = draftWith({})
+    draftToSave.business.businessType = { id: 7, name: 'Grocery', icon: null, displayOrder: 1 }
+
+    await expect(run(3, draftToSave)).rejects.toThrow(gone)
+  })
+
+  it.each([7, 8] as const)('fails Step %i when the store changes during the checkout save', async (step) => {
+    vi.spyOn(vendorOnboardingService, 'saveCheckoutOptions').mockImplementation(leave)
+
+    await expect(run(step, checkoutDraft())).rejects.toThrow(gone)
+  })
+
+  it('records no created category and creates no more once the store changes', async () => {
+    const create = vi.spyOn(vendorOnboardingService, 'createCategory')
+      .mockImplementation(async () => { current = false; return 5001 })
+    const assign = vi.spyOn(vendorOnboardingService, 'saveCategories').mockResolvedValue(undefined)
+    const onCreated = vi.fn()
+
+    await expect(run(4, draftWith({ categories: [pending(PENDING_ID_BASE), pending(PENDING_ID_BASE - 1)] }), vi.fn(), onCreated))
+      .rejects.toThrow(gone)
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(onCreated).not.toHaveBeenCalled()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('assigns nothing when the store changes while the account’s categories are read', async () => {
+    vi.spyOn(vendorOnboardingService, 'getVendorCategories').mockImplementation(async () => { current = false; return [] })
+    const assign = vi.spyOn(vendorOnboardingService, 'saveCategories').mockResolvedValue(undefined)
+
+    await expect(run(4, draftWith({ categories: [category(10)] }))).rejects.toThrow(gone)
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('reports no assignment when the store changes during the category save', async () => {
+    vi.spyOn(vendorOnboardingService, 'getVendorCategories').mockResolvedValue([])
+    vi.spyOn(vendorOnboardingService, 'saveCategories').mockImplementation(leave)
+    const onAssigned = vi.fn()
+
+    await expect(run(4, draftWith({ categories: [category(10)] }), onAssigned)).rejects.toThrow(gone)
+    expect(onAssigned).not.toHaveBeenCalled()
+  })
+
+  it('checks the signed-in vendor when no owner check is supplied', async () => {
+    useAuthStore.getState().applySession({
+      user: vendorUser('77'), token: 'test-access-token', refreshToken: 'test-refresh-token',
+    })
+    vi.spyOn(vendorOnboardingService, 'saveCheckoutOptions')
+      .mockImplementation(async () => { useAuthStore.getState().clearSession() })
+
+    await expect(persistStep(7, '77', checkoutDraft(), runtime, vi.fn(), vi.fn())).rejects.toThrow(gone)
+  })
+})
+
 describe('catalog saves in an administrator session', () => {
   const vendorProduct = {
     vendorProductId: 900, platformProductId: 31, platformCategoryId: 10, name: 'Orange Juice', measurementId: null,

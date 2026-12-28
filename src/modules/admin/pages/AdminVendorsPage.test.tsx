@@ -5,17 +5,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { platformVendorsService, type PlatformPage, type PlatformVendorRow } from '@/shared/api'
 import { AdminVendorsPage } from './AdminVendorsPage'
+import { deferred } from '@/test/deferred'
 
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
 })
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((res) => { resolve = res })
-  return { promise, resolve }
-}
 
 function pageOf(items: PlatformVendorRow[], extra: Partial<PlatformPage<PlatformVendorRow>> = {}): PlatformPage<PlatformVendorRow> {
   return { items, page: 0, pageSize: 10, totalElements: items.length, totalPages: 1, ...extra }

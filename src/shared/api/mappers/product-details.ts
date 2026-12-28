@@ -1,9 +1,6 @@
 import { unwrapData } from '@mithra/api-client'
 import type { ProductDetails, ProductDetailsChanges, ProductFeature } from '@/shared/types/product-details'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isRecord } from './wire-primitives'
 
 /** Features hold free JSON; a non-string detail is shown as its JSON text rather than dropped. */
 function detailText(value: unknown): string {

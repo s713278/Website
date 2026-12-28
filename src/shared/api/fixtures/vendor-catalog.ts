@@ -39,6 +39,22 @@ function sorted<T extends { id: number; name: string }>(items: T[], { sortBy, so
 
 /* --- Platform catalog ---------------------------------------------------- */
 
+/** The business types the sample categories name. */
+export function demoBusinessTypes(): { id: number; name: string }[] {
+  const names = new Map<number, string>()
+  for (const { business_type_id, business_type } of DEMO_PLATFORM_CATEGORIES) {
+    if (business_type_id !== null && business_type !== null) names.set(business_type_id, business_type)
+  }
+  return [...names].map(([id, name]) => ({ id, name }))
+}
+
+export function demoBusinessTypeRows(query: Sort & { keyword?: string } = {}) {
+  consumeDemoFailure()
+  const keyword = query.keyword?.trim().toLowerCase() ?? ''
+  const matches = demoBusinessTypes().filter((type) => type.name.toLowerCase().includes(keyword))
+  return sorted(matches, query).map(({ id, name }) => ({ id, type: name, icon: null, display_order: id }))
+}
+
 /** Every platform category. The endpoint has no keyword filter. */
 export function demoPlatformCategoryRows(sort: Sort = {}) {
   consumeDemoFailure()

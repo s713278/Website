@@ -43,10 +43,15 @@ export function AppProviders({ children }: { children: ReactNode }) {
     })
 
     configureApiClient({
-      // Failed refresh → clear local session + cart mirror (no server signout / no logout loop)
+      // Failed refresh → clear local session, cart mirror and cached vendor reads (no server
+      // signout / no logout loop). The onboarding draft is kept: only signing out drops it.
       onUnauthorized: () => {
         useAuthStore.getState().clearSession()
         clearCustomerSessionCaches()
+        invalidateOnboardingResources()
+        invalidateVendorContext()
+        invalidateMeasurementCatalog()
+        clearVendorHeaderHint()
       },
       // 403 → authenticated but not permitted for this resource. The session is still
       // valid, so keep it and let the feature decide what to show; signing out here

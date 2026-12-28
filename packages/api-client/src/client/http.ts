@@ -4,7 +4,7 @@ import axios, {
   type AxiosRequestConfig,
   type InternalAxiosRequestConfig,
 } from 'axios';
-import { getClientConfig } from './config';
+import { getClientConfig, getClientConfigVersion } from './config';
 import { ApiError, assertApiSuccess, toApiError } from './errors';
 import { refreshAccessToken } from './refresh';
 import { getAccessToken, getRefreshToken, isAccessTokenExpired } from './tokens';
@@ -14,9 +14,15 @@ type RetryConfig = InternalAxiosRequestConfig & {
   _retry?: boolean;
   skipAuth?: boolean;
   skipRefresh?: boolean;
+  timeoutMs?: number;
 };
 
+/** A 5 MB photo on a slow mobile uplink does not fit the ordinary timeout. */
+const UPLOAD_TIMEOUT_MS = 60_000;
+
 let http: AxiosInstance | null = null;
+/** Config version `http` was built from. */
+let httpVersion = -1;
 
 function createHttp(): AxiosInstance {
   const { baseURL, timeoutMs } = getClientConfig();
@@ -34,7 +40,9 @@ function createHttp(): AxiosInstance {
       const headers = AxiosHeaders.from(config.headers ?? {});
       headers.delete('Content-Type');
       config.headers = headers;
+      if (config.timeout) config.timeout = Math.max(config.timeout, UPLOAD_TIMEOUT_MS);
     }
+    if (config.timeoutMs !== undefined) config.timeout = config.timeoutMs;
 
     if (!config.skipAuth) {
       let token = getAccessToken();
@@ -70,7 +78,7 @@ function createHttp(): AxiosInstance {
 
       if (status === 401 && !original.skipAuth && !original.skipRefresh && !original._retry) {
         original._retry = true;
-        let token: string | null = null;
+        let token: string | null;
         try {
           token = await refreshAccessToken();
         } catch (refreshError) {
@@ -100,20 +108,25 @@ function createHttp(): AxiosInstance {
 
 /** Lazily (re)build axios when configureApiClient changes base URL */
 export function getHttp(): AxiosInstance {
-  if (!http) http = createHttp();
+  if (!http || httpVersion !== getClientConfigVersion()) {
+    http = createHttp();
+    httpVersion = getClientConfigVersion();
+  }
   return http;
 }
 
 export function resetHttpClient() {
   http = null;
+  httpVersion = -1;
 }
 
 function withFlags(config?: RequestConfig): AxiosRequestConfig {
-  const next: AxiosRequestConfig & { skipAuth?: boolean; skipRefresh?: boolean } = {
+  const next: AxiosRequestConfig & Pick<RequestConfig, 'skipAuth' | 'skipRefresh' | 'timeoutMs'> = {
     params: config?.params,
     signal: config?.signal,
     skipAuth: config?.skipAuth,
     skipRefresh: config?.skipRefresh,
+    timeoutMs: config?.timeoutMs,
   };
   if (config?.headers) {
     next.headers = config.headers;
