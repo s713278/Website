@@ -128,6 +128,9 @@ Five rules, each with its reason:
    focus moves and observers built in passive effects can land after it. Assert them inside
    `waitFor`, or the test passes on an idle machine and fails under load.
 
+ESLint enforces part of rules 2 and 4 in test files: `npm run lint` rejects `vi.mock('@/shared/api')`
+and `useAuthStore.setState()`.
+
 ## Controlling response order
 
 Effect-lifecycle bugs are ordering bugs, so the test has to own the ordering. Hand back promises it

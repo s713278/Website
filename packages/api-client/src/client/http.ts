@@ -78,7 +78,7 @@ function createHttp(): AxiosInstance {
 
       if (status === 401 && !original.skipAuth && !original.skipRefresh && !original._retry) {
         original._retry = true;
-        let token: string | null = null;
+        let token: string | null;
         try {
           token = await refreshAccessToken();
         } catch (refreshError) {

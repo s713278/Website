@@ -109,7 +109,7 @@ For code changes, the baseline is:
 npm run typecheck && npm run lint && npm run test
 ```
 
-`npm run lint` covers `src`, not `packages/api-client`. When the package changes, also run:
+`npm run lint` covers `src` and `packages/api-client/src`. When the package changes, also run:
 
 ```bash
 npm --prefix packages/api-client run typecheck

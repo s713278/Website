@@ -131,7 +131,7 @@ with fallback coordinates.
 |---------|---------|
 | `npm run dev` | Run Vite on port 5173 |
 | `npm run typecheck` | Type-check the project references |
-| `npm run lint` | Run ESLint over `src` |
+| `npm run lint` | Run ESLint over `src` and `packages/api-client/src` |
 | `npm run test` | Run all Vitest logic and component tiers once |
 | `npm run test:watch` | Run Vitest in watch mode |
 | `npm run dev:billing-helper` | Run the loopback-only local Plan Test helper |

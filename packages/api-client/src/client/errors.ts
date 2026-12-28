@@ -283,7 +283,7 @@ export function toApiError(
 ): ApiError {
   if (isApiError(error)) return error;
 
-  let kind: ApiErrorKind = 'unknown';
+  let kind: ApiErrorKind;
   let nextStatus = status;
   let nextBody: unknown = body;
   let nextPath = path;

@@ -14,7 +14,7 @@ import {
   peekOnboardingResource,
 } from '@/modules/vendor/lib/onboarding-resource-cache'
 import { invalidateVendorContext, loadVendorContext, peekVendorContext } from '@/modules/vendor/lib/vendor-context-cache'
-import { authService, mapVendorContext } from '@/shared/api'
+import { authService, getClientConfig, mapVendorContext } from '@/shared/api'
 // Reached by its own path rather than through the `@/shared/api` façade on purpose. The
 // subject here is the stored value's survival, not API behaviour, and the façade
 // deliberately does not export the store: no screen may know where the record is kept.
@@ -22,7 +22,6 @@ import { readPaidOrders, recordPaidOrder } from '@/shared/api/services/paid-orde
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import { CART_STORAGE_KEY, useCartStore } from '@/modules/storefront/store/cart-store'
 import { rememberVendorHeaderHint, useVendorHeaderHintStore } from '@/modules/vendor/store/vendor-header-hint-store'
-import { getClientConfig } from '../../../packages/api-client/src/client/config'
 import { AppProviders } from './AppProviders'
 
 /**
