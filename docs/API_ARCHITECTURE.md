@@ -36,12 +36,13 @@ could be dropped into a second app (a vendor admin, a native shell) unchanged. L
 where this specific app's opinions live: demo mode, and the mapping from the backend's
 inconsistent wire format to the types our components expect.
 
-Layer 2 services currently mix calls to Layer 1's raw primitives (`apiGet`/`apiPost`) with calls to
-its domain wrappers. Catalog uses package storefront/vendor wrappers; vendor onboarding uses package
-catalog/vendor/platform wrappers and strict mappers; auth also uses package auth functions. Generated
-operation types do not consistently flow through these services. Names still exist in both layers
-with different signatures, and changing one does not automatically change the other: trace the caller
-and import before editing.
+Layer 2 services call Layer 1's domain wrappers, not its raw primitives (`apiGet`/`apiPost` and
+friends); a missing route or request option is added to the wrapper. Vendor onboarding also runs the
+results through strict mappers, and auth uses package auth functions. The one exception is the
+development-only `local-billing-backend.service.ts`, which calls `fetch()` through the local Vite
+proxy. Generated operation types do not consistently flow through these services. Names still exist
+in both layers with different signatures, and changing one does not automatically change the other:
+trace the caller and import before editing.
 
 ### The one import rule
 
@@ -124,8 +125,8 @@ src/shared/api/
 ```
 
 > **`client.ts`, `errors.ts`, `tokens.ts`, `types.ts` contain no logic.** Each is a ~10-line
-> re-export from `@mithra/api-client`, kept so the older `import … from '../client'` paths
-> inside `services/*.service.ts` still resolve. If you open `src/shared/api/client.ts` looking
+> re-export from `@mithra/api-client`. `client.ts` backs the façade's primitive exports and the
+> `unwrapData` import in two services. If you open `src/shared/api/client.ts` looking
 > for the HTTP implementation, you want `packages/api-client/src/client/http.ts` instead.
 
 ### "Which file do I open?"
@@ -216,7 +217,7 @@ One object per backend domain, all thin wrappers over the primitives above.
 ### 3.3 App services (`src/shared/api/services/*.service.ts`)
 
 The established services have two jobs: **demo-mode fallback** and **payload → view-model mapping**.
-An illustrative demo/live skeleton for a service that uses raw transport is:
+An illustrative demo/live skeleton is:
 
 ```ts
 export async function listStores(query?: string): Promise<Store[]> {
@@ -224,8 +225,8 @@ export async function listStores(query?: string): Promise<Store[]> {
     await delay()
     return STORES            // ← demo path: fixtures or localStorage
   }
-  const res = await apiGet<ApiEnvelope<unknown>>('/v1/vendors/', { skipAuth: true })
-  return unwrapData(res).map(mapVendorToStore)   // ← live path
+  const res = await vendorsService.searchShops()  // ← live path, through the package wrapper
+  return unwrapData(res).map(mapVendorToStore)
 }
 ```
 

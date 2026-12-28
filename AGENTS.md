@@ -178,8 +178,9 @@ either manually. Review the pair together and include both if a commit is explic
 
 `packages/api-client` owns transport, tokens/refresh, normalized errors, generated declarations, and
 backend wrappers. `src/shared/api` owns demo/live behavior and application view models. App services
-mix raw transport shims with package wrappers; catalog and vendor onboarding use wrappers and
-mappers. This is not yet a fully generated-type pipeline; trace the actual caller before editing.
+call the package's domain wrappers, never its raw HTTP primitives; the one exception is the
+development-only `local-billing-backend.service.ts`, which calls `fetch()` through the local proxy.
+This is not yet a fully generated-type pipeline; trace the actual caller before editing.
 
 Preserve this boundary during unrelated work. A migration must first document current caveats,
 the target design, ownership, and an incremental transition plan in the architecture owner.

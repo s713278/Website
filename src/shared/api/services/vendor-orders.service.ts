@@ -1,3 +1,4 @@
+import { ordersService } from '@mithra/api-client'
 import { nextDeliveryStatus } from '@/modules/vendor/lib/order-actions'
 import type {
   DeliveryStatus,
@@ -6,7 +7,6 @@ import type {
   VendorOrderPage,
   VendorOrderSummary,
 } from '@/modules/vendor/types/dashboard'
-import { apiGet, apiPatch, apiPost } from '../client'
 import { isApiError } from '../errors'
 import { findDemoOrder, updateDemoOrder } from '../fixtures/demo-state'
 import { demoVendorOrderDetail, demoVendorOrdersPage } from '../fixtures/vendor-dashboard'
@@ -100,15 +100,19 @@ export async function listVendorOrders(
     )
   }
 
-  const params = new URLSearchParams({ page: String(page), size: String(size) })
-  if (mobile) params.set('mobile_no', mobile)
-  if (query.status) params.set('order_status', query.status)
-  if (query.startDate) params.set('start_date', query.startDate)
-  if (query.endDate) params.set('end_date', query.endDate)
+  const params = {
+    page,
+    size,
+    ...(mobile ? { mobile_no: mobile } : {}),
+    ...(query.status ? { order_status: query.status } : {}),
+    ...(query.startDate ? { start_date: query.startDate } : {}),
+    ...(query.endDate ? { end_date: query.endDate } : {}),
+  }
 
   const result = mapVendorOrderPage(
-    await apiGet(
-      `/v1/vendors/${vendorId}/orders/?${params}`,
+    await ordersService.listByVendor(
+      vendorId,
+      params,
       config.signal ? { signal: config.signal } : undefined,
     ),
   )
@@ -138,8 +142,9 @@ export async function getVendorOrder(
 
   try {
     const detail = mapVendorOrderDetail(
-      await apiGet(
-        `/v1/vendors/${vendorId}/orders/${orderId}/items`,
+      await ordersService.getItems(
+        vendorId,
+        orderId,
         config.signal ? { signal: config.signal } : undefined,
       ),
     )
@@ -269,7 +274,7 @@ async function advanceOneHop(
   // silently becoming `NaN`, so a malformed id fails visibly at the request instead.
   const numericId = Number(orderId)
   const result = mapBulkStatusResult(
-    await apiPost(`/v1/vendors/${vendorId}/orders/bulk-status-update`, {
+    await ordersService.bulkStatusUpdate(vendorId, {
       order_ids: [Number.isFinite(numericId) ? numericId : orderId],
       new_status: next,
     }),
@@ -328,7 +333,7 @@ export async function cancelVendorOrder(
     if (!updateDemoOrder(orderId, { order_status: 'CANCELLED' })) throw new Error('No such order.')
     return
   }
-  await apiPatch(`/v1/vendors/${vendorId}/orders/${orderId}/cancel`, { cancelReason: reason })
+  await ordersService.cancel(vendorId, orderId, { cancelReason: reason })
 }
 
 export const vendorOrdersService = {

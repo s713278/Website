@@ -1,6 +1,6 @@
+import { subscriptionsService } from '@mithra/api-client'
 import type { SubscriptionFilterStatus } from '@/modules/vendor/lib/subscription-filters'
 import type { VendorSubscriptionPage } from '@/modules/vendor/types/dashboard'
-import { apiGet } from '../client'
 import { demoVendorSubscriptionsPage } from '../fixtures/vendor-dashboard'
 import { mapVendorSubscriptionPage } from '../mappers/vendor-dashboard'
 import { isLiveApi } from '../mode'
@@ -27,13 +27,13 @@ export async function listVendorSubscriptions(
     )
   }
 
-  const params = new URLSearchParams({
-    page_number: String(page),
-    page_size: String(PAGE_SIZE),
-  })
-  if (query.status) params.set('status', query.status)
-
-  return mapVendorSubscriptionPage(await apiGet(`/v1/vendors/${vendorId}/subs?${params}`))
+  return mapVendorSubscriptionPage(
+    await subscriptionsService.listByVendor(vendorId, {
+      page_number: page,
+      page_size: PAGE_SIZE,
+      ...(query.status ? { status: query.status } : {}),
+    }),
+  )
 }
 
 export const vendorSubscriptionsService = {

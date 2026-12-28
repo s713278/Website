@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeliveryStatus } from '@/modules/vendor/types/dashboard'
 import { resetDemoState } from '../fixtures/demo-state'
 import { isLiveApi } from '../mode'
+import { BEARER, installFakeApi, signIn, uninstallFakeApi } from '@/test/fake-api'
 
 /**
  * The refusal path, which is the point of this service.
@@ -13,24 +14,10 @@ import { isLiveApi } from '../mode'
  * That was the live behaviour before this file existed.
  *
  * The mode is forced live because the demo branch never issues a request, and the API
- * package is mocked so the test owns every response body.
+ * axios adapter is faked so the test owns every response body.
  */
 
 vi.mock('../mode', () => ({ isLiveApi: vi.fn(() => true) }))
-
-vi.mock('@mithra/api-client', async () => {
-  const actual = await vi.importActual<typeof import('@mithra/api-client')>('@mithra/api-client')
-  return {
-    ...actual,
-    apiGet: (...args: unknown[]) => apiGet(...args),
-    apiPatch: (...args: unknown[]) => apiPatch(...args),
-    apiPost: (...args: unknown[]) => apiPost(...args),
-  }
-})
-
-const apiGet = vi.fn()
-const apiPatch = vi.fn()
-const apiPost = vi.fn()
 
 const { ApiError } = await import('@mithra/api-client')
 const {
@@ -73,17 +60,17 @@ function stubStorage() {
 }
 
 let browserStorage: Map<string, string>
+let server: ReturnType<typeof installFakeApi>
 
 beforeEach(() => {
   vi.mocked(isLiveApi).mockReturnValue(true)
   resetDemoState()
+  server = installFakeApi()
   browserStorage = stubStorage()
-  apiGet.mockReset()
-  apiPatch.mockReset()
-  apiPost.mockReset()
 })
 
 afterEach(() => {
+  uninstallFakeApi()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -91,7 +78,7 @@ afterEach(() => {
 
 describe('advanceVendorOrder', () => {
   it('rejects an HTTP 200 that moved nothing', async () => {
-    apiPost.mockResolvedValue(refusal(1931))
+    server.post.mockResolvedValue(refusal(1931))
 
     await expect(advanceVendorOrder(262, '1931', 'SCHEDULED', 'IN_PROCESS')).rejects.toSatisfy(
       isOrderTransitionRefused,
@@ -99,7 +86,7 @@ describe('advanceVendorOrder', () => {
   })
 
   it('does not repeat the backend reason, which is the same sentence for every refusal', async () => {
-    apiPost.mockResolvedValue(refusal(1931))
+    server.post.mockResolvedValue(refusal(1931))
 
     const error = await advanceVendorOrder(262, '1931', 'SCHEDULED', 'IN_PROCESS').catch(
       (thrown: unknown) => thrown,
@@ -114,7 +101,7 @@ describe('advanceVendorOrder', () => {
   })
 
   it('rejects a response it cannot read rather than assuming the write landed', async () => {
-    apiPost.mockResolvedValue({ data: {} })
+    server.post.mockResolvedValue({ data: {} })
 
     await expect(advanceVendorOrder(262, '1931', 'IN_PROCESS', 'SHIPPED')).rejects.toSatisfy(
       isOrderTransitionRefused,
@@ -122,22 +109,22 @@ describe('advanceVendorOrder', () => {
   })
 
   it('resolves when the store reports the order actually moved', async () => {
-    apiPost.mockResolvedValue({ data: { success_count: 1, failed_orders: [] } })
+    server.post.mockResolvedValue({ data: { success_count: 1, failed_orders: [] } })
 
     await expect(advanceVendorOrder(262, '1931', 'SCHEDULED', 'IN_PROCESS')).resolves.toBeUndefined()
-    expect(apiPost).toHaveBeenCalledTimes(1)
-    expect(apiPost).toHaveBeenCalledWith('/v1/vendors/262/orders/bulk-status-update', {
+    expect(server.post).toHaveBeenCalledTimes(1)
+    expect(server.post).toHaveBeenCalledWith('/v1/vendors/262/orders/bulk-status-update', {
       order_ids: [1931], new_status: 'IN_PROCESS',
     })
   })
 
   it('posts one id in the shape the endpoint accepts', async () => {
-    apiPost.mockResolvedValue({ data: { success_count: 1 } })
+    server.post.mockResolvedValue({ data: { success_count: 1 } })
 
     await advanceVendorOrder(262, '1931', 'PENDING', 'SCHEDULED')
 
     // `order_status` instead of `new_status` is a 400, and the ids are numbers.
-    expect(apiPost).toHaveBeenCalledWith('/v1/vendors/262/orders/bulk-status-update', {
+    expect(server.post).toHaveBeenCalledWith('/v1/vendors/262/orders/bulk-status-update', {
       order_ids: [1931],
       new_status: 'SCHEDULED',
     })
@@ -145,36 +132,36 @@ describe('advanceVendorOrder', () => {
 
   it('waits for each hop before confirming a legacy new order', async () => {
     let finishFirst!: (value: unknown) => void
-    apiPost.mockReturnValueOnce(new Promise((resolve) => { finishFirst = resolve }))
+    server.post.mockReturnValueOnce(new Promise((resolve) => { finishFirst = resolve }))
       .mockResolvedValueOnce({ data: { success_count: 1 } })
 
     const advancing = advanceVendorOrder(262, '1931', 'PENDING', 'IN_PROCESS')
-    expect(apiPost).toHaveBeenCalledTimes(1)
-    expect(apiPost.mock.calls[0][1]).toEqual({ order_ids: [1931], new_status: 'SCHEDULED' })
+    await vi.waitFor(() => expect(server.post).toHaveBeenCalledTimes(1))
+    expect(server.post.mock.calls[0][1]).toEqual({ order_ids: [1931], new_status: 'SCHEDULED' })
     finishFirst({ data: { success_count: 1 } })
     await advancing
-    expect(apiPost).toHaveBeenCalledTimes(2)
-    expect(apiPost.mock.calls[1][1]).toEqual({ order_ids: [1931], new_status: 'IN_PROCESS' })
+    expect(server.post).toHaveBeenCalledTimes(2)
+    expect(server.post.mock.calls[1][1]).toEqual({ order_ids: [1931], new_status: 'IN_PROCESS' })
   })
 
   it('stops after a refusal on the first hop', async () => {
-    apiPost.mockResolvedValue(refusal(1931))
+    server.post.mockResolvedValue(refusal(1931))
     await expect(advanceVendorOrder(262, '1931', 'PENDING', 'IN_PROCESS')).rejects.toSatisfy(
       isOrderTransitionRefused,
     )
-    expect(apiPost).toHaveBeenCalledTimes(1)
+    expect(server.post).toHaveBeenCalledTimes(1)
   })
 
   it.each(['refusal', 'transport'])('carries partial progress after a second-hop %s failure', async (failure) => {
-    apiPost.mockResolvedValueOnce({ data: { success_count: 1 } })
-    if (failure === 'refusal') apiPost.mockResolvedValueOnce(refusal(1931))
-    else apiPost.mockRejectedValueOnce(new Error('Network down'))
+    server.post.mockResolvedValueOnce({ data: { success_count: 1 } })
+    if (failure === 'refusal') server.post.mockResolvedValueOnce(refusal(1931))
+    else server.post.mockRejectedValueOnce(new Error('Network down'))
 
     await expect(advanceVendorOrder(262, '1931', 'PENDING', 'IN_PROCESS')).rejects.toMatchObject({
       reachedStatus: 'SCHEDULED',
       requestedStatus: 'IN_PROCESS',
     })
-    expect(apiPost).toHaveBeenCalledTimes(2)
+    expect(server.post).toHaveBeenCalledTimes(2)
   })
 
 })
@@ -199,8 +186,8 @@ describe('advanceVendorOrder in demo mode', () => {
     const final = getVendorOrder(262, '4021')
     await vi.runAllTimersAsync()
     expect((await final)?.deliveryStatus).toBe('IN_PROCESS')
-    expect(apiPost).not.toHaveBeenCalled()
-    expect(apiGet).not.toHaveBeenCalled()
+    expect(server.post).not.toHaveBeenCalled()
+    expect(server.get).not.toHaveBeenCalled()
   })
 
   it('confirms an ordinary new order in one hop', async () => {
@@ -220,7 +207,7 @@ describe.each([true, false])('advanceVendorOrder with live mode %s', (live) => {
   })
 
   it('refuses a hop that skips the actual order state, even when the caller is stale', async () => {
-    apiPost.mockResolvedValue(refusal(4021))
+    server.post.mockResolvedValue(refusal(4021))
     // This fixture is PENDING. A caller claiming IN_PROCESS must not bypass the actual
     // order's one-hop rule, which the live endpoint enforces against its own stored state.
     const rejected = expect(
@@ -228,12 +215,12 @@ describe.each([true, false])('advanceVendorOrder with live mode %s', (live) => {
     ).rejects.toSatisfy(isOrderTransitionRefused)
     await vi.runAllTimersAsync()
     await rejected
-    if (live) expect(apiPost).toHaveBeenCalledTimes(1)
+    if (live) expect(server.post).toHaveBeenCalledTimes(1)
     else {
       const unchanged = getVendorOrder(262, '4021')
       await vi.runAllTimersAsync()
       expect((await unchanged)?.deliveryStatus).toBe('PENDING')
-      expect(apiPost).not.toHaveBeenCalled()
+      expect(server.post).not.toHaveBeenCalled()
     }
   })
 
@@ -243,7 +230,7 @@ describe.each([true, false])('advanceVendorOrder with live mode %s', (live) => {
     ).rejects.toSatisfy(isOrderTransitionRefused)
     await vi.runAllTimersAsync()
     await rejected
-    expect(apiPost).not.toHaveBeenCalled()
+    expect(server.post).not.toHaveBeenCalled()
   })
 })
 
@@ -252,20 +239,20 @@ describe('cancelVendorOrder', () => {
     // `CANCELLED` is in the bulk endpoint's declared enum but returns 417 with a rolled-back
     // transaction, and `cancel_reason` in snake_case is a 400. Both spellings have burned
     // someone already.
-    apiPatch.mockResolvedValue({ data: 'Order cancelled successfully.' })
+    server.patch.mockResolvedValue({ data: 'Order cancelled successfully.' })
 
     await cancelVendorOrder(262, '1931', 'Out of stock')
 
-    expect(apiPatch).toHaveBeenCalledWith('/v1/vendors/262/orders/1931/cancel', {
+    expect(server.patch).toHaveBeenCalledWith('/v1/vendors/262/orders/1931/cancel', {
       cancelReason: 'Out of stock',
     })
-    expect(apiPost).not.toHaveBeenCalled()
+    expect(server.post).not.toHaveBeenCalled()
   })
 })
 
 describe('listVendorOrders filters and paging', () => {
   it('forwards mobile_no (digits only), dates, status, page, size and AbortSignal in live mode', async () => {
-    apiGet.mockResolvedValue(listPage([row('1931', 'DUE')]))
+    server.get.mockResolvedValue(listPage([row('1931', 'DUE')]))
     const controller = new AbortController()
 
     await listVendorOrders(
@@ -281,18 +268,18 @@ describe('listVendorOrders filters and paging', () => {
       { signal: controller.signal },
     )
 
-    expect(apiGet).toHaveBeenCalledWith(
+    expect(server.get).toHaveBeenCalledWith(
       '/v1/vendors/262/orders/?page=2&size=10&mobile_no=9000000001&order_status=IN_PROCESS&start_date=2026-09-01&end_date=2026-09-09',
-      { signal: controller.signal },
     )
+    expect(server.requests[0].signal).toBe(controller.signal)
   })
 
   it('defaults to page 0 and size 5 and omits empty filters in live mode', async () => {
-    apiGet.mockResolvedValue(listPage([]))
+    server.get.mockResolvedValue(listPage([]))
 
     await listVendorOrders(262, { mobile: '   ', status: null, startDate: null, endDate: null })
 
-    expect(apiGet).toHaveBeenCalledWith('/v1/vendors/262/orders/?page=0&size=5', undefined)
+    expect(server.get).toHaveBeenCalledWith('/v1/vendors/262/orders/?page=0&size=5')
   })
 
   it('filters by mobile, status, date range and pages in demo mode', async () => {
@@ -313,7 +300,7 @@ describe('listVendorOrders filters and paging', () => {
     expect(paged.orders).toHaveLength(3)
     expect(paged.page).toBe(1)
     expect(paged.totalPages).toBe(3)
-    expect(apiGet).not.toHaveBeenCalled()
+    expect(server.get).not.toHaveBeenCalled()
   })
 })
 
@@ -336,7 +323,7 @@ describe('getVendorOrder', () => {
 
   it('forwards AbortSignal to the order items endpoint in live mode', async () => {
     const controller = new AbortController()
-    apiGet.mockResolvedValue({
+    server.get.mockResolvedValue({
       data: {
         order_id: 1931,
         store_name: 'Green Bowl Grocers',
@@ -354,9 +341,8 @@ describe('getVendorOrder', () => {
 
     const result = await getVendorOrder(262, '1931', { signal: controller.signal })
 
-    expect(apiGet).toHaveBeenCalledWith('/v1/vendors/262/orders/1931/items', {
-      signal: controller.signal,
-    })
+    expect(server.get).toHaveBeenCalledWith('/v1/vendors/262/orders/1931/items')
+    expect(server.requests[0].signal).toBe(controller.signal)
     expect(result).toMatchObject({
       id: '1931',
       storeName: 'Green Bowl Grocers',
@@ -368,13 +354,13 @@ describe('getVendorOrder', () => {
 
   it('reports a missing order as absent, not as a failure', async () => {
     // The screen says different things for the two, and only one is worth a retry.
-    apiGet.mockRejectedValue(new ApiError('Not found', 404, {}, '/items', 'not_found'))
+    server.get.mockRejectedValue(new ApiError('Not found', 404, {}, '/items', 'not_found'))
 
     await expect(getVendorOrder(262, '999999')).resolves.toBeNull()
   })
 
   it('still throws when the request itself failed', async () => {
-    apiGet.mockRejectedValue(new ApiError('Server error', 500, {}, '/items', 'server'))
+    server.get.mockRejectedValue(new ApiError('Server error', 500, {}, '/items', 'server'))
 
     await expect(getVendorOrder(262, '1931')).rejects.toBeInstanceOf(ApiError)
   })
@@ -409,7 +395,7 @@ function listPage(rows: ReturnType<typeof row>[]) {
 describe('the payment record on a live read', () => {
   it('shows an order this vendor marked paid, though the store still calls it due', async () => {
     recordPaidOrder('262', '1931', true)
-    apiGet.mockResolvedValue(listPage([row('1931', 'DUE')]))
+    server.get.mockResolvedValue(listPage([row('1931', 'DUE')]))
 
     const page = await listVendorOrders(262, {})
 
@@ -418,14 +404,14 @@ describe('the payment record on a live read', () => {
 
   it('carries the same record onto order detail', async () => {
     recordPaidOrder('262', '1931', true)
-    apiGet.mockResolvedValue({ data: row('1931', 'DUE') })
+    server.get.mockResolvedValue({ data: row('1931', 'DUE') })
 
     expect((await getVendorOrder(262, '1931'))?.paymentStatus).toBe('PAID')
   })
 
   it('keeps one vendor account on a shared device out of another one', async () => {
     recordPaidOrder('262', '1931', true)
-    apiGet.mockResolvedValue(listPage([row('1931', 'DUE')]))
+    server.get.mockResolvedValue(listPage([row('1931', 'DUE')]))
 
     const page = await listVendorOrders(999, {})
 
@@ -435,14 +421,14 @@ describe('the payment record on a live read', () => {
   it('leaves an unknown payment status unknown, rather than calling it due', async () => {
     // `null` is what the mapper yields when the backend omitted the field. Collapsing it
     // into DUE would state something the store never said.
-    apiGet.mockResolvedValue(listPage([row('1931', null)]))
+    server.get.mockResolvedValue(listPage([row('1931', null)]))
 
     expect((await listVendorOrders(262, {})).orders[0].paymentStatus).toBeNull()
   })
 
   it('applies the record to an order whose payment status the store omitted', async () => {
     recordPaidOrder('262', '1931', true)
-    apiGet.mockResolvedValue(listPage([row('1931', null)]))
+    server.get.mockResolvedValue(listPage([row('1931', null)]))
 
     expect((await listVendorOrders(262, {})).orders[0].paymentStatus).toBe('PAID')
   })
@@ -451,7 +437,7 @@ describe('the payment record on a live read', () => {
     // Nothing can produce a backend PAID today. This is what makes the store self-emptying
     // if that ever changes, rather than two records fighting.
     recordPaidOrder('262', '1931', true)
-    apiGet.mockResolvedValue(listPage([row('1931', 'PAID')]))
+    server.get.mockResolvedValue(listPage([row('1931', 'PAID')]))
 
     const page = await listVendorOrders(262, {})
 
@@ -462,7 +448,7 @@ describe('the payment record on a live read', () => {
   it('stops applying a record the vendor reversed', async () => {
     recordPaidOrder('262', '1931', true)
     recordPaidOrder('262', '1931', false)
-    apiGet.mockResolvedValue(listPage([row('1931', 'DUE')]))
+    server.get.mockResolvedValue(listPage([row('1931', 'DUE')]))
 
     expect((await listVendorOrders(262, {})).orders[0].paymentStatus).toBe('DUE')
   })
@@ -475,9 +461,9 @@ describe('setVendorOrderPaymentStatus', () => {
     expect([...readPaidOrders('262')]).toEqual(['1931'])
     // `PATCH /v1/users/{u}/orders/{o}` answers a payment write with a false 200 and a
     // success message. A client that trusted it would toast over an unpaid order.
-    expect(apiPatch).not.toHaveBeenCalled()
-    expect(apiPost).not.toHaveBeenCalled()
-    expect(apiGet).not.toHaveBeenCalled()
+    expect(server.patch).not.toHaveBeenCalled()
+    expect(server.post).not.toHaveBeenCalled()
+    expect(server.get).not.toHaveBeenCalled()
   })
 
   it('reverses one', async () => {
@@ -516,5 +502,22 @@ describe('setVendorOrderPaymentStatus in demo mode', () => {
     const rejected = expect(setVendorOrderPaymentStatus(262, '9999', 'PAID')).rejects.toThrow()
     await vi.runAllTimersAsync()
     await rejected
+  })
+})
+
+describe('vendor order requests', () => {
+  it('sends the bearer token on every live read and write', async () => {
+    signIn()
+    server.get.mockResolvedValue(listPage([]))
+    server.post.mockResolvedValue({ data: { success_count: 1 } })
+
+    await listVendorOrders(262)
+    await getVendorOrder(262, '1931')
+    await advanceVendorOrder(262, '1931', 'SCHEDULED', 'IN_PROCESS')
+    await cancelVendorOrder(262, '1931', 'Out of stock')
+
+    expect(server.requests.map((request) => request.headers.Authorization)).toEqual(
+      Array(4).fill(BEARER),
+    )
   })
 })

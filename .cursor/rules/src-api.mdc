@@ -12,8 +12,9 @@ Read root `AGENTS.md` and `docs/API_ARCHITECTURE.md` before changing this folder
   `@mithra/api-client` directly.
 - The files `client.ts`, `errors.ts`, `tokens.ts`, and `types.ts` are thin package re-exports.
   Transport logic belongs in `packages/api-client/src/client/`.
-- App services mix raw transport shims with package wrappers; trace the actual caller before editing.
-  Do not silently migrate or create a third service path during a feature.
+- App services call the package's domain wrappers, not `apiGet`/`apiPost` and friends; add a missing
+  route or request option to the wrapper. The development-only `local-billing-backend.service.ts`
+  is the one `fetch()` proxy helper.
 - Preserve explicit demo/live behavior with `isLiveApi()`. Never let an unsupported mode fail as an
   unexplained blank screen.
 - Map reusable wire-format differences in `mappers/`, not in pages.
