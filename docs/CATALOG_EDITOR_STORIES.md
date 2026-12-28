@@ -87,7 +87,7 @@ Use:
 - Vendor read: `GET /v1/vendors/{vendor_id}/images?image_type=PRODUCT&reference_id={productId}` (`image_url`).
 - After upload, show the returned URL. Reload the product if the response has no URL.
 - Server limits: JPEG, PNG, WebP or GIF, at most 3 MB, checked before upload. There is no delete endpoint.
-- Vendor side is built on `/vendor/products`; see [vendor product photos](./API_ARCHITECTURE.md#vendor-product-photos).
+- Vendor side is built on `/vendor/products`; see [vendor product photos](./api/storefront-and-catalog.md#vendor-product-photos).
 
 ### 6. Gallery
 

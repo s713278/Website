@@ -108,7 +108,7 @@ AutoPay off, paid days over, renewal retrying, payment failed). Paying, stopping
 shop open open real Razorpay Test Checkout unless a simulated payment outcome is chosen; the helper follows the
 [backend brief](./docs/VENDOR_BILLING_BACKEND_BRIEF.md#4-required-behavior-by-flow) (an upfront
 addon during free days, `start_at` = T + one month) and is described in
-[the architecture owner](./docs/API_ARCHITECTURE.md#local-razorpay-test-backend-development-demo).
+[the architecture owner](./docs/api/vendor-dashboard-and-billing.md#local-razorpay-test-backend-development-demo).
 Production demo builds keep the simulated billing panel.
 
 `VITE_PUBLIC_SITE_URL` falls back to the browser's current origin when unset, which is why it
@@ -318,7 +318,7 @@ demo-only tooling and are not the login UI. Their demo credentials are:
 |----------|---------|
 | [AGENTS.md](./AGENTS.md) | Shared working method, repository guardrails, and verification baseline |
 | [CONTEXT.md](./CONTEXT.md) | Product domain glossary for platform, vendor, draft, storefront and vendor platform billing concepts |
-| [docs/API_ARCHITECTURE.md](./docs/API_ARCHITECTURE.md) | Implemented API architecture and endpoint workflow |
+| [docs/API_ARCHITECTURE.md](./docs/API_ARCHITECTURE.md) | Implemented API architecture and endpoint workflow; domain behavior in `docs/api/` |
 | [docs/API_GAPS.md](./docs/API_GAPS.md) | Confirmed frontend/backend contract gaps |
 | [docs/VENDOR_BILLING_DECISIONS.md](./docs/VENDOR_BILLING_DECISIONS.md) | Vendor platform billing product rules and dated decisions |
 | [docs/VENDOR_BILLING_BACKEND_BRIEF.md](./docs/VENDOR_BILLING_BACKEND_BRIEF.md) | Self-contained backend brief: billing contract, gaps A–L, release blockers and Razorpay recipes |

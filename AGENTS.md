@@ -86,7 +86,7 @@ Read the relevant owner before changing its area; load additional documents as t
 |-------------------|-----------------|
 | Setup, stack, commands, environment, routes, or project layout | [README.md](./README.md) |
 | Domain behavior, naming, or user-facing language | [CONTEXT.md](./CONTEXT.md) — glossary only; keep implementation and plans elsewhere |
-| API calls, transport, mapping, or demo/live behavior | [docs/API_ARCHITECTURE.md](./docs/API_ARCHITECTURE.md) |
+| API calls, transport, mapping, or demo/live behavior | [docs/API_ARCHITECTURE.md](./docs/API_ARCHITECTURE.md), which links the per-domain documents in `docs/api/` |
 | A missing contract capability or temporary exception | [docs/API_GAPS.md](./docs/API_GAPS.md) |
 | Vendor platform billing | Product rules: [docs/VENDOR_BILLING_DECISIONS.md](./docs/VENDOR_BILLING_DECISIONS.md); backend contract, gaps and Razorpay setup: [docs/VENDOR_BILLING_BACKEND_BRIEF.md](./docs/VENDOR_BILLING_BACKEND_BRIEF.md); billing read caching target: [docs/VENDOR_BILLING_READS_TARGET.md](./docs/VENDOR_BILLING_READS_TARGET.md) |
 | Authentication, roles, route gates, or session-owned state | [docs/SESSION.md](./docs/SESSION.md) — current lifecycle and separately marked target model |
@@ -256,7 +256,7 @@ Update the session document with the implementation, not in advance of it.
 - `isLiveApi()` follows `VITE_USE_API` unless `configureApiClient({ useApi })` overrides it;
   `useApi: undefined` drops the override.
 - The Zustand cart (`md-cart`) persists vendor-scoped lines and summaries. Preserve its live API
-  orchestration and local demo path; [cart behavior](./docs/API_ARCHITECTURE.md#storefront-cart) owns the details.
+  orchestration and local demo path; [cart behavior](./docs/api/storefront-and-catalog.md#storefront-cart) owns the details.
 - Two temporary markers stand in for a caching layer: `TEMP(vendor-header-hint)` persists the
   vendor's last-known account state for the marketing header, and `TEMP(vendor-billing-reads)` limits
   Live API billing reads in memory. A caching-layer migration (e.g. TanStack Query) must first remove

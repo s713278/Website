@@ -2,7 +2,7 @@
 
 **As of 4 October 2026.** This document owns how the Live API billing read *should* behave under a
 future query cache, and the temporary store behavior, tagged `TEMP(vendor-billing-reads)`, that
-already sends the same requests without one. [API_ARCHITECTURE.md](./API_ARCHITECTURE.md#vendor-platform-billing-live-api)
+already sends the same requests without one. [api/vendor-dashboard-and-billing.md](./api/vendor-dashboard-and-billing.md#vendor-platform-billing-live-api)
 owns the current implementation; the [decision record](./VENDOR_BILLING_DECISIONS.md) owns the
 product rules.
 
@@ -120,7 +120,7 @@ any response difference, even an irrelevant one, rereads.
 
 1. Implement the target design above.
 2. Delete every `TEMP(vendor-billing-reads)` change and comment, this section, the marker bullet in
-   [API_ARCHITECTURE.md](./API_ARCHITECTURE.md#vendor-platform-billing-live-api) (then describe the
+   [api/vendor-dashboard-and-billing.md](./api/vendor-dashboard-and-billing.md#vendor-platform-billing-live-api) (then describe the
    cache there), and the `AGENTS.md` mention.
 3. `grep -rn "TEMP(vendor-billing-reads)" src docs AGENTS.md` must return nothing.
 
