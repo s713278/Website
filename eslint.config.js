@@ -11,6 +11,13 @@ const apiBoundaryPattern = {
   message: 'Import API behavior from @/shared/api (AGENTS.md, "API placement rules").',
 }
 
+// Same replacement rule as above: every `no-restricted-imports` block for app source repeats these.
+const rawApiPrimitivePaths = ['@/shared/api', '@/shared/api/client'].map((name) => ({
+  name,
+  importNames: ['apiGet', 'apiPost', 'apiPut', 'apiPatch', 'apiDelete', 'apiRequest'],
+  message: 'Call a domain service from @/shared/api instead of a raw HTTP primitive (AGENTS.md).',
+}))
+
 const contextStoreMessage =
   'Setup steps read their store through OnboardingStoreContext; use its context hooks (AGENTS.md).'
 
@@ -53,23 +60,29 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/shared/api/**', 'src/test/**', 'src/shared/auth/store/auth-store.test.ts'],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [apiBoundaryPattern] }],
+      'no-restricted-imports': [
+        'error',
+        { patterns: [apiBoundaryPattern], paths: rawApiPrimitivePaths },
+      ],
     },
   },
   {
-    // StoreSteps.tsx joins this list once its Step 10 (ReviewLaunchStep) is split out (P2-3).
     files: [
       'src/modules/vendor/components/onboarding/CatalogSteps.tsx',
       'src/modules/vendor/components/onboarding/OperationsSteps.tsx',
+      'src/modules/vendor/components/onboarding/StoreSteps.tsx',
     ],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [apiBoundaryPattern],
-          paths: ['../../store/onboarding-store', '@/modules/vendor/store/onboarding-store'].map(
-            (name) => ({ name, importNames: ['useOnboardingStore'], message: contextStoreMessage }),
-          ),
+          paths: [
+            ...rawApiPrimitivePaths,
+            ...['../../store/onboarding-store', '@/modules/vendor/store/onboarding-store'].map(
+              (name) => ({ name, importNames: ['useOnboardingStore'], message: contextStoreMessage }),
+            ),
+          ],
         },
       ],
     },
