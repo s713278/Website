@@ -37,7 +37,7 @@ import { StoreListPage } from '@/modules/storefront/pages/StoreListPage'
 import { LoginPage } from '@/shared/auth/pages/LoginPage'
 import { RegisterPage } from '@/shared/auth/pages/RegisterPage'
 import { VendorLoginPage } from '@/shared/auth/pages/VendorLoginPage'
-import { PageLoaderScreen } from '@/shared/components'
+import { PageLoader, PageLoaderScreen } from '@/shared/components'
 
 const VendorShell = lazy(() => {
   // The first page's chunk downloads alongside the shell's instead of after the account read.
@@ -56,7 +56,10 @@ const ManagedStoreShell = lazy(() => {
 
 /**
  * An in-shell page that renders at once when its chunk has already arrived. A `lazy()` page
- * suspends on its first render even then, which shows the shell's fallback for a beat.
+ * suspends on its first render even then, which shows a loader for a beat.
+ *
+ * Each page has its own boundary: the router navigates in a transition, which keeps the previous
+ * page on screen under the new address while only an already shown boundary can catch the load.
  */
 function shellPage<M>(load: PageChunk<M>, pick: (module: M) => ComponentType) {
   const LazyPage = lazy(() => load().then((module) => ({ default: pick(module) })))
@@ -66,7 +69,11 @@ function shellPage<M>(load: PageChunk<M>, pick: (module: M) => ComponentType) {
       const module = load.loaded()
       return module ? pick(module) : LazyPage
     })
-    return <Page />
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <Page />
+      </Suspense>
+    )
   }
 }
 

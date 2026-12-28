@@ -22,6 +22,21 @@ export type PlatformVendorQuery = {
   subscriptionStatus?: string
 }
 
+/**
+ * A phone typed or pasted with spaces, hyphens or +91 (as the list shows it) → its 10 digits, so it
+ * can match a stored number with or without the country code. Bare digits and any other search text
+ * are unchanged.
+ */
+function toSearchKey(raw: string | undefined): string | undefined {
+  const key = raw?.trim()
+  if (!key) return undefined
+  if (/^\d+$/.test(key) || !/^\+?[\d\s-]+$/.test(key)) return key
+  const digits = key.replace(/\D/g, '')
+  if (digits.length === 10) return digits
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2)
+  return key
+}
+
 function matchesDemoStatus(vendor: PlatformVendorWire, statusFilter: string | undefined): boolean {
   if (!statusFilter) return true
   return vendor.status.toUpperCase() === statusFilter.toUpperCase()
@@ -55,7 +70,7 @@ function demoMatches(query: { searchKey?: string; status?: string; subscriptionS
 }
 
 async function read(query: PlatformVendorQuery, config: RequestOptions): Promise<unknown> {
-  const searchKey = query.searchKey?.trim() || undefined
+  const searchKey = toSearchKey(query.searchKey)
   const status = query.status?.trim() || undefined
   const subscriptionStatus = query.subscriptionStatus?.trim() || undefined
   if (!isLiveApi()) {

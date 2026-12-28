@@ -180,6 +180,11 @@ package, and edits to it are picked up by `vite dev` immediately.
 - `responseType` — optional `'json' | 'text' | 'blob'` passed through to Axios for non-JSON payloads
   such as CSV downloads (`'text'`).
 
+**Error logging** (`client/errors.ts`) — a request the app aborted (`ERR_CANCELED`, `AbortError`)
+is kind `'cancelled'` and is never logged; timeouts are `'timeout'` and are. `toLoggableApiError`
+adds a one-line `summary` and masks query values, and phone numbers, long numbers, emails/UPI IDs
+and tokens in free text, on top of the key-based redaction.
+
 **JSON error-string parsing** (`client/errors.ts`) — when a request uses `responseType: 'text'`,
 error payloads arrive as strings rather than parsed objects. `messageFromBody`, `toApiError`,
 `apiErrorFromResponse`, and `assertApiSuccess` parse JSON-object strings (stripping an optional

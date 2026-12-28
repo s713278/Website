@@ -355,6 +355,26 @@ describe('AdminVendorsPage', () => {
     expect(await screen.findByText('No vendors match')).toBeTruthy()
   })
 
+  it('promises only store-name search, the one match the Live API has shown', async () => {
+    renderPage()
+    const search = await screen.findByRole('searchbox', { name: 'Search vendors' })
+    expect(search.getAttribute('placeholder')).toBe('Search by store name…')
+  })
+
+  // jsdom has no layout, so this pins the classes that stop the filters overflowing beside the side rail.
+  it('lets the filter row wrap and the search column shrink', async () => {
+    renderPage()
+    await vendorRow('Sample Pickle House')
+
+    const form = screen.getByRole('search')
+    expect(form.className).toContain('md:flex-wrap')
+    expect(form.className).not.toContain('flex-nowrap')
+
+    const searchBox = within(form).getByRole('searchbox', { name: 'Search vendors' })
+    // The SearchField root is a grid item: without min-w-0 the input's own width widens the column.
+    expect(searchBox.closest('div')?.classList.contains('min-w-0')).toBe(true)
+  })
+
   it('shows a skeleton while loading, and a retryable error when the list fails', async () => {
     listVendors.mockRejectedValueOnce(new Error('offline'))
     renderPage()

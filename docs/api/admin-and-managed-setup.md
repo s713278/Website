@@ -76,9 +76,10 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
 
 - **`platformVendorsService.list`** — `GET /v1/vendors/` with `pageNumber`, `pageSize`,
   `name_only=false` (the default `true` answers names and ids only) and, only when set, a trimmed
-  `search_key`, `status` (`ACTIVE` | `INACTIVE` | `SUSPENDED`), and `subscription_status`
+  `search_key` (a phone typed with spaces, hyphens or `+91` is sent as its 10 digits; bare digits
+  go as typed), `status` (`ACTIVE` | `INACTIVE` | `SUSPENDED`), and `subscription_status`
   (wire enum including `NONE`). `/admin/vendors` always shows the Store status and Subscription status
-  filters and sends those params on Search. On QA `search_key` may still match the business name
+  filters and sends those params on Search. The search box promises store name only: on QA `search_key` may still match the business name
   only, not the phone number or id
   ([gap](../API_GAPS.md#still-open)). Answers a `PlatformPage<PlatformVendorRow>` whose
   `totalElements` is the platform's vendor count.
@@ -109,7 +110,7 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
   would mean paging every vendor, and no platform order count exists, so neither has a tile
   ([gaps](../API_GAPS.md#still-open)). `GET /v1/users/{user_id}/dashboard` is not read: nothing
   shows it is platform-wide for an admin token.
-- **Demo.** The sample vendors are searched (name or phone contains, exact id) and paged in memory,
+- **Demo.** The sample vendors are searched (name, owner or phone contains, exact id) and paged in memory,
   then passed through the same mapper. Every sample phone number starts with 555.
 
 ## Admin catalog import

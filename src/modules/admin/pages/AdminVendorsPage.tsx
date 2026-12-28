@@ -196,16 +196,16 @@ export function AdminVendorsPage() {
       <form
         role="search"
         onSubmit={handleSearch}
-        className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end lg:flex-nowrap"
+        className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end"
       >
         <div className={cn(FIELD_LABEL, 'min-w-0 flex-1 md:min-w-[12rem]')}>
           <label htmlFor={searchId}>Search</label>
           <SearchField
             id={searchId}
-            className="w-full"
+            className="w-full min-w-0"
             value={searchDraft}
             onChange={setSearchDraft}
-            placeholder="Search by store, phone, or owner…"
+            placeholder="Search by store name…"
             aria-label="Search vendors"
             minChars={1}
           />
