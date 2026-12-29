@@ -17,20 +17,26 @@ import { cn } from '@/lib/utils'
 type OrderCardProps = {
   order: CustomerOrder
   storeId?: string
+  /** For lists that mix shops. */
+  showStoreName?: boolean
   /** Optional shop context from list pages; unused for chat (floating control owns that). */
   store?: Pick<Store, 'name' | 'supportWhatsapp' | 'phone'> | null
 }
 
-export function OrderCard({ order, storeId }: OrderCardProps) {
+export function OrderCard({ order, storeId, showStoreName = false }: OrderCardProps) {
   const summary = orderItemsSummary(order.items)
   const imageUrl = orderPrimaryImage(order)
   const shopId = order.storeId || storeId
-  const detailHref = shopId ? storeOrderPath(shopId, order.id) : '/orders'
+  // The detail route is per shop, so an order without one has nowhere to link.
+  const detailHref = shopId ? storeOrderPath(shopId, order.id) : null
   const extraItems = Math.max(0, order.items.length - 1)
   const estimate = orderArrivalLabel(order)
 
   return (
     <article className="rounded-xl bg-white p-3.5 ring-1 ring-slate-100 sm:p-4">
+      {showStoreName ? (
+        <p className="mb-1 truncate text-sm font-bold text-slate-900">{order.storeName}</p>
+      ) : null}
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs font-medium text-slate-500">Order #{order.id}</p>
         <StatusBadge status={order.status} />
@@ -64,14 +70,16 @@ export function OrderCard({ order, storeId }: OrderCardProps) {
         </p>
       ) : null}
 
-      <div className="mt-3">
-        <Link
-          to={detailHref}
-          className="inline-flex min-h-11 items-center justify-center px-0 text-sm font-semibold text-[var(--store-theme,var(--md-green-700))] hover:underline"
-        >
-          View details
-        </Link>
-      </div>
+      {detailHref ? (
+        <div className="mt-3">
+          <Link
+            to={detailHref}
+            className="inline-flex min-h-11 items-center justify-center px-0 text-sm font-semibold text-[var(--store-theme,var(--md-green-700))] hover:underline"
+          >
+            View details
+          </Link>
+        </div>
+      ) : null}
     </article>
   )
 }

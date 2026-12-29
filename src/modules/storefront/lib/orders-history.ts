@@ -23,9 +23,10 @@ export type HistoryPageSnap = {
 
 /**
  * history/paged has no vendor filter. Walk pages until this shop has rows or last_page.
+ * Without a `storeId`, every shop's rows count.
  */
 export async function collectStoreOrdersFromPages(input: {
-  storeId: string
+  storeId?: string
   startPage: number
   fetchPage: (page: number) => Promise<HistoryPageSnap>
   isCancelled?: () => boolean
@@ -40,7 +41,12 @@ export async function collectStoreOrdersFromPages(input: {
     if (input.isCancelled?.()) break
     pageNumber = snap.pageNumber
     lastPage = snap.lastPage
-    matched.push(...snap.orders.filter((order) => orderBelongsToStore(order, input.storeId)))
+    const { storeId } = input
+    matched.push(
+      ...(storeId
+        ? snap.orders.filter((order) => orderBelongsToStore(order, storeId))
+        : snap.orders),
+    )
     if (matched.length > 0 || snap.lastPage) break
     page += 1
   }

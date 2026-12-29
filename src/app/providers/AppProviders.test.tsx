@@ -14,7 +14,7 @@ import {
   peekOnboardingResource,
 } from '@/modules/vendor/lib/onboarding-resource-cache'
 import { invalidateVendorContext, loadVendorContext, peekVendorContext } from '@/modules/vendor/lib/vendor-context-cache'
-import { authService, getClientConfig, mapVendorContext } from '@/shared/api'
+import { authService, getClientConfig, mapVendorContext, toApiError } from '@/shared/api'
 // Reached by its own path rather than through the `@/shared/api` façade on purpose. The
 // subject here is the stored value's survival, not API behaviour, and the façade
 // deliberately does not export the store: no screen may know where the record is kept.
@@ -171,5 +171,25 @@ describe('sign-out cleanup', () => {
       expect(useVendorHeaderHintStore.getState().hint).toBeNull()
       expect(localStorage.getItem(ONBOARDING_DRAFT_STORAGE_KEY)).toBe('{"version":3}')
     })
+  })
+})
+
+describe('API error logging', () => {
+  it('prints a single readable line without a trailing object', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<AppProviders>{null}</AppProviders>)
+
+    toApiError(new Error('Nope'), '/v1/test', 500)
+
+    expect(consoleError).toHaveBeenCalledWith('[api] server 500 /v1/test — Nope')
+  })
+
+  it('says nothing about a cancelled request', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<AppProviders>{null}</AppProviders>)
+
+    toApiError(new DOMException('Aborted', 'AbortError'), '/v1/test')
+
+    expect(consoleError).not.toHaveBeenCalled()
   })
 })

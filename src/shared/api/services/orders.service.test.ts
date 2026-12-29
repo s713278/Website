@@ -87,24 +87,81 @@ describe('placeOrder address', () => {
     expect(server.requests.map((request) => request.headers.Authorization)).toEqual([BEARER, BEARER])
   })
 
-  it('reads the profile when the save answers without an address id', async () => {
+  it('finishes an address edit on the save answer, without waiting for a profile read', async () => {
+    server.patch.mockResolvedValue({ success: true })
+    server.get.mockReturnValue(new Promise(() => undefined))
+
+    await expect(
+      ordersService.updateCustomerDeliveryAddress({
+        userId: '14752',
+        name: 'Asha',
+        location: 'Akota, Vadodara',
+        lat: 22.3,
+        lng: 73.18,
+        city: 'Vadodara',
+        state: 'Gujarat',
+        zipCode: '390001',
+        address1: 'Akota',
+      }),
+    ).resolves.toBeNull()
+
+    expect(server.patch.mock.calls[0][0]).toBe('/v1/users/14752?setAsDefault=false')
+    expect(server.get).not.toHaveBeenCalled()
+  })
+
+  it('reads the profile for the order when the save answers without an address id', async () => {
     server.patch.mockResolvedValue({ success: true })
     server.get.mockResolvedValue({ success: true, data: { address_id: 2701 } })
 
-    await ordersService.updateCustomerDeliveryAddress({
+    await ordersService.placeOrder({
+      storeId: '273',
+      storeName: 'SRK Traditional Foods and Pickles',
+      address: 'Akota, Vadodara, Gujarat 390001, India',
+      phone: '9898989898',
+      lines: [line],
+      deliveryFee: 100,
+      total: 345,
       userId: '14752',
-      name: 'Asha',
-      location: 'Akota, Vadodara',
       lat: 22.3,
       lng: 73.18,
       city: 'Vadodara',
-      state: 'Gujarat',
       zipCode: '390001',
-      address1: 'Akota',
     })
 
-    expect(server.patch.mock.calls[0][0]).toBe('/v1/users/14752?setAsDefault=false')
     expect(server.get).toHaveBeenCalledWith('/v1/users/14752')
+    expect(server.post).toHaveBeenCalledWith(
+      '/v1/orders/from-cart',
+      expect.objectContaining({ address_id: 2701 }),
+    )
+  })
+
+  it('returns the bill the backend created, so it can differ from the checkout quote', async () => {
+    server.patch.mockResolvedValue({ success: true, data: { address_id: 2700 } })
+    server.post.mockResolvedValue({
+      success: true,
+      data: {
+        order_id: 2037,
+        order_amount: { items_count: 1, gross_amount: 74, delivery_charges: 0, amount: 74 },
+      },
+    })
+
+    const order = await ordersService.placeOrder({
+      storeId: '273',
+      storeName: 'SRK Traditional Foods and Pickles',
+      address: 'Akota, Vadodara, Gujarat 390001, India',
+      phone: '9898989898',
+      lines: [line],
+      deliveryFee: 30,
+      total: 104,
+      userId: '14752',
+      lat: 22.3,
+      lng: 73.18,
+      city: 'Vadodara',
+      zipCode: '390001',
+    })
+
+    expect(order.total).toBe(74)
+    expect(order.bill).toMatchObject({ deliveryCharges: 0, amount: 74 })
   })
 })
 

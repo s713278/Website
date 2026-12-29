@@ -35,7 +35,10 @@ function streetFromPin(location: string) {
     .map((part) => part.replace(/\b\d{6}\b/g, '').trim())
     .filter((part) => part && !/^india$/i.test(part))
   if (placeParts.length >= 3) {
-    const street = placeParts.slice(0, -2)
+    // Everything but the state and the city, so a landmark between them stays in the street.
+    const street = placeParts.slice(0, -1)
+    const cityAt = street.lastIndexOf(parseLocationParts(location).city ?? '')
+    if (cityAt >= 0) street.splice(cityAt, 1)
     return {
       address1: street.join(', '),
       address2: '',
