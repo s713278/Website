@@ -135,7 +135,7 @@ export type ApiErrorLogger = (payload: ReturnType<typeof toLoggableApiError>) =>
 
 let apiErrorLogger: ApiErrorLogger | null = (payload) => {
   // Default hook point — replace via setApiErrorLogger (e.g. telemetry).
-  console.error(payload.summary, payload);
+  console.error(payload.summary);
 };
 
 export function setApiErrorLogger(logger: ApiErrorLogger | null) {

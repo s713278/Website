@@ -33,13 +33,10 @@ afterEach(() => {
 
 describe('default logger', () => {
   // Must stay the first test in this file: later ones replace the default logger.
-  it('prints a readable first argument, then the scrubbed payload', () => {
+  it('prints a single readable line without a trailing object', () => {
     apiErrorFromResponse(500, { message: 'Boom' }, '/v1/a');
 
-    expect(consoleError).toHaveBeenCalledWith(
-      '[api] server 500 /v1/a — Boom',
-      expect.objectContaining({ status: 500, kind: 'server' }),
-    );
+    expect(consoleError).toHaveBeenCalledWith('[api] server 500 /v1/a — Boom');
   });
 });
 

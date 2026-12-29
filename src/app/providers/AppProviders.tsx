@@ -39,7 +39,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setApiErrorLogger((payload) => {
-      console.error(payload.summary, payload)
+      console.error(payload.summary)
     })
 
     configureApiClient({

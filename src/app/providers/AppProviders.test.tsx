@@ -175,16 +175,13 @@ describe('sign-out cleanup', () => {
 })
 
 describe('API error logging', () => {
-  it('prints a readable line beside the payload', () => {
+  it('prints a single readable line without a trailing object', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<AppProviders>{null}</AppProviders>)
 
     toApiError(new Error('Nope'), '/v1/test', 500)
 
-    expect(consoleError).toHaveBeenCalledWith(
-      '[api] server 500 /v1/test — Nope',
-      expect.objectContaining({ kind: 'server' }),
-    )
+    expect(consoleError).toHaveBeenCalledWith('[api] server 500 /v1/test — Nope')
   })
 
   it('says nothing about a cancelled request', () => {
