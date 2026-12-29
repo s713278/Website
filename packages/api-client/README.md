@@ -44,6 +44,7 @@ npm run generate:api
 | Public storefront contact |`storefrontService.getContact(identifier)` |
 | Vendor platform billing | Done (Live API Plan, chrome and history via `liveBillingService`) | `vendorBillingService.getSubscription` / `subscribe` / `confirm` / `cancel` / `getHistory` / `listPaidPlans` |
 | Admin catalog template | Done | `adminService.downloadCatalogTemplate(config?)` |
+| Admin catalog CSV import | Done | `adminService.importCatalogCsv(vendorId, body: FormData, config?)` (optional `signal`) |
 
 Gaps / workarounds: `docs/API_GAPS.md`.
 

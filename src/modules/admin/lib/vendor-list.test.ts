@@ -5,6 +5,7 @@ import {
   presentVendorAccountStatus,
   presentVendorApprovalStatus,
   presentVendorBillingState,
+  readAdminCatalogVendorState,
   readAdminVendorsListState,
 } from './vendor-list'
 
@@ -82,6 +83,30 @@ describe('admin vendor list presentation helpers', () => {
       subscriptionStatus: '',
       page: 0,
       pageSize: 10,
+    })
+  })
+
+  it('reads and validates catalogVendor router state', () => {
+    expect(readAdminCatalogVendorState(null)).toBeNull()
+    expect(readAdminCatalogVendorState({})).toBeNull()
+    expect(readAdminCatalogVendorState({ catalogVendor: 'bad' })).toBeNull()
+    expect(readAdminCatalogVendorState({ catalogVendor: { id: 0, name: 'Bad', mobile: null } })).toBeNull()
+    expect(readAdminCatalogVendorState({ catalogVendor: { id: -5, name: 'Bad', mobile: null } })).toBeNull()
+    expect(readAdminCatalogVendorState({ catalogVendor: { id: 1.5, name: 'Bad', mobile: null } })).toBeNull()
+    expect(readAdminCatalogVendorState({ catalogVendor: { id: '9001', name: 'Bad', mobile: null } })).toBeNull()
+    expect(readAdminCatalogVendorState({
+      catalogVendor: { id: 9001, name: 'Sample Pickle House', mobile: '5550000101' },
+    })).toEqual({
+      id: 9001,
+      name: 'Sample Pickle House',
+      mobile: '5550000101',
+    })
+    expect(readAdminCatalogVendorState({
+      catalogVendor: { id: 9002, name: 123, mobile: 999 },
+    })).toEqual({
+      id: 9002,
+      name: '',
+      mobile: null,
     })
   })
 })

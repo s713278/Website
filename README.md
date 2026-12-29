@@ -22,7 +22,7 @@ through an OpenAPI/Axios integration.
 | Customer storefront | `src/modules/storefront` | `/stores`, `/cart`, `/checkout`, `/orders` |
 | Vendor tools | `src/modules/vendor` | `/vendor`, `/vendor/plan`, `/vendor/orders`, `/vendor/products`, `/vendor/storefront`, `/vendor/settings` |
 | Vendor onboarding | `src/modules/vendor` | `/onboarding`, `/onboarding/preview/:draftSlug` |
-| Admin dashboard | `src/modules/admin` | `/admin`, `/admin/overview`, `/admin/products`, `/admin/categories`, `/admin/vendors`, `/admin/vendors/catalog`, `/admin/stores/:vendorId/*` |
+| Admin dashboard | `src/modules/admin` | `/admin`, `/admin/overview`, `/admin/products`, `/admin/categories`, `/admin/vendors`, `/admin/vendors/catalog`, `/admin/vendors/catalog/:vendorId`, `/admin/stores/:vendorId/*` |
 | Authentication | `src/shared/auth` | `/login`, `/vendor/login`, `/register` (redirect) |
 | Development billing preview | `src/modules/vendor` | `/dev/vendor-billing` (development only) |
 

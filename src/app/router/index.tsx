@@ -163,6 +163,7 @@ export function AppRouter() {
               <Route path="products" element={<AdminProductsPage />} />
               <Route path="vendors" element={<AdminVendorsPage />} />
               <Route path="vendors/catalog" element={<AdminCatalogImportPage />} />
+              <Route path="vendors/catalog/:vendorId" element={<AdminCatalogImportPage />} />
             </Route>
             <Route
               path="admin/stores/:vendorId"

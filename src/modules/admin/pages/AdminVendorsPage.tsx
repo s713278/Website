@@ -71,6 +71,19 @@ function VendorRow({ vendor, listState }: { vendor: PlatformVendorRow; listState
       <td className={cn(CELL, 'vc-num whitespace-nowrap')}>
         {phone ?? <QuietDash />}
       </td>
+      <td className={cn(CELL, 'w-px whitespace-nowrap text-right')}>
+        <Button asChild variant="outline" size="sm" className="bg-white">
+          <Link
+            to={`/admin/vendors/catalog/${vendor.id}`}
+            state={{
+              vendorsList: listState,
+              catalogVendor: { id: vendor.id, name: vendor.name, mobile: vendor.phone },
+            }}
+          >
+            Catalog
+          </Link>
+        </Button>
+      </td>
     </tr>
   )
 }
@@ -284,6 +297,7 @@ export function AdminVendorsPage() {
                         <th scope="col" className={HEAD_CELL}>Live at</th>
                         <th scope="col" className={HEAD_CELL}>Subscription status</th>
                         <th scope="col" className={HEAD_CELL}>Contact</th>
+                        <th scope="col" className={cn(HEAD_CELL, 'w-px text-right whitespace-nowrap')}>Actions</th>
                       </tr>
                     </thead>
                     <tbody>

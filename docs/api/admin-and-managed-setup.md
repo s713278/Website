@@ -114,19 +114,51 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
 
 ## Admin catalog import
 
-The admin Import catalog screen (`/admin/vendors/catalog`) uses `adminCatalogImportService`
-(`src/shared/api/services/admin-catalog-import.service.ts`), which also exports
-`CATALOG_IMPORT_TEMPLATE_FILENAME` (`vendor-catalog-import-template.csv`).
+The admin Import catalog screens (`/admin/vendors/catalog` and `/admin/vendors/catalog/:vendorId`)
+use `adminCatalogImportService` (`src/shared/api/services/admin-catalog-import.service.ts`), which
+also exports `CATALOG_IMPORT_TEMPLATE_FILENAME` (`vendor-catalog-import-template.csv`) and
+`resetDemoCatalogImports`. Wire mapping and phone helpers live in
+`src/shared/api/mappers/admin-catalog-import.ts`.
 
-- **Live API.** `adminCatalogImportService.downloadTemplate` calls
+- **Template download (Live API).** `adminCatalogImportService.downloadTemplate` calls
   `adminService.downloadCatalogTemplate` (`GET /v1/admin/vendors/catalog-import/template`,
   `Accept: text/csv`, `responseType: 'text'`, optional `AbortSignal`). It rejects non-string or
   empty, whitespace-only, or BOM-only responses with a 502 `ApiError` (`kind: 'server'`), ensures a single leading UTF-8
   BOM idempotently, and relies on `client/errors.ts` JSON error-string parsing to normalize text
   error bodies (including HTTP 200 `success: false` envelopes).
-- **Demo.** Returns a built-in 8-column starter CSV (`category,product,qty,unit,price,mrp,description,sku_code`)
-  with 3 sample rows and an idempotent leading UTF-8 BOM, after an abort-aware `demoDelay`, with
-  zero HTTP requests.
+- **Vendor lookup (Live API).** `adminCatalogImportService.lookupVendor(vendorId, config?)` calls
+  `vendorsService.getById` (`GET /v1/vendors/{vendor_id}`, optional `AbortSignal`) and maps
+  `{ id, name, phone }` via `mapAdminCatalogImportVendor`. Normalization (`normalizeVendorMobileInput`)
+  strips non-digits, removes a leading `91` from 12-digit inputs, and caps at 10 digits. Validation
+  (`isValidCatalogImportMobile`) enforces `^[6-9]\d{9}$` in Live API mode and
+  `^(?:[6-9]\d{9}|555\d{7})$` in Demo mode. The mobile check is strictly client-side and is never
+  sent on the upload request.
+- **Multipart CSV upload (Live API).** `adminCatalogImportService.importCsv({ vendorId, vendorName?, file, signal? })`
+  calls `adminService.importCatalogCsv` (`POST /v1/admin/vendors/{vendorId}/catalog-import`) with a
+  `FormData` body containing only the `file` field and an optional `AbortSignal`. Shared HTTP
+  transport removes the default JSON `Content-Type` header for `FormData` so the browser sets the
+  multipart boundary.
+- **Response mapping and structured HTTP `400`.** `mapAdminCatalogImportOutcome` accepts either a
+  wrapped `{ data }` envelope (supporting both `success` and `status` markers) or a bare
+  `VendorBulkImportResponse`, while preserving the unmodified payload in `raw` for the collapsible
+  **Response** viewer. On HTTP `400` failures, `extractStructuredCatalogImportError` checks whether
+  the unwrapped body matches the import shape (`status`, `errors`, `summary`, or `rows_failed`) and
+  converts it into a `FAILED` outcome carrying `raw`; unstructured errors are rethrown normally.
+- **Demo.** `downloadTemplate` returns a built-in 8-column starter CSV
+  (`category,product,qty,unit,price,mrp,description,sku_code`) with 3 sample rows and an idempotent
+  leading UTF-8 BOM. `lookupVendor` reads `fixtures/platform-vendors.ts` (returning a `404`
+  `ApiError` when missing). `importCsv` runs a client-side RFC-4180 CSV simulator (UTF-8 BOM
+  stripping, quoted commas, header aliases, required columns, known demo categories, positive
+  numeric `qty`, 11 valid units matched case-insensitively, and `₹`/`Rs`/comma-tolerant prices) with
+  in-memory per-vendor idempotency keyed by `(product, qty, unit)` so re-uploads report skipped
+  rows under `skus_existing`; `resetDemoCatalogImports()` clears that in-memory state. All Demo
+  paths honor an abort-aware `demoDelay` with zero HTTP requests.
+- **Live QA check (29 December 2026).** `SUCCESS`, `PARTIAL` and `FAILED` imports returned HTTP 200
+  with `success: true`; the outcome is `data.status`. Empty, blank-line, header-only and
+  missing-column files returned HTTP 400 with `failure_reason` and no `data`, so the page showed an
+  inline alert. The structured HTTP `400` path was not observed. `data.details` appeared only when
+  rows matched existing SKUs. Open backend issues are in
+  [API gaps](../API_GAPS.md#admin-catalog-import-qa-findings).
 
 ## Demo catalog
 

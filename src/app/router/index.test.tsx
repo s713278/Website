@@ -378,6 +378,41 @@ describe('admin routes', () => {
 
     await waitFor(() => expect(window.location.pathname).toBe('/vendor/login'))
   })
+
+  it('opens /admin/vendors/catalog/:vendorId inside AdminShell keeping Vendors active', async () => {
+    signIn({ role: 'admin', roles: ['admin'] })
+    window.history.pushState({}, '', '/admin/vendors/catalog/9001')
+
+    render(<AppRouter />)
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Import catalog' })).toBeTruthy()
+    expect(window.location.pathname).toBe('/admin/vendors/catalog/9001')
+    expect(screen.getByRole('heading', { level: 1, name: 'Vendors' })).toBeTruthy()
+    const rail = screen.getByRole('complementary', { name: 'Admin navigation' })
+    expect(within(rail).getByRole('link', { name: 'Vendors' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it.each([
+    ['a vendor', { role: 'vendor', roles: ['vendor'] }, '/vendor'],
+    ['a customer', { role: 'customer', roles: ['customer'] }, '/cart'],
+  ] as const)('sends %s without ADMIN away from /admin/vendors/catalog/:vendorId', async (_who, user, home) => {
+    signIn({ role: user.role, roles: [...user.roles] })
+    window.history.pushState({}, '', '/admin/vendors/catalog/9001')
+
+    render(<AppRouter />)
+
+    await waitFor(() => expect(window.location.pathname).toBe(home))
+    expect(screen.queryByRole('complementary', { name: 'Admin navigation' })).toBeNull()
+  })
+
+  it('sends a signed-out visitor on /admin/vendors/catalog/:vendorId to sign in', async () => {
+    useAuthStore.getState().clearSession()
+    window.history.pushState({}, '', '/admin/vendors/catalog/9001')
+
+    render(<AppRouter />)
+
+    await waitFor(() => expect(window.location.pathname).toBe('/vendor/login'))
+  })
 })
 
 describe('an administrator has no vendor side', () => {
