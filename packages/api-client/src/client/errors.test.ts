@@ -149,6 +149,18 @@ describe('what the loggable copy may contain', () => {
     );
   });
 
+  // A pattern that rescans from every character takes seconds on this, with the page frozen.
+  it('masks a long unbroken body string quickly', () => {
+    const started = performance.now();
+    loggable('Nope', '/v1/a', { detail: 'a'.repeat(50_000) });
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('masks both of two addresses joined by a plus', () => {
+    const logged = loggable('one@example.test+two@example.test', '/v1/a');
+    expect(logged.summary).not.toContain('example.test');
+  });
+
   it('keeps the summary on one line', () => {
     expect(loggable('one\ntwo', '/v1/a').summary).toBe('[api] validation 400 /v1/a — one two');
   });

@@ -80,7 +80,8 @@ function isSensitiveKey(key: string): boolean {
 const SENSITIVE_TEXT = [
   /\bBearer\s+[\w.~+/=-]+/gi,
   /\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, // JWT
-  /[\w.+-]+@[\w.-]+/g, // email address or UPI ID
+  // Email address or UPI ID. The lookbehind stops a rescan from every character of a long run.
+  /(?<![\w.+-])[\w.+-]+(?:@[\w.+-]+)+/g,
   /(?<!\d)(?:\+?91[\s-]?|0)?[6-9](?:[\s-]?\d){9}(?!\d)/g, // Indian mobile number
   /\d{10,}/g, // any other long number, such as a bank account
 ];
