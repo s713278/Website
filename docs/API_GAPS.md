@@ -102,6 +102,20 @@ Wrapped in `@mithra/api-client` as `storefrontService.get` / `checkDeliveryEligi
 | Unvalidated `scheduling_config` | Trusting the delivery schedule a vendor configures | The backend stores `scheduling_config` **verbatim without validation** — even `{}` is accepted. `FIXED_WINDOW` and `CUSTOMER_SELECT_DATE` keys come from documented examples; `PREDEFINED_DAYS` and `INSTANT` keys are our own snake_case and no consumer contract confirms them. |
 | Unique `cart_item_id` per cart line | Quantity + / − / remove by `PUT`/`DELETE /cart/items/{cart_item_id}` | 
 
+### Admin catalog import QA findings
+
+Verified on QA on 29 December 2026 with an `ADMIN` token against a test store.
+
+- **The downloaded template fails to import.** `GET /v1/admin/vendors/catalog-import/template` uses
+  categories `Breakfast Items` and `Pickles & Podi`, which QA does not have, so both sample rows fail
+  with `Unknown category`. Backend should ship a template whose categories exist in every
+  environment. There is no frontend workaround: the download is passed through unchanged, and the
+  Demo template uses the same two names.
+- **Category counts look wrong.** On a successful import, a store's `categories_existing` went from 2
+  to 4 while `categories_created` stayed `0`. A file whose rows all failed still reported existing
+  categories. The field appears to count the store's categories rather than the file's; **unconfirmed**.
+  The result panel shows the counts as returned.
+
 ### Backend request: account catalog summary for the phone preview
 
 **Required addition, not a shipped contract:** add `catalog_preview` inside the response envelope's

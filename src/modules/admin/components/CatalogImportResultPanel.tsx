@@ -110,22 +110,22 @@ export function CatalogImportResultPanel({ outcome, backState }: CatalogImportRe
             <div className="space-y-2">
               <h4 className="text-sm font-semibold text-foreground">Rows with errors</h4>
               <div className="overflow-x-auto rounded-[var(--vc-radius)] border border-[var(--vc-edge)] bg-card">
-                <table className="w-full text-left text-sm">
+                <table className="w-full min-w-[30rem] text-left text-sm">
                   <thead className="border-b border-[var(--vc-edge)] bg-muted/40 text-xs font-medium text-[var(--md-muted)]">
                     <tr>
-                      <th className="px-3 py-2">Row</th>
-                      <th className="px-3 py-2">Field</th>
+                      <th className="whitespace-nowrap px-3 py-2">Row</th>
+                      <th className="whitespace-nowrap px-3 py-2">Field</th>
                       <th className="px-3 py-2">Value</th>
-                      <th className="px-3 py-2">Message</th>
+                      <th className="min-w-[16rem] px-3 py-2">Message</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--vc-edge)]">
                     {result.errors.map((item, index) => (
                       <tr key={`${item.row}-${item.field}-${index}`}>
-                        <td className="px-3 py-2 tabular-nums text-foreground">{item.row}</td>
-                        <td className="px-3 py-2 font-mono text-xs text-foreground">{item.field}</td>
+                        <td className="whitespace-nowrap px-3 py-2 tabular-nums text-foreground">{item.row}</td>
+                        <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-foreground">{item.field}</td>
                         <td className="px-3 py-2 font-mono text-xs text-[var(--md-muted)]">{item.value}</td>
-                        <td className="px-3 py-2 text-foreground">{item.message}</td>
+                        <td className="min-w-[16rem] px-3 py-2 text-foreground">{item.message}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -184,7 +184,7 @@ export function CatalogImportResultPanel({ outcome, backState }: CatalogImportRe
           ) : null}
 
           <details className="rounded-[var(--vc-radius)] border border-[var(--vc-edge)] bg-card">
-            <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium text-foreground hover:bg-muted/40">
+            <summary className="min-h-11 cursor-pointer select-none px-3 py-3 text-sm font-medium text-foreground hover:bg-muted/40">
               Response
             </summary>
             <pre className="overflow-x-auto border-t border-[var(--vc-edge)] bg-muted/30 p-3 font-mono text-xs text-foreground">

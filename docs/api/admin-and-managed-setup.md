@@ -153,6 +153,12 @@ also exports `CATALOG_IMPORT_TEMPLATE_FILENAME` (`vendor-catalog-import-template
   in-memory per-vendor idempotency keyed by `(product, qty, unit)` so re-uploads report skipped
   rows under `skus_existing`; `resetDemoCatalogImports()` clears that in-memory state. All Demo
   paths honor an abort-aware `demoDelay` with zero HTTP requests.
+- **Live QA check (29 December 2026).** `SUCCESS`, `PARTIAL` and `FAILED` imports returned HTTP 200
+  with `success: true`; the outcome is `data.status`. Empty, blank-line, header-only and
+  missing-column files returned HTTP 400 with `failure_reason` and no `data`, so the page showed an
+  inline alert. The structured HTTP `400` path was not observed. `data.details` appeared only when
+  rows matched existing SKUs. Open backend issues are in
+  [API gaps](../API_GAPS.md#admin-catalog-import-qa-findings).
 
 ## Demo catalog
 

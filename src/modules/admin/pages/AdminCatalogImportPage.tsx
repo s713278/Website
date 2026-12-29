@@ -28,6 +28,7 @@ const OPTIONAL_COLUMNS = ['mrp', 'description', 'sku_code'] as const
 const EXAMPLE_UNITS = ['pcs', 'dozen', 'kg', 'gr', 'L', 'ml'] as const
 const DIGITS_ONLY = /^\d+$/
 const VENDOR_LOOKUP_DEBOUNCE_MS = 350
+const CSV_FILENAME = /\.csv$/i
 
 function readInitialIdentity(routeVendorId: string | undefined, state: unknown): {
   vendorId: string
@@ -61,6 +62,8 @@ export function AdminCatalogImportPage() {
   const { vendorId: routeVendorId } = useParams<{ vendorId?: string }>()
   const vendorIdFieldId = useId()
   const mobileFieldId = useId()
+  const vendorIdErrorId = useId()
+  const mobileErrorId = useId()
 
   const [vendorsList] = useState(() => readAdminVendorsListState(location.state))
   const backState = useMemo(() => (vendorsList ? { vendorsList } : undefined), [vendorsList])
@@ -259,6 +262,8 @@ export function AdminCatalogImportPage() {
     if (uploading) return
     const dropped = event.dataTransfer?.files?.[0] ?? null
     if (dropped) {
+      // The input still holds the earlier pick, and re-picking that file would fire no change event.
+      if (fileInputRef.current) fileInputRef.current.value = ''
       handleFileChosen(dropped)
     }
   }
@@ -351,7 +356,7 @@ export function AdminCatalogImportPage() {
       focusAfterUnlock('file')
       return
     }
-    if (!/\.csv$/i.test(selectedFile.name)) {
+    if (!CSV_FILENAME.test(selectedFile.name)) {
       setFileError('Upload a .csv file.')
       uploadControllerRef.current = null
       focusAfterUnlock('file')
@@ -379,10 +384,11 @@ export function AdminCatalogImportPage() {
     }
   }
 
+  const csvSelected = selectedFile !== null && CSV_FILENAME.test(selectedFile.name)
   const steps: Array<{ label: string; state: 'done' | 'current' | 'upcoming' }> = [
-    { label: 'Download the template', state: downloaded ? 'done' : 'current' },
-    { label: 'Prepare the catalog', state: selectedFile ? 'done' : downloaded ? 'current' : 'upcoming' },
-    { label: 'Upload the CSV', state: outcome ? 'done' : selectedFile ? 'current' : 'upcoming' },
+    { label: 'Download the template', state: downloaded || csvSelected ? 'done' : 'current' },
+    { label: 'Prepare the catalog', state: csvSelected ? 'done' : downloaded ? 'current' : 'upcoming' },
+    { label: 'Upload the CSV', state: outcome ? 'done' : csvSelected ? 'current' : 'upcoming' },
   ]
 
   const mobileFormatError = mobile.length === 10 && !isValidCatalogImportMobile(mobile, { demo: !isLiveApi() })
@@ -441,14 +447,16 @@ export function AdminCatalogImportPage() {
                   setLookupNotFound(false)
                   setLookupError('')
                   setGateVendorIdError('')
+                  setFileError('')
                   setOutcome(null)
                   setUploadError('')
                 }}
                 aria-invalid={vendorIdError ? true : undefined}
+                aria-describedby={vendorIdError ? vendorIdErrorId : undefined}
                 placeholder="e.g. 9001"
               />
               {vendorIdError ? (
-                <p className="text-xs text-destructive">{vendorIdError}</p>
+                <p id={vendorIdErrorId} className="text-xs text-destructive">{vendorIdError}</p>
               ) : null}
             </div>
 
@@ -470,10 +478,11 @@ export function AdminCatalogImportPage() {
                   setUploadError('')
                 }}
                 aria-invalid={mobileError ? true : undefined}
+                aria-describedby={mobileError ? mobileErrorId : undefined}
                 placeholder="10-digit mobile number"
               />
               {mobileError ? (
-                <p className="text-xs text-destructive">{mobileError}</p>
+                <p id={mobileErrorId} className="text-xs text-destructive">{mobileError}</p>
               ) : null}
             </div>
           </div>
@@ -623,7 +632,7 @@ export function AdminCatalogImportPage() {
                   variant="ghost"
                   disabled={uploading}
                   onClick={handleRemoveFile}
-                  className="h-auto px-0 text-sm font-medium text-[var(--md-muted)] hover:bg-transparent hover:text-foreground"
+                  className="h-auto min-h-11 px-0 text-sm font-medium text-[var(--md-muted)] hover:bg-transparent hover:text-foreground"
                 >
                   Remove file
                 </Button>

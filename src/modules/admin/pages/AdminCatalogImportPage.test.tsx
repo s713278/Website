@@ -576,6 +576,68 @@ describe('AdminCatalogImportPage', () => {
     expect(screen.queryByRole('button', { name: 'Remove file' })).toBeNull()
   })
 
+  it('clears the file input on drop so the previously picked file can be picked again', () => {
+    renderPage()
+    const fileInput = screen.getByLabelText('Catalog CSV') as HTMLInputElement
+    const dropzone = screen.getByTestId('csv-dropzone')
+    fireEvent.change(fileInput, { target: { files: [new File([SAMPLE_CSV], 'picked.csv')] } })
+
+    const valueSetter = vi.spyOn(fileInput, 'value', 'set')
+    fireEvent.drop(dropzone, { dataTransfer: { files: [new File([SAMPLE_CSV], 'dropped.csv')] } })
+
+    expect(valueSetter).toHaveBeenCalledWith('')
+    expect(screen.getByText('dropped.csv')).toBeTruthy()
+  })
+
+  it('does not mark the catalog prepared for a file that is not a .csv', () => {
+    renderPage()
+
+    fireEvent.change(screen.getByLabelText('Catalog CSV'), {
+      target: { files: [new File(['hello'], 'notes.txt', { type: 'text/plain' })] },
+    })
+
+    const steps = screen.getByRole('list', { name: 'Catalog import steps' }).querySelectorAll('li')
+    expect(steps[1].getAttribute('data-state')).toBe('upcoming')
+    expect(steps[2].getAttribute('data-state')).toBe('upcoming')
+  })
+
+  it('marks the template step done once a .csv is chosen without downloading it', () => {
+    renderPage()
+
+    fireEvent.change(screen.getByLabelText('Catalog CSV'), {
+      target: { files: [new File([SAMPLE_CSV], 'own.csv', { type: 'text/csv' })] },
+    })
+
+    const steps = screen.getByRole('list', { name: 'Catalog import steps' }).querySelectorAll('li')
+    expect(Array.from(steps, (step) => step.getAttribute('data-state'))).toEqual(['done', 'done', 'current'])
+  })
+
+  it('clears the file error when Vendor ID is edited', async () => {
+    renderPage({ pathname: '/admin/vendors/catalog/9001', state: {
+      catalogVendor: { id: 9001, name: 'Sample Pickle House', mobile: '5550000101' },
+    } })
+    fireEvent.click(screen.getByRole('button', { name: 'Upload catalog' }))
+    expect(await screen.findByText('Choose a CSV file.')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Vendor ID'), { target: { value: '9002' } })
+
+    expect(screen.queryByText('Choose a CSV file.')).toBeNull()
+  })
+
+  it('links the Vendor ID and Mobile errors to their inputs', async () => {
+    renderPage()
+    const upload = screen.getByRole('button', { name: 'Upload catalog' })
+    const describedText = (element: HTMLElement) =>
+      document.getElementById(element.getAttribute('aria-describedby') ?? '')?.textContent
+
+    fireEvent.click(upload)
+    expect(describedText(screen.getByLabelText('Vendor ID'))).toBe('Vendor id is required.')
+
+    fireEvent.change(screen.getByLabelText('Vendor ID'), { target: { value: '9001' } })
+    fireEvent.click(upload)
+    expect(describedText(screen.getByLabelText('Mobile number'))).toBe('Mobile number is required.')
+  })
+
   it('validates Vendor ID, Mobile, and file on Upload catalog and focuses the first invalid control', async () => {
     renderPage()
     const uploadButton = screen.getByRole('button', { name: 'Upload catalog' })
