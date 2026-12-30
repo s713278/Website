@@ -75,7 +75,10 @@ export function StoreCartView({
       total: base.total - base.delivery + quoted,
     }
   }, [summary, checkoutOptions])
-  const showDelivery = totals.delivery > 0 || checkoutOptions?.shipping.deliveryCharge != null
+  // CALCULATED_AFTER_ORDER: the vendor confirms the charge after the order — not free.
+  const chargeAfterOrder = checkoutOptions?.shippingStrategyType === 'CALCULATED_AFTER_ORDER'
+  const showDelivery =
+    totals.delivery > 0 || checkoutOptions?.shipping.deliveryCharge != null || chargeAfterOrder
   const itemCount = totals.itemCount
 
   function handleCheckout() {
@@ -162,12 +165,16 @@ export function StoreCartView({
                       <dd
                         className={cn(
                           'font-semibold',
-                          totals.delivery === 0
+                          !chargeAfterOrder && totals.delivery === 0
                             ? 'text-[var(--store-theme,var(--md-green-700))]'
                             : 'text-slate-900',
                         )}
                       >
-                        {totals.delivery > 0 ? formatCurrency(totals.delivery) : 'Free'}
+                        {chargeAfterOrder
+                          ? 'To be confirmed'
+                          : totals.delivery > 0
+                            ? formatCurrency(totals.delivery)
+                            : 'Free'}
                       </dd>
                     </div>
                   ) : null}

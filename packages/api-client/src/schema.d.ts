@@ -87,7 +87,8 @@ export interface paths {
          *     <br>• <code>delivery_methods</code> — list of available methods: <code>["HOME_DELIVERY"]</code>, <code>["STORE_PICKUP"]</code>, or both
          *     <br>• <code>delivery_options</code> — home delivery config (charges, scheduling, slots) — null if not available
          *     <br>• <code>delivery_options.scheduling_strategy</code> — one of: FIXED_WINDOW, CUSTOMER_SELECT_DATE, PREDEFINED_DAYS, INSTANT
-         *     <br>• <code>delivery_options.shipping_strategy_type</code> — ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED
+         *     <br>• <code>delivery_options.shipping_strategy_type</code> — ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED, CALCULATED_AFTER_ORDER
+         *     <br>• <code>delivery_options.delivery_message</code> — customer-facing message populated only for CALCULATED_AFTER_ORDER; render it instead of charge numbers
          *     <br>• <code>delivery_options.shipping_config</code> — strategy-specific configuration (snake_case keys)
          *     <br>• <code>delivery_options.scheduling_config</code> — strategy-specific configuration
          *     <br>• <code>delivery_options.eligible_delivery_dates</code> — list of available dates based on strategy
@@ -98,6 +99,10 @@ export interface paths {
          *     <br>• <b>ZIPCODE_TIERED</b>: tiers=[{label, zipcodes[], charge}], rest_of_india_charge=80
          *     <br>• <b>FLAT</b>: charge=40
          *     <br>• <b>WEIGHT_BASED</b>: free_up_to_kg=2, charge_per_kg=20
+         *     <br>• <b>CALCULATED_AFTER_ORDER</b>: {} — no upfront charge; checkout-time delivery charge is 0,
+         *     the vendor calculates the charge (order value + delivery address) after the order is placed
+         *     and informs the customer. UI should display <code>delivery_message</code> and must not label
+         *     the zero charge as "Free"
          *     <br><br><b>Scheduling Strategy Configurations:</b>
          *     <br>• <b>FIXED_WINDOW</b>: min_delivery_days=3, max_delivery_days=5, deliveryFrequency=false
          *     <br>• <b>CUSTOMER_SELECT_DATE</b>: min_advance_booking_days=1, max_advance_booking_days=30, cutoff_time=18:00
@@ -114,8 +119,11 @@ export interface paths {
          *     <br>• <code>customer_consent_title</code> / <code>customer_consent_text</code> — consent dialog
          *     <br>• <code>scheduling_strategy</code> — FIXED_WINDOW, CUSTOMER_SELECT_DATE, PREDEFINED_DAYS, INSTANT
          *     <br>• <code>scheduling_config</code> — strategy-specific JSON
-         *     <br>• <code>shipping_strategy_type</code> — ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED
+         *     <br>• <code>shipping_strategy_type</code> — ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED, CALCULATED_AFTER_ORDER
          *     <br>• <code>shipping_config</code> — strategy-specific JSON for the selected shipping strategy
+         *     (<code>{}</code> for CALCULATED_AFTER_ORDER: no upfront charge; the vendor calculates the
+         *     charge after the order is placed and informs the customer — checkout-time delivery charge is 0
+         *     and the response carries a customer-facing <code>delivery_message</code> instead of charge numbers)
          *     <br>• <code>order_acceptance_policy</code> — AUTO_ACCEPT or MANUAL_APPROVAL
          *     <br>• <code>payment_options[]</code> — list of payment methods (replaces existing active options)
          *     <br><br><b>Rule:</b> <code>shipping_strategy_type</code> and <code>shipping_config</code> must be provided together.
@@ -3689,13 +3697,13 @@ export interface components {
             /** @description Strategy-specific JSON config. FIXED_WINDOW: {"min_delivery_days":3,"max_delivery_days":5}. CUSTOMER_SELECT_DATE: {"min_advance_booking_days":1,"max_advance_booking_days":30,"cutoff_time":"18:00"}. PREDEFINED_DAYS: {"available_delivery_days":["SUNDAY","WEDNESDAY"],"max_orders_per_day":50}. INSTANT: {"min_prep_time_minutes":30,"max_prep_time_minutes":60,"operating_until":"23:59","order_cutoff_time":"22:00"} */
             scheduling_config?: components["schemas"]["JsonNode"];
             /**
-             * @description Shipping charge strategy: ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, FLAT, WEIGHT_BASED
+             * @description Shipping charge strategy: ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED, CALCULATED_AFTER_ORDER. CALCULATED_AFTER_ORDER applies no charge at checkout; the vendor calculates it (order value + delivery address) after the order is placed and informs the customer.
              * @example ORDER_AMOUNT_THRESHOLD
              * @enum {string}
              */
-            shipping_strategy_type?: "ORDER_AMOUNT_THRESHOLD" | "ZIPCODE_THRESHOLD" | "ZIPCODE_TIERED" | "FLAT" | "WEIGHT_BASED";
+            shipping_strategy_type?: "ORDER_AMOUNT_THRESHOLD" | "ZIPCODE_THRESHOLD" | "ZIPCODE_TIERED" | "FLAT" | "WEIGHT_BASED" | "CALCULATED_AFTER_ORDER";
             /**
-             * @description Strategy-specific JSON config. ORDER_AMOUNT_THRESHOLD: {"deliveryCharge":30,"freeDeliveryThreshold":300}. ZIPCODE_THRESHOLD: {"freeZipcodes":["560001","560002"],"freeDeliveryThreshold":500,"defaultCharge":50}. FLAT: {"charge":40}. WEIGHT_BASED: {"freeUpToKg":2,"chargePerKg":20}.
+             * @description Strategy-specific JSON config. ORDER_AMOUNT_THRESHOLD: {"deliveryCharge":30,"freeDeliveryThreshold":300}. ZIPCODE_THRESHOLD: {"freeZipcodes":["560001","560002"],"freeDeliveryThreshold":500,"defaultCharge":50}. FLAT: {"charge":40}. WEIGHT_BASED: {"freeUpToKg":2,"chargePerKg":20}. CALCULATED_AFTER_ORDER: {} (no parameters).
              * @example {
              *       "deliveryCharge": 30,
              *       "freeDeliveryThreshold": 300
@@ -4218,7 +4226,7 @@ export interface components {
              * @example WEIGHT
              * @enum {string}
              */
-            measurement_type?: "WEIGHT" | "VOLUME" | "COUNT" | "AREA" | "SERVICE_UNIT" | "DURATION" | "PER_PERSON" | "SLOT" | "SIZE";
+            measurement_type?: "WEIGHT" | "VOLUME" | "COUNT" | "AREA" | "SERVICE_UNIT" | "DURATION" | "PER_PERSON" | "SLOT" | "SIZE" | "COLOR" | "FABRIC";
             /**
              * @description Numeric quantity represented by this SKU
              * @example 0.5

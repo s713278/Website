@@ -272,6 +272,32 @@ describe('mapStorefrontCheckoutOptions', () => {
     ).toBe(0)
   })
 
+  it('maps CALCULATED_AFTER_ORDER with its delivery message and no charge inputs', () => {
+    const mapped = mapStorefrontCheckoutOptions({
+      data: {
+        delivery_methods: ['HOME_DELIVERY'],
+        delivery_options: {
+          shipping_strategy_type: 'CALCULATED_AFTER_ORDER',
+          shipping_config: {},
+          delivery_message:
+            'Delivery charges will be calculated based on your order value and delivery address, and will be shared after you place the order.',
+        },
+      },
+    })
+
+    expect(mapped?.shippingStrategyType).toBe('CALCULATED_AFTER_ORDER')
+    expect(mapped?.deliveryMessage).toContain('calculated based on your order value')
+    expect(mapped?.shipping.deliveryCharge).toBeNull()
+    expect(
+      deliveryFeeForCheckout({
+        subtotal: 250,
+        method: 'HOME_DELIVERY',
+        strategy: mapped?.shippingStrategyType,
+        shipping: mapped?.shipping,
+      }),
+    ).toBeNull()
+  })
+
   it('prefers delivery_slots time windows when present', () => {
     const mapped = mapStorefrontCheckoutOptions({
       data: {

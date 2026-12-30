@@ -47,6 +47,7 @@ const checkoutOptions = {
   availableDeliveryDates: ['2026-10-06', '2026-10-08'],
   schedulingStrategy: 'FIXED_WINDOW',
   shippingStrategyType: 'ORDER_AMOUNT_THRESHOLD',
+  deliveryMessage: null,
   shipping: { deliveryCharge: 30, freeDeliveryThreshold: 0 },
   pickupStores: [],
   pickupMessage: null,

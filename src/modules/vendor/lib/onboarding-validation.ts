@@ -225,9 +225,9 @@ export function validateDelivery(delivery: DeliveryDraft): ValidationIssue[] {
       }
     }
 
-    if (!nonNegative(delivery.shipping.charge)) {
+    if (delivery.shippingStrategy !== 'CALCULATED_AFTER_ORDER' && !nonNegative(delivery.shipping.charge)) {
       issues.push(issue(7, 'shipping-charge', 'Delivery charge cannot be negative.'))
-    } else if (!withinTwoDecimals(delivery.shipping.charge)) {
+    } else if (delivery.shippingStrategy !== 'CALCULATED_AFTER_ORDER' && !withinTwoDecimals(delivery.shipping.charge)) {
       issues.push(issue(7, 'shipping-charge', 'Delivery charge can have at most two decimal places.'))
     }
     if (delivery.shippingStrategy === 'ORDER_AMOUNT_THRESHOLD') {

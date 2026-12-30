@@ -435,6 +435,7 @@ describe('saved progress belongs to the account', () => {
     fulfillmentType: 'HOME_DELIVERY' as const,
     schedulingStrategy: 'FIXED_WINDOW' as const,
     schedulingConfig: { min_delivery_days: 1, max_delivery_days: 3 },
+    shippingStrategyType: 'ORDER_AMOUNT_THRESHOLD',
     shippingConfig: { deliveryCharge: 30, freeDeliveryThreshold: 0 },
     slots: [],
     consentTitle: '',

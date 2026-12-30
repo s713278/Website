@@ -52,6 +52,9 @@ export function OrderSummaryCard({
   selectedPaymentLabel: string
 }) {
   const itemLabel = `${totals.itemCount} ${totals.itemCount === 1 ? 'item' : 'items'} in your cart`
+  // CALCULATED_AFTER_ORDER: charge is decided by the vendor after the order — it is
+  // "to be confirmed", not free.
+  const chargeAfterOrder = checkoutOptions?.shippingStrategyType === 'CALCULATED_AFTER_ORDER'
 
   return (
     <div className="overflow-hidden rounded-3xl border border-slate-100 bg-white p-5 shadow-[0_10px_40px_rgba(15,23,42,0.04)] sm:p-6">
@@ -116,17 +119,21 @@ export function OrderSummaryCard({
           value={
             isStorePickup
               ? 'Free'
-              : totals.delivery > 0
-                ? formatCurrency(totals.delivery)
-                : 'Free'
+              : chargeAfterOrder
+                ? 'To be confirmed'
+                : totals.delivery > 0
+                  ? formatCurrency(totals.delivery)
+                  : 'Free'
           }
           hint={
-            !isStorePickup &&
-            (checkoutOptions?.shipping.freeDeliveryThreshold ?? 0) > 0
-              ? `Free above ${formatCurrency(checkoutOptions!.shipping.freeDeliveryThreshold!)}`
-              : undefined
+            !isStorePickup && chargeAfterOrder
+              ? (checkoutOptions?.deliveryMessage ?? undefined)
+              : !isStorePickup &&
+                  (checkoutOptions?.shipping.freeDeliveryThreshold ?? 0) > 0
+                ? `Free above ${formatCurrency(checkoutOptions!.shipping.freeDeliveryThreshold!)}`
+                : undefined
           }
-          emphasize={totals.delivery === 0 || isStorePickup}
+          emphasize={!chargeAfterOrder && (totals.delivery === 0 || isStorePickup)}
         />
         {totals.service > 0 ? (
           <SummaryRow label="Service charge" value={formatCurrency(totals.service)} />

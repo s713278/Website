@@ -49,6 +49,8 @@ export type StorefrontCheckoutOptions = {
   schedulingStrategy: string | null
   /** `delivery_options.shipping_strategy_type` from checkout_options. */
   shippingStrategyType: string | null
+  /** `delivery_options.delivery_message` — populated for CALCULATED_AFTER_ORDER. */
+  deliveryMessage: string | null
   shipping: {
     deliveryCharge: number | null
     freeDeliveryThreshold: number | null
@@ -338,6 +340,7 @@ export function mapStorefrontCheckoutOptions(payload: unknown): StorefrontChecko
     availableDeliveryDates,
     schedulingStrategy: asString(delivery.scheduling_strategy)?.toUpperCase() ?? null,
     shippingStrategyType: asString(delivery.shipping_strategy_type)?.toUpperCase() ?? null,
+    deliveryMessage: asString(delivery.delivery_message) ?? asString(delivery.deliveryMessage),
     shipping: {
       deliveryCharge: firstNumber(
         shipping,
