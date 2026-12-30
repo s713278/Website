@@ -841,14 +841,21 @@ export function DeliveryStep({ issues }: { issues: ValidationIssue[] }) {
           </StepSection>
 
           <StepSection id="shipping-charge-section" title="Delivery charge">
-            <div className="grid gap-3 @min-[32rem]:grid-cols-2">
+            <div className="grid gap-3 @min-[32rem]:grid-cols-3">
               <RadioCard name="shipping" value="FLAT" checked={delivery.shippingStrategy === 'FLAT'} title="Flat charge" description="Use one delivery charge for every order." onChange={() => updateDelivery((current) => ({ ...current, shippingStrategy: 'FLAT' }))} />
               <RadioCard name="shipping" value="ORDER_AMOUNT_THRESHOLD" checked={delivery.shippingStrategy === 'ORDER_AMOUNT_THRESHOLD'} title="Free over a threshold" description="Charge delivery below a chosen order amount." onChange={() => updateDelivery((current) => ({ ...current, shippingStrategy: 'ORDER_AMOUNT_THRESHOLD' }))} />
+              <RadioCard name="shipping" value="CALCULATED_AFTER_ORDER" checked={delivery.shippingStrategy === 'CALCULATED_AFTER_ORDER'} title="Calculated after order" description="No upfront charge — you review the order value and delivery address, then inform the customer." onChange={() => updateDelivery((current) => ({ ...current, shippingStrategy: 'CALCULATED_AFTER_ORDER' }))} />
             </div>
-            <div className="mt-3 grid gap-3 @min-[32rem]:grid-cols-2">
-              <Input id="shipping-charge" label="Delivery charge (₹)" type="number" min="0" step="0.01" value={delivery.shipping.charge} error={issues.find((item) => item.field === 'shipping-charge')?.message} onChange={(event) => updateDelivery((current) => ({ ...current, shipping: { ...current.shipping, charge: Number(event.target.value) } }))} />
-              {delivery.shippingStrategy === 'ORDER_AMOUNT_THRESHOLD' ? <Input id="free-threshold" label="Free delivery above (₹)" type="number" min="0" step="0.01" value={delivery.shipping.freeDeliveryThreshold} error={issues.find((item) => item.field === 'free-threshold')?.message} onChange={(event) => updateDelivery((current) => ({ ...current, shipping: { ...current.shipping, freeDeliveryThreshold: Number(event.target.value) } }))} /> : null}
-            </div>
+            {delivery.shippingStrategy === 'CALCULATED_AFTER_ORDER' ? (
+              <p className="mt-3 text-sm text-[var(--ob-ink-soft)]">
+                Customers will see: “Delivery charges will be calculated based on your order value and delivery address, and will be shared after you place the order.”
+              </p>
+            ) : (
+              <div className="mt-3 grid gap-3 @min-[32rem]:grid-cols-2">
+                <Input id="shipping-charge" label="Delivery charge (₹)" type="number" min="0" step="0.01" value={delivery.shipping.charge} error={issues.find((item) => item.field === 'shipping-charge')?.message} onChange={(event) => updateDelivery((current) => ({ ...current, shipping: { ...current.shipping, charge: Number(event.target.value) } }))} />
+                {delivery.shippingStrategy === 'ORDER_AMOUNT_THRESHOLD' ? <Input id="free-threshold" label="Free delivery above (₹)" type="number" min="0" step="0.01" value={delivery.shipping.freeDeliveryThreshold} error={issues.find((item) => item.field === 'free-threshold')?.message} onChange={(event) => updateDelivery((current) => ({ ...current, shipping: { ...current.shipping, freeDeliveryThreshold: Number(event.target.value) } }))} /> : null}
+              </div>
+            )}
           </StepSection>
 
           <StepSection

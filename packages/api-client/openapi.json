@@ -308,7 +308,7 @@
           "02. Vendors Discovery and Products Listing API"
         ],
         "summary": "Get checkout options for a vendor",
-        "description": "Returns the available fulfillment methods and their configuration for the checkout UI.\n<br><br>The vendor's <code>fulfillment_type</code> determines which options are returned:\n<br>• <b>HOME_DELIVERY</b> — delivery charges, free threshold, same-day availability, delivery slots\n<br>• <b>STORE_PICKUP</b> — list of active pickup stores with per-store ready time and pickup slots\n<br>• <b>BOTH</b> — both options returned, user selects at checkout\n<br><br><b>Delivery Scheduling Strategies:</b>\n<br>• <b>FIXED_WINDOW</b> — Eco products: 3-5 days delivery window\n<br>• <b>CUSTOMER_SELECT_DATE</b> — Milk delivery: customer picks exact date within 1-30 days\n<br>• <b>PREDEFINED_DAYS</b> — Seasonal products: delivery only on specific days (e.g., Sunday, Wednesday)\n<br>• <b>INSTANT</b> — Hotel/Restaurant: 30-60 minutes delivery\n<br><br><b>Response Structure:</b>\n<br>• <code>delivery_methods</code> — list of available methods: <code>[\"HOME_DELIVERY\"]</code>, <code>[\"STORE_PICKUP\"]</code>, or both\n<br>• <code>delivery_options</code> — home delivery config (charges, scheduling, slots) — null if not available\n<br>• <code>delivery_options.scheduling_strategy</code> — one of: FIXED_WINDOW, CUSTOMER_SELECT_DATE, PREDEFINED_DAYS, INSTANT\n<br>• <code>delivery_options.shipping_strategy_type</code> — ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED\n<br>• <code>delivery_options.shipping_config</code> — strategy-specific configuration (snake_case keys)\n<br>• <code>delivery_options.scheduling_config</code> — strategy-specific configuration\n<br>• <code>delivery_options.eligible_delivery_dates</code> — list of available dates based on strategy\n<br>• <code>pickup_options.stores[]</code> — pickup store list with address, ready time, slots — null if not available\n<br><br><b>Shipping Strategy Configurations:</b>\n<br>• <b>ORDER_AMOUNT_THRESHOLD</b>: delivery_charge=30, free_delivery_threshold=300\n<br>• <b>ZIPCODE_THRESHOLD</b>: free_zipcodes=[\"560001\"], free_delivery_threshold=500, default_charge=50\n<br>• <b>ZIPCODE_TIERED</b>: tiers=[{label, zipcodes[], charge}], rest_of_india_charge=80\n<br>• <b>FLAT</b>: charge=40\n<br>• <b>WEIGHT_BASED</b>: free_up_to_kg=2, charge_per_kg=20\n<br><br><b>Scheduling Strategy Configurations:</b>\n<br>• <b>FIXED_WINDOW</b>: min_delivery_days=3, max_delivery_days=5, deliveryFrequency=false\n<br>• <b>CUSTOMER_SELECT_DATE</b>: min_advance_booking_days=1, max_advance_booking_days=30, cutoff_time=18:00\n<br>• <b>PREDEFINED_DAYS</b>: available_delivery_days=[\"SUNDAY\", \"WEDNESDAY\"], max_orders_per_day=50\n<br>• <b>INSTANT</b>: minPrepTimeMinutes=30, maxPrepTimeMinutes=60, operatingUntil=23:59, orderCutoffTime=22:00\n",
+        "description": "Returns the available fulfillment methods and their configuration for the checkout UI.\n<br><br>The vendor's <code>fulfillment_type</code> determines which options are returned:\n<br>• <b>HOME_DELIVERY</b> — delivery charges, free threshold, same-day availability, delivery slots\n<br>• <b>STORE_PICKUP</b> — list of active pickup stores with per-store ready time and pickup slots\n<br>• <b>BOTH</b> — both options returned, user selects at checkout\n<br><br><b>Delivery Scheduling Strategies:</b>\n<br>• <b>FIXED_WINDOW</b> — Eco products: 3-5 days delivery window\n<br>• <b>CUSTOMER_SELECT_DATE</b> — Milk delivery: customer picks exact date within 1-30 days\n<br>• <b>PREDEFINED_DAYS</b> — Seasonal products: delivery only on specific days (e.g., Sunday, Wednesday)\n<br>• <b>INSTANT</b> — Hotel/Restaurant: 30-60 minutes delivery\n<br><br><b>Response Structure:</b>\n<br>• <code>delivery_methods</code> — list of available methods: <code>[\"HOME_DELIVERY\"]</code>, <code>[\"STORE_PICKUP\"]</code>, or both\n<br>• <code>delivery_options</code> — home delivery config (charges, scheduling, slots) — null if not available\n<br>• <code>delivery_options.scheduling_strategy</code> — one of: FIXED_WINDOW, CUSTOMER_SELECT_DATE, PREDEFINED_DAYS, INSTANT\n<br>• <code>delivery_options.shipping_strategy_type</code> — ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED, CALCULATED_AFTER_ORDER\n<br>• <code>delivery_options.delivery_message</code> — customer-facing message populated only for CALCULATED_AFTER_ORDER; render it instead of charge numbers\n<br>• <code>delivery_options.shipping_config</code> — strategy-specific configuration (snake_case keys)\n<br>• <code>delivery_options.scheduling_config</code> — strategy-specific configuration\n<br>• <code>delivery_options.eligible_delivery_dates</code> — list of available dates based on strategy\n<br>• <code>pickup_options.stores[]</code> — pickup store list with address, ready time, slots — null if not available\n<br><br><b>Shipping Strategy Configurations:</b>\n<br>• <b>ORDER_AMOUNT_THRESHOLD</b>: delivery_charge=30, free_delivery_threshold=300\n<br>• <b>ZIPCODE_THRESHOLD</b>: free_zipcodes=[\"560001\"], free_delivery_threshold=500, default_charge=50\n<br>• <b>ZIPCODE_TIERED</b>: tiers=[{label, zipcodes[], charge}], rest_of_india_charge=80\n<br>• <b>FLAT</b>: charge=40\n<br>• <b>WEIGHT_BASED</b>: free_up_to_kg=2, charge_per_kg=20\n<br>• <b>CALCULATED_AFTER_ORDER</b>: {} — no upfront charge; checkout-time delivery charge is 0,\nthe vendor calculates the charge (order value + delivery address) after the order is placed\nand informs the customer. UI should display <code>delivery_message</code> and must not label\nthe zero charge as \"Free\"\n<br><br><b>Scheduling Strategy Configurations:</b>\n<br>• <b>FIXED_WINDOW</b>: min_delivery_days=3, max_delivery_days=5, deliveryFrequency=false\n<br>• <b>CUSTOMER_SELECT_DATE</b>: min_advance_booking_days=1, max_advance_booking_days=30, cutoff_time=18:00\n<br>• <b>PREDEFINED_DAYS</b>: available_delivery_days=[\"SUNDAY\", \"WEDNESDAY\"], max_orders_per_day=50\n<br>• <b>INSTANT</b>: minPrepTimeMinutes=30, maxPrepTimeMinutes=60, operatingUntil=23:59, orderCutoffTime=22:00\n",
         "operationId": "getCheckoutOptions",
         "parameters": [
           {
@@ -343,6 +343,9 @@
                   },
                   "Both Home Delivery and Store Pickup": {
                     "$ref": "#/components/examples/Resp_Checkout_Options_Both"
+                  },
+                  "Calculated After Order Shipping": {
+                    "$ref": "#/components/examples/Resp_Checkout_Options_Calculated_After_Order"
                   }
                 }
               }
@@ -360,7 +363,7 @@
           "07. Vendor Profile API"
         ],
         "summary": "Save vendor checkout configuration",
-        "description": "<b>Access:</b> ADMIN or the vendor OWNER (STORE_CONFIG permission).<br><br>\nCreates or updates the full checkout configuration for a vendor in a single call.\n<br><br><b>Manageable fields:</b>\n<br>• <code>fulfillment_type</code> — HOME_DELIVERY, STORE_PICKUP, or BOTH\n<br>• <code>customer_consent_title</code> / <code>customer_consent_text</code> — consent dialog\n<br>• <code>scheduling_strategy</code> — FIXED_WINDOW, CUSTOMER_SELECT_DATE, PREDEFINED_DAYS, INSTANT\n<br>• <code>scheduling_config</code> — strategy-specific JSON\n<br>• <code>shipping_strategy_type</code> — ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED\n<br>• <code>shipping_config</code> — strategy-specific JSON for the selected shipping strategy\n<br>• <code>order_acceptance_policy</code> — AUTO_ACCEPT or MANUAL_APPROVAL\n<br>• <code>payment_options[]</code> — list of payment methods (replaces existing active options)\n<br><br><b>Rule:</b> <code>shipping_strategy_type</code> and <code>shipping_config</code> must be provided together.\n<br>Returns <code>CheckoutOptionsResponse</code>, the same shape as GET /v1/vendors/{vendor_id}/checkout_options.\n",
+        "description": "<b>Access:</b> ADMIN or the vendor OWNER (STORE_CONFIG permission).<br><br>\nCreates or updates the full checkout configuration for a vendor in a single call.\n<br><br><b>Manageable fields:</b>\n<br>• <code>fulfillment_type</code> — HOME_DELIVERY, STORE_PICKUP, or BOTH\n<br>• <code>customer_consent_title</code> / <code>customer_consent_text</code> — consent dialog\n<br>• <code>scheduling_strategy</code> — FIXED_WINDOW, CUSTOMER_SELECT_DATE, PREDEFINED_DAYS, INSTANT\n<br>• <code>scheduling_config</code> — strategy-specific JSON\n<br>• <code>shipping_strategy_type</code> — ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED, CALCULATED_AFTER_ORDER\n<br>• <code>shipping_config</code> — strategy-specific JSON for the selected shipping strategy\n(<code>{}</code> for CALCULATED_AFTER_ORDER: no upfront charge; the vendor calculates the\ncharge after the order is placed and informs the customer — checkout-time delivery charge is 0\nand the response carries a customer-facing <code>delivery_message</code> instead of charge numbers)\n<br>• <code>order_acceptance_policy</code> — AUTO_ACCEPT or MANUAL_APPROVAL\n<br>• <code>payment_options[]</code> — list of payment methods (replaces existing active options)\n<br><br><b>Rule:</b> <code>shipping_strategy_type</code> and <code>shipping_config</code> must be provided together.\n<br>Returns <code>CheckoutOptionsResponse</code>, the same shape as GET /v1/vendors/{vendor_id}/checkout_options.\n",
         "operationId": "saveDeliveryConfig",
         "parameters": [
           {
@@ -414,6 +417,10 @@
                 "Instant delivery": {
                   "summary": "Same-day delivery within minutes",
                   "$ref": "#/components/examples/Req_Checkout_Config_Instant"
+                },
+                "Calculated after order": {
+                  "summary": "No upfront charge - vendor informs the customer post-order",
+                  "$ref": "#/components/examples/Req_Checkout_Config_Calculated_After_Order"
                 }
               }
             }
@@ -12465,19 +12472,20 @@
           },
           "shipping_strategy_type": {
             "type": "string",
-            "description": "Shipping charge strategy: ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, FLAT, WEIGHT_BASED",
+            "description": "Shipping charge strategy: ORDER_AMOUNT_THRESHOLD, ZIPCODE_THRESHOLD, ZIPCODE_TIERED, FLAT, WEIGHT_BASED, CALCULATED_AFTER_ORDER. CALCULATED_AFTER_ORDER applies no charge at checkout; the vendor calculates it (order value + delivery address) after the order is placed and informs the customer.",
             "enum": [
               "ORDER_AMOUNT_THRESHOLD",
               "ZIPCODE_THRESHOLD",
               "ZIPCODE_TIERED",
               "FLAT",
-              "WEIGHT_BASED"
+              "WEIGHT_BASED",
+              "CALCULATED_AFTER_ORDER"
             ],
             "example": "ORDER_AMOUNT_THRESHOLD"
           },
           "shipping_config": {
             "type": "object",
-            "description": "Strategy-specific JSON config. ORDER_AMOUNT_THRESHOLD: {\"deliveryCharge\":30,\"freeDeliveryThreshold\":300}. ZIPCODE_THRESHOLD: {\"freeZipcodes\":[\"560001\",\"560002\"],\"freeDeliveryThreshold\":500,\"defaultCharge\":50}. FLAT: {\"charge\":40}. WEIGHT_BASED: {\"freeUpToKg\":2,\"chargePerKg\":20}.",
+            "description": "Strategy-specific JSON config. ORDER_AMOUNT_THRESHOLD: {\"deliveryCharge\":30,\"freeDeliveryThreshold\":300}. ZIPCODE_THRESHOLD: {\"freeZipcodes\":[\"560001\",\"560002\"],\"freeDeliveryThreshold\":500,\"defaultCharge\":50}. FLAT: {\"charge\":40}. WEIGHT_BASED: {\"freeUpToKg\":2,\"chargePerKg\":20}. CALCULATED_AFTER_ORDER: {} (no parameters).",
             "example": {
               "deliveryCharge": 30,
               "freeDeliveryThreshold": 300
@@ -13371,7 +13379,9 @@
               "DURATION",
               "PER_PERSON",
               "SLOT",
-              "SIZE"
+              "SIZE",
+              "COLOR",
+              "FABRIC"
             ],
             "example": "WEIGHT"
           },
@@ -17404,6 +17414,28 @@
           }
         }
       },
+      "Req_Checkout_Config_Calculated_After_Order": {
+        "value": {
+          "fulfillment_type": "HOME_DELIVERY",
+          "shipping_strategy_type": "CALCULATED_AFTER_ORDER",
+          "shipping_config": {},
+          "scheduling_strategy": "FIXED_WINDOW",
+          "scheduling_config": {
+            "min_delivery_days": 2,
+            "max_delivery_days": 7
+          },
+          "order_acceptance_policy": "MANUAL_APPROVAL",
+          "customer_consent_text": "I understand that I am purchasing directly from the vendor and that the vendor is responsible for the product, order, payment, delivery, returns and refunds. MithraDirect provides the storefront platform.",
+          "payment_options": [
+            {
+              "type": "CASH_ON_DELIVERY",
+              "label": "Cash on Delivery",
+              "is_default": true,
+              "display_order": 1
+            }
+          ]
+        }
+      },
       "Req_Create_Product_With_Features": {
         "value": {
           "name": "Whole Milk 1L",
@@ -18676,6 +18708,44 @@
           "success": true,
           "status": 200,
           "data": "Address updated successfully."
+        }
+      },
+      "Resp_Checkout_Options_Calculated_After_Order": {
+        "value": {
+          "timestamp": "2026-12-20T15:30:00.123456789",
+          "success": true,
+          "status": 200,
+          "data": {
+            "delivery_methods": [
+              "HOME_DELIVERY"
+            ],
+            "delivery_options": {
+              "delivery_message": "Delivery charges will be calculated based on your order value and delivery address, and will be shared after you place the order.",
+              "scheduling_strategy": "FIXED_WINDOW",
+              "eligible_delivery_dates": [
+                "2026-12-23",
+                "2026-12-24",
+                "2026-12-25"
+              ],
+              "scheduling_config": {
+                "min_delivery_days": 2,
+                "max_delivery_days": 7
+              },
+              "shipping_strategy_type": "CALCULATED_AFTER_ORDER",
+              "shipping_config": {}
+            },
+            "payment_options": [
+              {
+                "id": 10,
+                "type": "CASH_ON_DELIVERY",
+                "label": "Cash on Delivery",
+                "is_default": true
+              }
+            ],
+            "customer_consent_text": "I understand that I am purchasing directly from the vendor and that the vendor is responsible for the product, order, payment, delivery, returns and refunds. MithraDirect provides the storefront platform.",
+            "fulfillment_type": "HOME_DELIVERY",
+            "order_acceptance_policy": "MANUAL_APPROVAL"
+          }
         }
       },
       "Resp_Vendor_Context_Forbidden": {

@@ -50,7 +50,7 @@ export type SchedulingStrategy =
   | 'CUSTOMER_SELECT_DATE'
   | 'PREDEFINED_DAYS'
   | 'INSTANT'
-export type ShippingStrategy = 'FLAT' | 'ORDER_AMOUNT_THRESHOLD'
+export type ShippingStrategy = 'FLAT' | 'ORDER_AMOUNT_THRESHOLD' | 'CALCULATED_AFTER_ORDER'
 export type KnownPaymentType = 'PRE_PAID' | 'ONLINE' | 'CASH_ON_DELIVERY'
 /** A saved store can hold methods setup does not offer, such as `IN_STORE_PAYMENT`. */
 export type PaymentType = OpenEnum<KnownPaymentType>

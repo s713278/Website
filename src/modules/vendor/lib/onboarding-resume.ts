@@ -372,9 +372,14 @@ function resumeDelivery(
       orderCutoffTime:
         schedulingConfigString(config, 'order_cutoff_time', 'orderCutoffTime') ?? base.instant.orderCutoffTime,
     },
-    // Everything is written as ORDER_AMOUNT_THRESHOLD because the other strategies are
-    // unimplemented server-side, so a zero threshold is what a flat charge looks like.
-    shippingStrategy: threshold ? 'ORDER_AMOUNT_THRESHOLD' : 'FLAT',
+    // CALCULATED_AFTER_ORDER sends an empty config — the strategy itself is the signal,
+    // so read it back directly instead of inferring from a threshold.
+    shippingStrategy:
+      checkout.shippingStrategyType === 'CALCULATED_AFTER_ORDER'
+        ? 'CALCULATED_AFTER_ORDER'
+        : threshold
+          ? 'ORDER_AMOUNT_THRESHOLD'
+          : 'FLAT',
     shipping: {
       charge: charge ?? base.shipping.charge,
       freeDeliveryThreshold: threshold ?? base.shipping.freeDeliveryThreshold,

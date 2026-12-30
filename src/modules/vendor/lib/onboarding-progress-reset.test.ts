@@ -15,6 +15,7 @@ const skus: VendorSkuRef[] = [{
 /** What the account answers for checkout settings nobody saved, when it answers at all. */
 const unsavedCheckout: CheckoutOptionsSnapshot = {
   fulfillmentType: 'HOME_DELIVERY', schedulingStrategy: null, schedulingConfig: {},
+  shippingStrategyType: null,
   shippingConfig: { deliveryCharge: null, freeDeliveryThreshold: null }, slots: [], consentTitle: '', consentText: '', payments: [],
 }
 const deliveryOnly: CheckoutOptionsSnapshot = { ...unsavedCheckout, schedulingStrategy: 'FIXED_WINDOW' }
