@@ -17,7 +17,8 @@ export const vendorsService = {
   /** Every vendor, or those matching `search_key` (business name, phone number or id); ADMIN. */
   list: (params: VendorListQuery = {}, config: Pick<RequestConfig, 'signal'> = {}) =>
     apiGet<ApiEnvelope>('/v1/vendors/', { ...config, params }),
-  create: (body: Record<string, unknown>) => apiPost<ApiEnvelope>('/v1/vendors/', body),
+  create: (body: Record<string, unknown>, config: Pick<RequestConfig, 'signal'> = {}) =>
+    apiPost<ApiEnvelope>('/v1/vendors/', body, config),
   getById: (vendorId: number | string, config?: Pick<RequestConfig, 'signal'>) =>
     apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}`, config),
   update: (vendorId: number | string, body: Record<string, unknown>) =>

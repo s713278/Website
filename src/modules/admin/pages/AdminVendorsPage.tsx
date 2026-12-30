@@ -203,6 +203,11 @@ export function AdminVendorsPage() {
               Import catalog
             </Link>
           </Button>
+          <Button asChild size="sm">
+            <Link to="/admin/vendors/new" state={{ vendorsList: listState }}>
+              Add vendor
+            </Link>
+          </Button>
         </div>
       )}
     >

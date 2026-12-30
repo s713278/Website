@@ -109,6 +109,7 @@ src/shared/api/
     live-billing.ts         # Live API subscription read → billing view
     platform-catalog.ts     # tolerant platform page/product/stats/category mapping (admin)
     platform-vendors.ts     # tolerant platform vendor list and total mapping (admin)
+    vendor-profile-create.ts # created vendor id/message and safe create-failure lines
     vendor-customers.ts     # tolerant vendor customers page mapping
   services/                 # the demo/live service layer
     auth.service.ts  catalog.service.ts  cart.service.ts  orders.service.ts
@@ -118,7 +119,7 @@ src/shared/api/
     live-billing.service.ts # Live API billing reads and writes
     platform-products.service.ts   # admin: platform products: list, stats, details, save, photo
     platform-categories.service.ts # admin: platform categories, business types, category edits
-    platform-vendors.service.ts    # admin: every vendor (paged, searchable; Demo-only state filters) + vendor total
+    platform-vendors.service.ts    # admin: vendor list, total, and profile create
     admin-catalog-import.service.ts # admin: catalog import template download, vendor lookup, CSV upload
     platform-request.ts            # admin: request config type + demo page slice
     index.ts
