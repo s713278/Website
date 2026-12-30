@@ -385,11 +385,13 @@ function resumeDelivery(
   }
 }
 
-/** `keepUnoffered` adds saved methods setup does not offer, after those it does. */
+/**
+ * The offered methods, then any other the account holds. A checkout save replaces the whole
+ * list, so a method left out here would be deleted.
+ */
 function resumePayments(
   checkout: CheckoutOptionsSnapshot,
   base: VendorOnboardingDraftV1['payments'],
-  keepUnoffered = false,
 ): VendorOnboardingDraftV1['payments'] {
   const saved = new Map<PaymentType, CheckoutOptionsSnapshot['payments'][number]>(
     checkout.payments.map((option) => [option.type, option]),
@@ -400,11 +402,10 @@ function resumePayments(
       ? { type: option.type, enabled: true, isDefault: match.isDefault }
       : { type: option.type, enabled: false, isDefault: false }
   })
-  if (!keepUnoffered) return offered
   const hasDefault = offered.some((option) => option.isDefault)
   return [...offered, ...[...saved.values()]
     .filter(({ type }) => !base.some((option) => option.type === type))
-    .map(({ type, isDefault }) => ({ type, enabled: true, isDefault: isDefault && !hasDefault }))]
+    .map(({ type, label, isDefault }) => ({ type, ...(label ? { label } : {}), enabled: true, isDefault: isDefault && !hasDefault }))]
 }
 
 /**
@@ -455,8 +456,6 @@ function toNationalMobile(contactNumber: string | null | undefined): string {
 export type ResumeApplyOptions = {
   edited: ReadonlySet<OnboardingStep>
   submitted: boolean
-  /** Keep saved payment methods setup does not offer, so a checkout save does not drop them. */
-  keepUnofferedPayments?: boolean
 }
 
 function keepsLocal(step: OnboardingStep, options: ResumeApplyOptions): boolean {
@@ -604,7 +603,7 @@ export function applyCheckout(
       : checkout ? resumeDelivery(checkout, base.delivery) : base.delivery,
     payments: keepsLocal(8, options)
       ? draft.payments
-      : checkout ? resumePayments(checkout, base.payments, options.keepUnofferedPayments) : base.payments,
+      : checkout ? resumePayments(checkout, base.payments) : base.payments,
   }
 }
 
@@ -614,9 +613,8 @@ export function applyCheckout(
  */
 export function checkoutBaselines(
   checkout: CheckoutOptionsSnapshot | null,
-  { keepUnofferedPayments }: Pick<ResumeApplyOptions, 'keepUnofferedPayments'> = {},
 ): Pick<SavedBaselines, 7 | 8> {
-  const none: ResumeApplyOptions = { edited: new Set(), submitted: false, keepUnofferedPayments }
+  const none: ResumeApplyOptions = { edited: new Set(), submitted: false }
   const saved = applyCheckout(createEmptyOnboardingDraft(), checkout, none)
   return {
     7: { delivery: saved.delivery },

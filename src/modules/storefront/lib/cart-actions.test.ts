@@ -1,16 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError } from '@/shared/api'
+import { ApiError, configureApiClient } from '@/shared/api'
 import { cartService } from '@/shared/api/services/cart.service'
 import type { CartSnapshot } from '@/shared/api/mappers/cart'
 import { addToVendorCart, hydrateVendorCart, invalidateCartWrites, setVendorCartQty } from './cart-actions'
 import { resetVendorCartQueue } from './vendor-cart-queue'
 import { useCartStore } from '@/modules/storefront/store/cart-store'
 import type { CartLine, Product, ProductVariant } from '@/modules/storefront/types'
-
-vi.mock('@/shared/api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/shared/api')>()
-  return { ...actual, isLiveApi: () => true }
-})
+import { deferred } from '@/test/deferred'
 
 const milk: Product = {
   id: '1',
@@ -28,14 +24,6 @@ const bread: Product = {
   price: 40,
   veg: true,
   variants: [{ id: '22', unit: '400 g', price: 40, onSale: false, skuType: 'ITEM' }],
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((res) => {
-    resolve = res
-  })
-  return { promise, resolve }
 }
 
 function snapshot(items: Array<{ skuId: string; cartItemId: string; name: string; qty?: number }>): CartSnapshot {
@@ -81,11 +69,13 @@ describe('vendor cart actions', () => {
       },
       clear: () => memory.clear(),
     })
+    configureApiClient({ useApi: true })
     resetVendorCartQueue()
     useCartStore.getState().clear()
   })
 
   afterEach(() => {
+    configureApiClient({ useApi: undefined })
     resetVendorCartQueue()
     useCartStore.getState().clear()
     vi.restoreAllMocks()

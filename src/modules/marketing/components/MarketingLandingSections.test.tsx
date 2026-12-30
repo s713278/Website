@@ -4,13 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { catalogService, configureApiClient, type LandingStore } from '@/shared/api'
 import { ExploreStoresSection } from './MarketingLandingSections'
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason: unknown) => void
-  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
-  return { promise, resolve, reject }
-}
+import { deferred } from '@/test/deferred'
 
 const store = { id: 'test-store', name: 'Test Corner Store', artworkCandidates: [] } satisfies LandingStore
 
@@ -29,6 +23,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  configureApiClient({ useApi: undefined })
   cleanup()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()

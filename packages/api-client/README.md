@@ -17,11 +17,15 @@ src/
 From repo root:
 
 ```bash
+npm run sync:api
+```
+
+Or run the two steps separately:
+
+```bash
 npm run fetch:openapi
 npm run generate:api
 ```
-
-Run those two commands separately until the root `sync:api` script stops delegating to `pnpm`.
 
 ## Service coverage checklist
 
@@ -33,13 +37,14 @@ Run those two commands separately until the root `sync:api` script stops delegat
 | Prices | Done | `pricesService.getSkuPrice` / `updateSkuPrice` |
 | Order History | Done | `ordersService.userHistory` / `userHistoryPaged` |
 | Account History | Done | `usersService.accountHistory` / `accountHistoryPaged` |
-| Vendor images | Wrapped | `imagesService.list` / `upload`: required generated query (`image_type`); upload body is `FormData`. Legacy `uploadVendorImage` also requires that query as its third argument. |
+| Vendor images | Wrapped | `imagesService.list` / `upload`: required generated query (`image_type`); upload body is `FormData`. |
 | Vendor onboarding operations | Wrapped, integration gated | `vendorsService.updateBusinessType` / `getContext` / `saveStorefront` / `goLive` |
 | Public storefront identifier | Done | `storefrontService.get(identifier)` |
 | Public storefront product | Done | `storefrontService.getProduct(identifier, productId)` |
 | Public storefront contact |`storefrontService.getContact(identifier)` |
 | Vendor platform billing | Done (Live API Plan, chrome and history via `liveBillingService`) | `vendorBillingService.getSubscription` / `subscribe` / `confirm` / `cancel` / `getHistory` / `listPaidPlans` |
 | Admin catalog template | Done | `adminService.downloadCatalogTemplate(config?)` |
+| Admin catalog CSV import | Done | `adminService.importCatalogCsv(vendorId, body: FormData, config?)` (optional `signal`) |
 
 Gaps / workarounds: `docs/API_GAPS.md`.
 

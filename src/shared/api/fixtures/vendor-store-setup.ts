@@ -5,9 +5,10 @@
  */
 
 import { ApiError } from '@mithra/api-client'
-import type { CheckoutOptionsRequest, StorefrontConfigRequest } from '../mappers/vendor-onboarding'
-import { consumeDemoFailure, demoStoreSetup } from './demo-state'
+import type { BusinessTypeSaveRequest, CheckoutOptionsRequest, StorefrontConfigRequest } from '../mappers/vendor-onboarding'
+import { consumeDemoFailure, demoCatalog, demoStoreSetup } from './demo-state'
 import { findDemoPlatformVendor } from './platform-vendors'
+import { demoBusinessTypes } from './vendor-catalog'
 
 /** Copied both ways, so neither a caller's draft nor a mapped answer shares rows with demo state. */
 const answer = (row: Record<string, unknown>) => ({ data: structuredClone(row) })
@@ -54,4 +55,27 @@ export function saveDemoStorefront(vendorId: string | number, body: StorefrontCo
   setup.profile.business_name = body.business_name
   const vendor = findDemoPlatformVendor(vendorId)
   if (vendor) vendor.business_name = body.business_name
+}
+
+/** PATCH /v1/vendors/{vendor_id}/business-type. */
+export function saveDemoBusinessType(vendorId: string | number, body: BusinessTypeSaveRequest) {
+  const { profile } = demoStoreSetup(vendorId)
+  profile.business_type = body.business_type
+  profile.business_type_id = demoBusinessTypes().find((type) => type.name === body.business_type)?.id ?? null
+  const vendor = findDemoPlatformVendor(vendorId)
+  if (vendor && body.business_type) vendor.business_type = body.business_type
+}
+
+/**
+ * POST /v1/vendors/{vendor_id}/go-live: a sample vendor still in setup becomes active and awaits
+ * approval. The regular demo vendor's context is fixed, so there is nothing to change for it.
+ */
+export function demoGoLive(vendorId: string | number) {
+  // Seeded before the status changes, so a store in setup keeps its own checkout and catalog.
+  demoStoreSetup(vendorId)
+  demoCatalog(vendorId)
+  const vendor = findDemoPlatformVendor(vendorId)
+  if (vendor?.status !== 'INACTIVE') return
+  vendor.status = 'ACTIVE'
+  vendor.approval_status = 'PENDING'
 }

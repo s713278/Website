@@ -61,4 +61,26 @@ describe('OrderCard', () => {
     expect(screen.getByText('Pickup: Ready in about 30 minutes · Evening')).toBeTruthy()
     expect(screen.queryByText(/Estimated delivery:/)).toBeNull()
   })
+
+  it('shows the store name only when asked', () => {
+    renderCard()
+    expect(screen.queryByText('SRK Foods')).toBeNull()
+
+    cleanup()
+    render(
+      <MemoryRouter>
+        <OrderCard order={baseOrder} showStoreName />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('SRK Foods')).toBeTruthy()
+  })
+
+  it('offers no detail link for an order with no store', () => {
+    render(
+      <MemoryRouter>
+        <OrderCard order={{ ...baseOrder, storeId: undefined }} />
+      </MemoryRouter>,
+    )
+    expect(screen.queryByRole('link')).toBeNull()
+  })
 })

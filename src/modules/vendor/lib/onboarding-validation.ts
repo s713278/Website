@@ -1,3 +1,4 @@
+import { instagramProfileUrl } from '@/shared/lib/instagram'
 import {
   ONBOARDING_CONFIG,
   type DeliveryDraft,
@@ -41,7 +42,6 @@ const INDIA_PHONE_PATTERN = /^[6-9]\d{9}$/
 const UPI_ID_PATTERN = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/
 // The account's storefront rule: a bare handle, or an instagram.com profile URL.
 const INSTAGRAM_HANDLE_PATTERN = /^@?[a-zA-Z0-9._]{1,30}$/
-const INSTAGRAM_PROFILE_URL_PATTERN = /^https:\/\/(www\.)?instagram\.com\/[a-zA-Z0-9._]{1,30}\/?$/
 // The store name is also saved as the business name, which the account requires to be
 // at least five characters (the storefront itself accepts three).
 const MIN_STORE_NAME_LENGTH = 5
@@ -289,7 +289,7 @@ export function validatePayments(
 function validateInstagram(value: string): boolean {
   const trimmed = value.trim()
   if (!trimmed) return true
-  return INSTAGRAM_HANDLE_PATTERN.test(trimmed) || INSTAGRAM_PROFILE_URL_PATTERN.test(trimmed)
+  return INSTAGRAM_HANDLE_PATTERN.test(trimmed) || instagramProfileUrl(trimmed) !== null
 }
 
 // The plan-limit checks are shared by the full per-step validation and the additive check a
@@ -405,24 +405,16 @@ export function validateStep(
     if (!isValidIndianMobile(runtime.orderWhatsapp)) issues.push(issue(9, 'order-whatsapp', 'Enter the 10-digit order WhatsApp number, such as 9876543210.'))
     if (runtime.supportWhatsapp.trim() && !isValidIndianMobile(runtime.supportWhatsapp)) issues.push(issue(9, 'support-whatsapp', 'Enter the 10-digit support WhatsApp number.'))
     if (!validateInstagram(draft.storefront.instagram)) issues.push(issue(9, 'instagram', 'Enter an Instagram handle or an https://instagram.com URL.'))
-    if (draft.storefront.instagram.length > 200) issues.push(issue(9, 'instagram', 'Keep the Instagram value under 200 characters.'))
+    // The length that matters is what is saved, without a share link's tracking parameters.
+    if ((instagramProfileUrl(draft.storefront.instagram) ?? draft.storefront.instagram).length > 200) issues.push(issue(9, 'instagram', 'Keep the Instagram value under 200 characters.'))
     if (draft.storefront.welcomeMessage.length > 160) issues.push(issue(9, 'welcome-message', 'Keep the welcome message under 160 characters.'))
     if (draft.storefront.announcementBar.length > 100) issues.push(issue(9, 'announcement-bar', 'Keep the announcement under 100 characters.'))
+    // Background and text colors are not checked: they have no input, so an issue could not be fixed.
     for (const [field, label, color] of [
       ['primary-color', 'Primary color', draft.storefront.primaryColor],
       ['accent-color', 'Accent color', draft.storefront.accentColor],
-      ['background-color', 'Background color', draft.storefront.backgroundColor],
-      ['text-color', 'Text color', draft.storefront.textColor],
     ] as const) {
-      // Named, because background and text colors have no input of their own to label them.
       if (!isValidHex(color)) issues.push(issue(9, field, `${label}: use a six-digit hex color.`))
-    }
-    if (
-      isValidHex(draft.storefront.textColor) &&
-      isValidHex(draft.storefront.backgroundColor) &&
-      contrastRatio(draft.storefront.textColor, draft.storefront.backgroundColor) < 4.5
-    ) {
-      issues.push(issue(9, 'text-color', 'Text color: store text needs at least 4.5:1 contrast against the background color.'))
     }
     return issues
   }
@@ -488,55 +480,4 @@ export function normalizeDraftSlug(value: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 48)
   return normalized || 'my-local-store'
-}
-
-export function mapFutureCheckoutOptions(
-  delivery: DeliveryDraft,
-  payments: PaymentOptionDraft[],
-) {
-  if (payments.some((payment) => payment.enabled && (payment.type === 'PRE_PAID' || payment.type === 'ONLINE'))) {
-    throw new Error('UPI and bank-account checkout details require confirmed backend keys before they can be mapped.')
-  }
-  const hasHomeDelivery = delivery.fulfillmentType !== 'STORE_PICKUP'
-  const schedulingConfig =
-    delivery.schedulingStrategy === 'FIXED_WINDOW'
-      ? { min_delivery_days: delivery.fixedWindow.minDeliveryDays, max_delivery_days: delivery.fixedWindow.maxDeliveryDays }
-      : delivery.schedulingStrategy === 'CUSTOMER_SELECT_DATE'
-        ? { min_advance_booking_days: delivery.customerSelectDate.minAdvanceBookingDays, max_advance_booking_days: delivery.customerSelectDate.maxAdvanceBookingDays, cutoff_time: delivery.customerSelectDate.cutoffTime }
-        : delivery.schedulingStrategy === 'PREDEFINED_DAYS'
-          ? { available_delivery_days: delivery.predefinedDays.days, max_orders_per_day: delivery.predefinedDays.maxOrdersPerDay }
-          : { min_prep_time_minutes: delivery.instant.minPrepTimeMinutes, max_prep_time_minutes: delivery.instant.maxPrepTimeMinutes, operating_until: delivery.instant.operatingUntil, order_cutoff_time: delivery.instant.orderCutoffTime }
-
-  return {
-    fulfillment_type: delivery.fulfillmentType,
-    customer_consent_title: delivery.consentTitle || undefined,
-    customer_consent_text: delivery.consentText || undefined,
-    scheduling_strategy: hasHomeDelivery ? delivery.schedulingStrategy : undefined,
-    scheduling_config: hasHomeDelivery ? schedulingConfig : undefined,
-    shipping_strategy_type: hasHomeDelivery ? delivery.shippingStrategy : undefined,
-    shipping_config: hasHomeDelivery
-      ? delivery.shippingStrategy === 'FLAT'
-        ? { charge: delivery.shipping.charge }
-        : { delivery_charge: delivery.shipping.charge, free_delivery_threshold: delivery.shipping.freeDeliveryThreshold }
-      : undefined,
-    // One policy, always: the console has no accept step. See
-    // docs/adr/0004-new-means-scheduled.md.
-    order_acceptance_policy: 'AUTO_ACCEPT',
-    delivery_slots: hasHomeDelivery
-      ? delivery.slots.map((slot) => `${slot.startTime}-${slot.endTime}`)
-      : [],
-    payment_options: payments
-      .filter((payment) => payment.enabled)
-      .map((payment, index) => ({
-        type: payment.type,
-        label:
-          payment.type === 'PRE_PAID'
-            ? 'UPI'
-            : payment.type === 'ONLINE'
-              ? 'Bank Account'
-              : 'Cash on Delivery',
-        is_default: payment.isDefault,
-        display_order: index + 1,
-      })),
-  }
 }

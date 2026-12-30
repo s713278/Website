@@ -1,5 +1,5 @@
-import { apiDelete, apiGet, apiPost, apiPut, unwrapData } from '../client'
-import { assertApiSuccess } from '../errors'
+import { cartService as apiCartService } from '@mithra/api-client'
+import { unwrapData } from '../client'
 import { emptyCartSnapshot, mapCartPayload, type CartSnapshot } from '../mappers/cart'
 import { isLiveApi } from '../mode'
 
@@ -14,8 +14,7 @@ export const cartService = {
   async get(vendorId: string | number, storeName = ''): Promise<CartSnapshot> {
     if (!isLiveApi()) return emptyCartSnapshot(String(vendorId), storeName)
 
-    const path = `/v1/vendors/${vendorId}/cart`
-    const res = assertApiSuccess(await apiGet(path), path)
+    const res = await apiCartService.get(vendorId)
     return mapCartPayload(unwrapData(res), storeName)
   },
 
@@ -26,14 +25,10 @@ export const cartService = {
   ): Promise<CartSnapshot> {
     if (!isLiveApi()) return emptyCartSnapshot(String(vendorId), storeName)
 
-    const path = `/v1/vendors/${vendorId}/cart/items`
-    const res = assertApiSuccess(
-      await apiPost(path, {
-        sku_id: asSkuId(input.skuId),
-        quantity: Math.max(1, Math.floor(input.quantity)),
-      }),
-      path,
-    )
+    const res = await apiCartService.addItem(vendorId, {
+      sku_id: asSkuId(input.skuId),
+      quantity: Math.max(1, Math.floor(input.quantity)),
+    })
     return mapCartPayload(unwrapData(res), storeName)
   },
 
@@ -45,26 +40,22 @@ export const cartService = {
   ): Promise<CartSnapshot> {
     if (!isLiveApi()) return emptyCartSnapshot(String(vendorId), storeName)
 
-    const path = `/v1/vendors/${vendorId}/cart/items/${cartItemId}`
-    const res = assertApiSuccess(
-      await apiPut(path, { quantity: Math.max(1, Math.floor(quantity)) }),
-      path,
-    )
+    const res = await apiCartService.updateItemQty(vendorId, cartItemId, {
+      quantity: Math.max(1, Math.floor(quantity)),
+    })
     return mapCartPayload(unwrapData(res), storeName)
   },
 
   async removeItem(vendorId: string | number, cartItemId: string | number): Promise<void> {
     if (!isLiveApi()) return
 
-    const path = `/v1/vendors/${vendorId}/cart/items/${cartItemId}`
-    assertApiSuccess(await apiDelete(path), path)
+    await apiCartService.removeItem(vendorId, cartItemId)
   },
 
   /** Clears this vendor's cart only. */
   async clear(vendorId: string | number): Promise<void> {
     if (!isLiveApi()) return
 
-    const path = `/v1/vendors/${vendorId}/cart`
-    assertApiSuccess(await apiDelete(path), path)
+    await apiCartService.clear(vendorId)
   },
 }

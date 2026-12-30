@@ -16,8 +16,7 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 function text(value: unknown): string {
-  if (value == null) return ''
-  return typeof value === 'string' ? value : invalid()
+  return typeof value === 'string' ? value : ''
 }
 
 function list(value: unknown): unknown[] {
@@ -26,8 +25,8 @@ function list(value: unknown): unknown[] {
 }
 
 function choice<T extends string>(value: unknown, choices: readonly T[]): T | undefined {
-  if (value == null || value === '') return undefined
-  return choices.find((item) => item === value) ?? invalid()
+  const wire = text(value).trim().toUpperCase()
+  return choices.find((item) => item === wire)
 }
 
 /** The Instagram entry among a store's social links, which its customers see. */
@@ -68,11 +67,10 @@ export function mapVendorStorefrontSettings(payload: unknown, vendorId: number |
     supportWhatsapp: text(data.support_whatsapp_number),
     welcomeMessage: text(data.welcome_message),
     announcementBar: text(data.announcement_bar),
-    heroBadges: list(data.hero_badges).map((item) => typeof item === 'string' ? item : invalid()),
-    trustStrip: list(data.trust_strip).map((item) => {
-      const badge = record(item)
-      return { icon: text(badge.icon), title: text(badge.title), subtitle: text(badge.subtitle), enabled: true }
-    }),
+    heroBadges: list(data.hero_badges).filter((item) => typeof item === 'string'),
+    trustStrip: list(data.trust_strip).filter(isRecord).map((badge) => (
+      { icon: text(badge.icon), title: text(badge.title), subtitle: text(badge.subtitle), enabled: true }
+    )),
     theme: mappedTheme,
   }
 }

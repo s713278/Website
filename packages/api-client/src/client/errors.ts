@@ -3,6 +3,8 @@ import type { AxiosError } from 'axios';
 export type ApiErrorKind =
   | 'timeout'
   | 'network'
+  /** The app aborted the request itself; not a failure, so it is never logged. */
+  | 'cancelled'
   | 'unauthorized'
   | 'forbidden'
   | 'not_found'
@@ -52,21 +54,60 @@ export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
 
-const SENSITIVE_KEY =
-  /^(authorization|access_token|refresh_token|token|password|otp|secret|authorization)$/i;
+/** Matched against the whole key, ignoring case and underscores, so both spellings are covered. */
+const SENSITIVE_KEYS = new Set([
+  // Credentials and secrets
+  'authorization', 'accesstoken', 'refreshtoken', 'token', 'password', 'otp', 'secret', 'apikey',
+  'razorpaysignature',
+  // Contact details
+  'phone', 'phonenumber', 'displayphonenumber', 'mobile', 'mobilenumber', 'newmobilenumber',
+  'oldmobilenumber', 'customermobile', 'contactnumber', 'whatsapp', 'whatsappnumber',
+  'orderwhatsappnumber', 'supportwhatsappnumber', 'email', 'communicationemail', 'contact',
+  'contacts', 'contactperson',
+  // Payment and tax identifiers
+  'upi', 'upiid', 'upiaccount', 'accountnumber', 'bankaccount', 'ifsc', 'ifsccode', 'pan',
+  'pannumber', 'gst', 'gstin', 'gstnumber',
+  // Addresses
+  'address', 'address1', 'address2', 'addresses', 'addressmap', 'billingaddress',
+  'businessaddress', 'deliveryaddress', 'mainaddress',
+]);
+
+function isSensitiveKey(key: string): boolean {
+  return SENSITIVE_KEYS.has(key.replace(/_/g, '').toLowerCase());
+}
+
+/** Secrets and PII that free text can carry whatever key it sits under. */
+const SENSITIVE_TEXT = [
+  /\bBearer\s+[\w.~+/=-]+/gi,
+  /\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, // JWT
+  // Email address or UPI ID. The lookbehind stops a rescan from every character of a long run.
+  /(?<![\w.+-])[\w.+-]+(?:@[\w.+-]+)+/g,
+  /(?<!\d)(?:\+?91[\s-]?|0)?[6-9](?:[\s-]?\d){9}(?!\d)/g, // Indian mobile number
+  /\d{10,}/g, // any other long number, such as a bank account
+];
+
+function redactText(text: string): string {
+  return SENSITIVE_TEXT.reduce((result, pattern) => result.replace(pattern, '[Redacted]'), text);
+}
+
+/** Keeps query keys for debugging; every value goes, since any of them may be a search for a person. */
+function redactUrl(url: string): string {
+  return redactText(url.replace(/([?&][^=&#]*=)[^&#]*/g, '$1[Redacted]'));
+}
 
 function scrubValue(value: unknown, depth = 0): unknown {
   if (depth > 4) return '[Truncated]';
   if (value == null) return value;
   if (typeof value === 'string') {
-    if (value.length > 200) return `${value.slice(0, 200)}…`;
-    return value;
+    // Redact before truncating, so a number cut at the limit does not survive in part.
+    const text = redactText(value);
+    return text.length > 200 ? `${text.slice(0, 200)}…` : text;
   }
   if (Array.isArray(value)) return value.slice(0, 20).map((v) => scrubValue(v, depth + 1));
   if (typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-      out[key] = SENSITIVE_KEY.test(key) ? '[Redacted]' : scrubValue(entry, depth + 1);
+      out[key] = isSensitiveKey(key) ? '[Redacted]' : scrubValue(entry, depth + 1);
     }
     return out;
   }
@@ -75,13 +116,18 @@ function scrubValue(value: unknown, depth = 0): unknown {
 
 /** Safe snapshot for console/telemetry — no tokens/PII fields. */
 export function toLoggableApiError(error: ApiError) {
+  const message = redactText(error.message);
+  const path = error.url || error.path;
+  const url = path ? redactUrl(path) : path;
   return {
+    /** One readable line, for consoles that print an object as `[object Object]`. */
+    summary: `[api] ${error.kind} ${error.status} ${url || '-'} — ${message}`.replace(/\s+/g, ' '),
     name: error.name,
-    message: error.message,
+    message,
     status: error.status,
-    code: error.code,
+    code: error.code === undefined ? undefined : redactText(error.code),
     kind: error.kind,
-    url: error.url || error.path,
+    url,
     body: scrubValue(error.body),
   };
 }
@@ -90,7 +136,7 @@ export type ApiErrorLogger = (payload: ReturnType<typeof toLoggableApiError>) =>
 
 let apiErrorLogger: ApiErrorLogger | null = (payload) => {
   // Default hook point — replace via setApiErrorLogger (e.g. telemetry).
-  console.error('[api]', payload);
+  console.error(payload.summary);
 };
 
 export function setApiErrorLogger(logger: ApiErrorLogger | null) {
@@ -98,6 +144,7 @@ export function setApiErrorLogger(logger: ApiErrorLogger | null) {
 }
 
 export function logApiError(error: ApiError) {
+  if (error.kind === 'cancelled') return;
   try {
     apiErrorLogger?.(toLoggableApiError(error));
   } catch {
@@ -193,6 +240,8 @@ function kindFromStatus(status: number): ApiErrorKind {
 
 function fallbackForKind(kind: ApiErrorKind, status: number): string {
   switch (kind) {
+    case 'cancelled':
+      return 'The request was cancelled.';
     case 'timeout':
       return 'Request timed out. Please try again.';
     case 'network':
@@ -217,6 +266,8 @@ function fallbackForKind(kind: ApiErrorKind, status: number): string {
 }
 
 function resolveUserMessage(kind: ApiErrorKind, status: number, body: unknown, raw?: string): string {
+  // Axios's own "canceled" is not copy, and there is no backend reply to quote.
+  if (kind === 'cancelled') return fallbackForKind(kind, status);
   const fromBody = messageFromBody(body);
   // Always surface Mithra user_message (then failure_reason) when present.
   if (fromBody && isUiSafeBackendReason(fromBody)) return sanitizeBackendReason(fromBody);
@@ -233,12 +284,19 @@ function resolveUserMessage(kind: ApiErrorKind, status: number, body: unknown, r
   return fallbackForKind(kind, status);
 }
 
+/** Axios rejects an aborted request with `ERR_CANCELED`; `fetch` and `signal.reason` use `AbortError`. */
+function isCancelledError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  if ((error as AxiosError).code === 'ERR_CANCELED') return true;
+  return error instanceof DOMException && error.name === 'AbortError';
+}
+
 function isTimeoutError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const ax = error as AxiosError & { code?: string };
   if (ax.code === 'ECONNABORTED' || ax.code === 'ETIMEDOUT') return true;
   if (ax.message && /timeout/i.test(ax.message)) return true;
-  if (error instanceof DOMException && error.name === 'AbortError') return true;
+  if (error instanceof DOMException && error.name === 'TimeoutError') return true;
   if (error instanceof Error && /timeout/i.test(error.message)) return true;
   return false;
 }
@@ -264,7 +322,7 @@ export function toApiError(
 ): ApiError {
   if (isApiError(error)) return error;
 
-  let kind: ApiErrorKind = 'unknown';
+  let kind: ApiErrorKind;
   let nextStatus = status;
   let nextBody: unknown = body;
   let nextPath = path;
@@ -277,7 +335,9 @@ export function toApiError(
     nextPath = path || ax.config?.url;
     rawMessage = ax.message || '';
 
-    if (isTimeoutError(ax)) {
+    if (isCancelledError(ax)) {
+      kind = 'cancelled';
+    } else if (isTimeoutError(ax)) {
       kind = 'timeout';
       nextStatus = nextStatus || 0;
     } else if (isNetworkError(ax)) {
@@ -286,6 +346,8 @@ export function toApiError(
     } else {
       kind = kindFromStatus(nextStatus);
     }
+  } else if (isCancelledError(error)) {
+    kind = 'cancelled';
   } else if (isTimeoutError(error)) {
     kind = 'timeout';
     rawMessage = error instanceof Error ? error.message : '';

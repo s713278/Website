@@ -8,7 +8,7 @@ import { createOnboardingStore, useOnboardingStore } from '../../store/onboardin
 import { OnboardingStoreContext } from '../../store/onboarding-store-context'
 import type { DraftCategory, DraftSku, SelectedProduct, ValidationIssue } from '../../types/onboarding'
 import { OnboardingFeedbackProvider } from './OnboardingFeedbackProvider'
-import { SkuStep } from './OperationsSteps'
+import { PaymentStep, SkuStep } from './OperationsSteps'
 
 const render = (ui: ReactNode) => renderBare(ui, { wrapper: OnboardingFeedbackProvider })
 
@@ -797,4 +797,21 @@ it('sells a product measured in SIZE by quantity and letter, so a pack of three 
   fireEvent.change(unit, { target: { value: 'M' } })
   expect(useOnboardingStore.getState().draft.skus[0]).toMatchObject({ measurementType: 'SIZE', unit: 'M', quantity: 3 })
   expect(screen.getByRole('group', { name: 'T-shirt, 3 M size' })).toBeTruthy()
+})
+
+describe('PaymentStep with methods setup does not offer', () => {
+  it('lists each as kept, with no control for it', () => {
+    useOnboardingStore.getState().updateDraft((current) => ({
+      ...current,
+      payments: [
+        ...current.payments,
+        { type: 'ONLINE', enabled: true, isDefault: false },
+        { type: 'IN_STORE_PAYMENT', label: 'Pay at the store', enabled: true, isDefault: true },
+      ],
+    }), 8)
+    render(<PaymentStep issues={[]} />)
+    expect(screen.getByText('Your bank transfer is kept and can’t be changed here.')).toBeTruthy()
+    expect(screen.getByText('Your “Pay at the store” payment is kept as your default and can’t be changed here.')).toBeTruthy()
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+  })
 })

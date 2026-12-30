@@ -9,6 +9,11 @@ export function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** The value as a record, or `null` when it is not one. */
+export function asRecord(value: unknown): UnknownRecord | null {
+  return isRecord(value) ? value : null
+}
+
 /** A trimmed non-empty string, or a finite number as text; otherwise `null`. */
 export function readText(value: unknown): string | null {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value)

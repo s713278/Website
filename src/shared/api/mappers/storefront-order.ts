@@ -3,6 +3,12 @@
  * Only documented OpenAPI fields — do not invent keys.
  */
 
+import type { OpenEnum } from '@mithra/api-client'
+import { asRecord, readText as asString } from './wire-primitives'
+
+/** The two documented slots; a store's own slot label is sent as written. */
+export type PickupSlot = OpenEnum<'Morning' | 'Evening'>
+
 export type CreateOrderFromCartBody = {
   vendor_id: number
   delivery_method: 'HOME_DELIVERY' | 'STORE_PICKUP' | 'BOTH'
@@ -10,7 +16,7 @@ export type CreateOrderFromCartBody = {
   delivery_date?: string
   order_timing_type?: 'INSTANT' | 'FIXED_WINDOW' | 'CUSTOMER_SELECT_DATE' | 'PREDEFINED_DAYS'
   pickup_address_id?: number
-  pickup_slot?: 'Morning' | 'Evening'
+  pickup_slot?: PickupSlot
   payment_type_id?: number
   clear_cart?: boolean
   notes?: string
@@ -27,18 +33,6 @@ export type PlaceOrderDraft = {
   notes?: string | null
    pickupAddressId?: string | number | null
    pickupSlot?: string | null
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
-
-function asString(value: unknown): string | null {
-  if (typeof value === 'string' && value.trim()) return value.trim()
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  return null
 }
 
 export function asNumericId(value: unknown): number | null {
@@ -92,13 +86,12 @@ function timingType(
     : undefined
 }
 
-function pickupSlot(value: string | null | undefined): 'Morning' | 'Evening' | undefined {
+function pickupSlot(value: string | null | undefined): PickupSlot | undefined {
   const slot = value?.trim()
-  if (slot === 'Morning' || slot === 'Evening') return slot
   const upper = slot?.toUpperCase()
   if (upper === 'MORNING') return 'Morning'
   if (upper === 'EVENING') return 'Evening'
-  return undefined
+  return slot || undefined
 }
 
 export type CheckoutAddressDraft = {
@@ -122,6 +115,13 @@ export type ParsedLocationParts = {
   zipCode?: string
 }
 
+/**
+ * Words naming a point of interest rather than a town. A heuristic for free-text pin labels;
+ * "station" alone is left out because towns use it (Station Ghanpur).
+ */
+const LANDMARK =
+  /\b(bank|atm|hospital|clinic|school|college|university|temple|masjid|mosque|church|mall|hotel|restaurant|apartments?|residency|towers?|post office|bus (stand|stop)|(railway|metro|police) station|petrol (pump|bunk))\b/i
+
 /** Pull city / state / country / 6-digit pin from a Google-style label. */
 export function parseLocationParts(location: string): ParsedLocationParts {
   const parts = location
@@ -133,7 +133,9 @@ export function parseLocationParts(location: string): ParsedLocationParts {
   const placeParts = parts
     .map((part) => part.replace(/\b\d{6}\b/g, '').trim())
     .filter((part) => part && !/^india$/i.test(part))
-  const city = placeParts.length >= 2 ? placeParts[placeParts.length - 2] : placeParts[0]
+  // The last segment is the state; the city is the nearest earlier one that is not a landmark.
+  const beforeState = placeParts.length >= 2 ? placeParts.slice(0, -1) : placeParts
+  const city = beforeState.reverse().find((part) => !LANDMARK.test(part))
   const state = placeParts.length >= 2 ? placeParts[placeParts.length - 1] : undefined
   return {
     ...(city ? { city } : {}),
@@ -306,11 +308,17 @@ export function mapPlacedOrder(
   total: number
   status: string
   placedAt: string
+  bill?: MappedCustomerOrder['bill']
 } {
   const root = asRecord(payload)
   const data = asRecord(root?.data) ?? root ?? {}
   const amount = asRecord(data.order_amount)
   const total = asMoney(amount?.amount ?? data.total ?? data.grand_total) ?? fallback.total
+  // Only a bill that states both figures: a defaulted zero would read as free delivery.
+  const bill =
+    asMoney(amount?.delivery_charges) != null && asMoney(amount?.amount) != null
+      ? mapOrderBill(amount)
+      : undefined
 
   return {
     id: asString(data.order_id ?? data.id) ?? `ORD-${Date.now()}`,
@@ -319,6 +327,7 @@ export function mapPlacedOrder(
     total,
     status: asString(data.order_status ?? data.status) ?? 'placed',
     placedAt: asString(data.order_date ?? data.created_at) ?? new Date().toISOString(),
+    ...(bill ? { bill } : {}),
   }
 }
 

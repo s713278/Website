@@ -42,8 +42,8 @@ describe('setup steps worded for an administrator', () => {
     expect(screen.getByText(/Could not load this store’s saved logo/)).toBeTruthy()
 
     fireEvent.change(screen.getByLabelText('Choose banner image', { selector: 'input' }), {
-      target: { files: [new File(['x'], 'banner.webp', { type: 'image/webp' })] },
+      target: { files: [new File(['x'], 'banner.heic', { type: 'image/heic' })] },
     })
-    expect(screen.getByText('Choose a PNG, JPEG, or GIF image. This store’s previous image is unchanged.')).toBeTruthy()
+    expect(screen.getByText('Choose a JPEG, PNG, WebP or GIF image. This store’s previous image is unchanged.')).toBeTruthy()
   })
 })

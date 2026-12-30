@@ -1,9 +1,8 @@
 import { getClientConfig } from './config'
-import { isApiEnabled } from './config'
 
-/** Prefer live HTTP when VITE_USE_API is enabled. */
+/** Live HTTP when VITE_USE_API is enabled, unless configureApiClient overrides it. */
 export function isLiveApi() {
-  return getClientConfig().useApi || isApiEnabled()
+  return getClientConfig().useApi
 }
 
 /**

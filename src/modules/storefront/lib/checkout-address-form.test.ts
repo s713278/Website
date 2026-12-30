@@ -63,6 +63,36 @@ describe('checkoutAddressFormFromPin', () => {
   })
 })
 
+describe('checkoutAddressFormFromPin with a landmark in the pin label', () => {
+  it('keeps the landmark in the street and takes the city from the place segment', () => {
+    expect(
+      checkoutAddressFormFromPin({
+        location: 'Hyderabad, State Bank of India, Telangana 500081, India',
+      }),
+    ).toMatchObject({
+      address1: 'State Bank of India',
+      city: 'Hyderabad',
+      district: '',
+      state: 'Telangana',
+      zipCode: '500081',
+    })
+  })
+
+  it('leaves the city blank when the only segment before the state is a landmark', () => {
+    expect(
+      checkoutAddressFormFromPin({ location: 'Apollo Hospital, Telangana 500081, India' }).city,
+    ).toBe('')
+  })
+
+  it('still reads a town whose name contains "Station" as the city', () => {
+    expect(
+      checkoutAddressFormFromPin({
+        location: 'Main Road, Station Ghanpur, Telangana 506143, India',
+      }),
+    ).toMatchObject({ address1: 'Main Road', city: 'Station Ghanpur' })
+  })
+})
+
 describe('customerNameFromProfile', () => {
   it('reads the profile name and ignores the placeholder', () => {
     expect(customerNameFromProfile({ data: { name: 'Riddhi' } })).toBe('Riddhi')

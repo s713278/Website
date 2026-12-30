@@ -1,5 +1,5 @@
 import { apiGet, apiPatch, apiPost } from '../client/http';
-import type { ApiEnvelope } from '../client/types';
+import type { ApiEnvelope, RequestConfig } from '../client/types';
 
 /** Orders — customer (04), vendor (09), generic (15) */
 export const ordersService = {
@@ -12,8 +12,11 @@ export const ordersService = {
 
   placeForVendor: (vendorId: number | string, body: Record<string, unknown>) =>
     apiPost<ApiEnvelope>(`/v1/vendors/${vendorId}/orders/`, body),
-  listByVendor: (vendorId: number | string, params?: Record<string, unknown>) =>
-    apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}/orders/`, { params }),
+  listByVendor: (
+    vendorId: number | string,
+    params?: Record<string, unknown>,
+    config?: Pick<RequestConfig, 'signal'>,
+  ) => apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}/orders/`, { ...config, params }),
   getByVendor: (vendorId: number | string, orderId: number | string) =>
     apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}/orders/${orderId}`),
   updateByVendor: (
@@ -23,8 +26,11 @@ export const ordersService = {
   ) => apiPatch<ApiEnvelope>(`/v1/vendors/${vendorId}/orders/${orderId}`, body),
   cancel: (vendorId: number | string, orderId: number | string, body?: Record<string, unknown>) =>
     apiPatch<ApiEnvelope>(`/v1/vendors/${vendorId}/orders/${orderId}/cancel`, body),
-  getItems: (vendorId: number | string, orderId: number | string) =>
-    apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}/orders/${orderId}/items`),
+  getItems: (
+    vendorId: number | string,
+    orderId: number | string,
+    config?: Pick<RequestConfig, 'signal'>,
+  ) => apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}/orders/${orderId}/items`, config),
   addTracking: (
     vendorId: number | string,
     orderId: number | string,

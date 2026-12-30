@@ -1,7 +1,8 @@
+import { humanizeCode } from '@/shared/lib/humanize-code'
 import type {
   FulfillmentType,
   OnboardingRuntimeState,
-  PaymentType,
+  KnownPaymentType,
   VendorOnboardingDraftV1,
 } from '../types/onboarding'
 
@@ -14,7 +15,7 @@ export const FULFILMENT_SUMMARY_LABELS: Record<FulfillmentType, string> = {
   BOTH: 'Delivery & pickup',
 }
 
-export const PAYMENT_SUMMARY_LABELS: Record<PaymentType, string> = {
+export const PAYMENT_SUMMARY_LABELS: Record<KnownPaymentType, string> = {
   PRE_PAID: 'UPI',
   ONLINE: 'Bank account',
   CASH_ON_DELIVERY: 'Cash on delivery',
@@ -84,7 +85,7 @@ export function buildReviewSummary(
       fulfilment: FULFILMENT_SUMMARY_LABELS[draft.delivery.fulfillmentType],
       paymentMethods: draft.payments
         .filter((payment) => payment.enabled)
-        .map((payment) => PAYMENT_SUMMARY_LABELS[payment.type]),
+        .map((payment) => PAYMENT_SUMMARY_LABELS[payment.type as KnownPaymentType] ?? payment.label ?? humanizeCode(payment.type)),
       orderWhatsapp: trimmedOrNull(runtime.orderWhatsapp),
       supportWhatsapp: trimmedOrNull(runtime.supportWhatsapp),
     },

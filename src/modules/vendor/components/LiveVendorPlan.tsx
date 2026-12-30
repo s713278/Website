@@ -6,7 +6,7 @@ import { useVendorAccount } from '@/modules/vendor/hooks/use-vendor-account'
 import { LivePaymentsYouMade } from '@/modules/vendor/components/LivePaymentsYouMade'
 import { PlanSkeleton } from '@/modules/vendor/components/PlanSkeleton'
 import { cancelLiveBilling, clearLiveBillingPaymentFailed, holdLiveBilling, readLiveBilling, useLiveBilling } from '@/modules/vendor/store/live-billing'
-import { getErrorMessage, isApiError, liveBillingService, mapLiveCheckout, type LiveBillingView } from '@/shared/api'
+import { getErrorMessage, isApiError, LiveBillingUnreadableError, liveBillingService, mapLiveCheckout, type LiveBillingView } from '@/shared/api'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import { Button, Card } from '@/shared/components/ui'
 import { cn } from '@/shared/lib/utils'
@@ -129,6 +129,8 @@ export function LiveVendorPlan() {
     clearLiveBillingPaymentFailed(vendorId)
     const { signal } = current.controller
     try {
+      // Without a real plan code there is nothing to subscribe to.
+      if (!from.plan.code) throw new LiveBillingUnreadableError()
       const config = mapLiveCheckout(await liveBillingService.subscribe(vendorId, from.plan.code))
       if (signal.aborted) return
       const failure = { reason: null as string | null }

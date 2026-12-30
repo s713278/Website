@@ -44,6 +44,7 @@ function renderBack(entries: string[], index: number | undefined, storeId: strin
 }
 
 afterEach(() => {
+  configureApiClient({ useApi: undefined })
   cleanup()
   useAuthStore.getState().clearSession()
   vi.unstubAllEnvs()

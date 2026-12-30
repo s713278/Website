@@ -49,6 +49,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  configureApiClient({ useApi: undefined })
   cleanup()
   useAuthStore.getState().clearSession()
   vi.restoreAllMocks()

@@ -67,4 +67,16 @@ describe('collectStoreOrdersFromPages', () => {
     expect(snap.orders).toHaveLength(1)
     expect(snap.lastPage).toBe(false)
   })
+
+  it('keeps every shop when no store is given', async () => {
+    const snap = await collectStoreOrdersFromPages({
+      startPage: 0,
+      fetchPage: async () => ({
+        orders: [order('1', '273'), order('2', '91')],
+        pageNumber: 0,
+        lastPage: true,
+      }),
+    })
+    expect(snap.orders.map((row) => row.id)).toEqual(['1', '2'])
+  })
 })

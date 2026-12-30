@@ -8,7 +8,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  configureApiClient({ useApi: false })
+  configureApiClient({ useApi: undefined })
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()

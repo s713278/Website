@@ -2,7 +2,7 @@
  * @mithra/api-client
  *
  * OpenAPI: https://qa-api.mithradirect.com/api/v3/api-docs
- * Regenerate: `pnpm --filter @mithra/api-client sync`
+ * Regenerate: `npm run sync:api` (from the repository root)
  */
 
 export type { paths, components, operations } from './schema';

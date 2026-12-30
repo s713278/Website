@@ -84,6 +84,22 @@ describe('platform vendors (live)', () => {
     expect(get.mock.calls[0][1]?.params).toEqual({ pageNumber: 0, pageSize: 10, name_only: false })
   })
 
+  it('sends a phone pasted as the list shows it as bare digits, and other search text as typed', async () => {
+    const get = vi.spyOn(getHttp(), 'get').mockResolvedValue(envelope({ result: [] }))
+    const sent = async (searchKey: string) => {
+      await platformVendorsService.list({ page: 0, pageSize: 10, searchKey })
+      return (get.mock.lastCall?.[1]?.params as { search_key?: string }).search_key
+    }
+
+    for (const phone of ['+91 55500 00101', '+915550000101', '91 55500 00101', '55500 00101', '55500-00101']) {
+      expect(await sent(phone), phone).toBe('5550000101')
+    }
+    // Bare digits are sent as typed: the stored form is unconfirmed, so both must stay searchable.
+    for (const other of ['5550000101', '915550000101', '9001', 'Sample Store 24', '55500', '5550000101 Stores', '12 5550000101']) {
+      expect(await sent(other), other).toBe(other)
+    }
+  })
+
   it('reads the vendor total from a one-row page, or null when the response does not state it', async () => {
     const get = vi.spyOn(getHttp(), 'get')
       .mockResolvedValueOnce(envelope({ result: [{ vendor_id: 9001, business_name: 'Sample' }], total_elements: 41 }))
@@ -132,6 +148,19 @@ describe('platform vendors (demo)', () => {
 
     const none = await platformVendorsService.list({ page: 0, pageSize: 50, searchKey: 'no such vendor' })
     expect(none).toMatchObject({ items: [], totalElements: 0 })
+  })
+
+  it('finds a sample vendor by the phone number as the list shows it', async () => {
+    const { items: [first] } = await platformVendorsService.list({ page: 0, pageSize: 50 })
+    const digits = first.phone ?? ''
+
+    const read = await platformVendorsService.list({
+      page: 0,
+      pageSize: 50,
+      searchKey: `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`,
+    })
+
+    expect(read.items).toEqual([first])
   })
 
   it('filters sample vendors by status and subscription status, individually and combined', async () => {

@@ -1,7 +1,6 @@
-import { vendorsService } from '@mithra/api-client'
+import { pricesService, vendorsService } from '@mithra/api-client'
 import type { VendorSize } from '@/modules/vendor/types/dashboard'
 import type { ProductDetails, ProductDetailsChanges } from '@/shared/types/product-details'
-import { apiGet, apiPut } from '../client'
 import { demoProductDetails, updateDemoProductDetails } from '../fixtures/demo-state'
 import { updateDemoSizePrice } from '../fixtures/vendor-catalog'
 import { demoVendorSizes } from '../fixtures/vendor-dashboard'
@@ -34,9 +33,12 @@ export async function listVendorSizes(
   const sizes = new Map<string, VendorSize>()
   for (let page = 0; ; page++) {
     signal?.throwIfAborted()
-    const params = new URLSearchParams({ page_number: String(page), page_size: String(PAGE_SIZE) })
     const result = mapVendorSizePage(
-      await apiGet(`/v1/vendors/${vendorId}/products/skus?${params}`, { signal }),
+      await vendorsService.getProductSkus(vendorId, {
+        signal,
+        params: { page_number: page, page_size: PAGE_SIZE },
+        skipAuth: false,
+      }),
     )
     signal?.throwIfAborted()
 
@@ -82,7 +84,7 @@ export async function updateSizePrice(
     updateDemoSizePrice(priceId, input.skuId, input.listPrice, input.salePrice)
     return
   }
-  await apiPut(`/v1/sku/price/${priceId}`, {
+  await pricesService.updateSkuPrice(priceId, {
     sku_id: Number(input.skuId),
     list_price: input.listPrice,
     sale_price: input.salePrice,

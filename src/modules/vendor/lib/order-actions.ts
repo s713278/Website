@@ -1,3 +1,4 @@
+import { humanizeCode } from '@/shared/lib/humanize-code'
 import type { DeliveryStatus, PaymentStatus } from '@/modules/vendor/types/dashboard'
 
 /**
@@ -50,9 +51,12 @@ export function nextVendorDeliveryStatus(status: DeliveryStatus): DeliveryStatus
   return status === 'PENDING' ? 'IN_PROCESS' : nextDeliveryStatus(status)
 }
 
+/** The states an order is known to still be in progress in. An unknown one offers no write. */
+const UNFINISHED: ReadonlySet<DeliveryStatus> = new Set(Object.keys(FORWARD))
+
 /** Whether an order can still be cancelled. A finished order cannot. */
 export function canCancel(status: DeliveryStatus): boolean {
-  return status !== 'DELIVERED' && status !== 'CANCELLED'
+  return UNFINISHED.has(status)
 }
 
 /**
@@ -65,7 +69,7 @@ export function canCancel(status: DeliveryStatus): boolean {
  * moment they order.
  */
 export function canRecordPayment(status: DeliveryStatus): boolean {
-  return status !== 'CANCELLED'
+  return UNFINISHED.has(status) || status === 'DELIVERED'
 }
 
 export type StatusPresentation = {
@@ -90,6 +94,8 @@ export function presentDeliveryStatus(status: DeliveryStatus): StatusPresentatio
       return { label: 'Delivered', tone: 'neutral' }
     case 'CANCELLED':
       return { label: 'Cancelled', tone: 'neutral' }
+    default:
+      return { label: humanizeCode(status), tone: 'neutral' }
   }
 }
 

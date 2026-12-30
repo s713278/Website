@@ -14,11 +14,12 @@ import { invalidateVendorContext } from '@/modules/vendor/lib/vendor-context-cac
 import { VendorProductsPage } from '@/modules/vendor/pages/VendorProductsPage'
 import { VendorSettingsPage } from '@/modules/vendor/pages/VendorSettingsPage'
 import { clearVendorHeaderHint, readVendorHeaderHint } from '@/modules/vendor/store/vendor-header-hint-store'
-import { ApiError, configureApiClient, isApiEnabled, vendorImagesService, vendorOnboardingService as setup } from '@/shared/api'
+import { ApiError, configureApiClient, vendorImagesService, vendorOnboardingService as setup } from '@/shared/api'
 import { resetDemoState } from '@/shared/api/fixtures/demo-state'
 import { DEMO_PLATFORM_VENDORS } from '@/shared/api/fixtures/platform-vendors'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import { ManagedSetupPage } from './ManagedSetupPage'
+import { deferred } from '@/test/deferred'
 
 vi.mock('@/shared/api/services/demo-delay', () => ({ demoDelay: () => Promise.resolve() }))
 
@@ -72,13 +73,6 @@ const moveTo = (vendorId: string) => act(async () => here.navigate!(`/admin/stor
 
 /** Opens another section as browser Back and Forward do, which nothing guards. */
 const browseTo = (section: string) => act(async () => here.navigate!(`?section=${section}`))
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (reason: unknown) => void
-  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
-  return { promise, resolve, reject }
-}
 
 const sections = () => within(screen.getByRole('navigation', { name: 'Store setup sections' }))
 const rail = () => within(screen.getByRole('complementary', { name: 'Admin navigation' }))
@@ -135,7 +129,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
-  configureApiClient({ useApi: isApiEnabled() })
+  configureApiClient({ useApi: undefined })
 })
 
 describe('Managed Setup sections', () => {

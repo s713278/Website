@@ -5,17 +5,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { platformVendorsService, type PlatformPage, type PlatformVendorRow } from '@/shared/api'
 import { AdminVendorsPage } from './AdminVendorsPage'
+import { deferred } from '@/test/deferred'
 
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
 })
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((res) => { resolve = res })
-  return { promise, resolve }
-}
 
 function pageOf(items: PlatformVendorRow[], extra: Partial<PlatformPage<PlatformVendorRow>> = {}): PlatformPage<PlatformVendorRow> {
   return { items, page: 0, pageSize: 10, totalElements: items.length, totalPages: 1, ...extra }
@@ -83,6 +78,7 @@ function renderPage(initialEntry: string | { pathname: string; state?: unknown }
       <Routes>
         <Route path="/admin/vendors" element={<AdminVendorsPage />} />
         <Route path="/admin/vendors/catalog" element={<ManagedTarget />} />
+        <Route path="/admin/vendors/catalog/:vendorId" element={<ManagedTarget />} />
         <Route path="/admin/stores/:vendorId/overview" element={<ManagedTarget />} />
       </Routes>
     </MemoryRouter>,
@@ -102,6 +98,7 @@ describe('AdminVendorsPage', () => {
       'Live at',
       'Subscription status',
       'Contact',
+      'Actions',
     ])
     expect(cellsOf(await vendorRow('Sample Pickle House'))).toEqual([
       '9001Sample Pickle House',
@@ -111,6 +108,7 @@ describe('AdminVendorsPage', () => {
       '8 Jan 2026',
       'Paid',
       '+91 55500 00101',
+      'Catalog',
     ])
 
     // Fields omitted by the Live API show a quiet dash, never guessed values.
@@ -122,6 +120,7 @@ describe('AdminVendorsPage', () => {
       '—',
       '—',
       '—',
+      'Catalog',
     ])
 
     expect(lastQuery()).toEqual({ page: 0, pageSize: 10, searchKey: '', status: '', subscriptionStatus: '' })
@@ -154,9 +153,11 @@ describe('AdminVendorsPage', () => {
     renderPage()
     const pickles = await vendorRow('Sample Pickle House')
     expect(within(pickles).queryByRole('button')).toBeNull()
-    expect(within(pickles).queryByRole('link', { name: /catalog/i })).toBeNull()
     expect(within(pickles).getByRole('link', { name: 'Sample Pickle House' }).getAttribute('href')).toBe(
       '/admin/stores/9001/overview',
+    )
+    expect(within(pickles).getByRole('link', { name: 'Catalog' }).getAttribute('href')).toBe(
+      '/admin/vendors/catalog/9001',
     )
     expect(screen.queryByRole('button', { name: /add vendor/i })).toBeNull()
     expect(screen.queryByRole('link', { name: /add vendor/i })).toBeNull()
@@ -192,6 +193,34 @@ describe('AdminVendorsPage', () => {
         subscriptionStatus: 'ACTIVE',
         page: 1,
         pageSize: 20,
+      },
+    })
+  })
+
+  it('links each row Catalog action to /admin/vendors/catalog/:vendorId carrying vendorsList and catalogVendor', async () => {
+    renderPage()
+    await vendorRow('Sample Pickle House')
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search vendors' }), { target: { value: 'Pickle' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    await waitFor(() => expect(lastQuery()).toMatchObject({ searchKey: 'Pickle', page: 0 }))
+
+    const pickles = await vendorRow('Sample Pickle House')
+    fireEvent.click(within(pickles).getByRole('link', { name: 'Catalog' }))
+
+    expect((await screen.findByLabelText('Target path')).textContent).toBe('/admin/vendors/catalog/9001')
+    expect(JSON.parse(screen.getByLabelText('Target state').textContent ?? 'null')).toEqual({
+      vendorsList: {
+        searchKey: 'Pickle',
+        status: '',
+        subscriptionStatus: '',
+        page: 0,
+        pageSize: 10,
+      },
+      catalogVendor: {
+        id: 9001,
+        name: 'Sample Pickle House',
+        mobile: '5550000101',
       },
     })
   })
@@ -358,6 +387,26 @@ describe('AdminVendorsPage', () => {
     listVendors.mockResolvedValue(pageOf([]))
     renderPage()
     expect(await screen.findByText('No vendors match')).toBeTruthy()
+  })
+
+  it('promises only store-name search, the one match the Live API has shown', async () => {
+    renderPage()
+    const search = await screen.findByRole('searchbox', { name: 'Search vendors' })
+    expect(search.getAttribute('placeholder')).toBe('Search by store name…')
+  })
+
+  // jsdom has no layout, so this pins the classes that stop the filters overflowing beside the side rail.
+  it('lets the filter row wrap and the search column shrink', async () => {
+    renderPage()
+    await vendorRow('Sample Pickle House')
+
+    const form = screen.getByRole('search')
+    expect(form.className).toContain('md:flex-wrap')
+    expect(form.className).not.toContain('flex-nowrap')
+
+    const searchBox = within(form).getByRole('searchbox', { name: 'Search vendors' })
+    // The SearchField root is a grid item: without min-w-0 the input's own width widens the column.
+    expect(searchBox.closest('div')?.classList.contains('min-w-0')).toBe(true)
   })
 
   it('shows a skeleton while loading, and a retryable error when the list fails', async () => {

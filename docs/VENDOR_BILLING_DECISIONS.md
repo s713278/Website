@@ -274,7 +274,7 @@ above" means those rules as they stood on 23 September, before the
   simulated membership access must not overwrite the account's real billing, shared context,
   authentication or order state, or change the global API mode.
 - Preserve the completed panel, mapper, service and shared-context work. The existing
-  [preview and dashboard behavior](./API_ARCHITECTURE.md#vendor-platform-billing-preview) remains
+  [preview and dashboard behavior](./api/vendor-dashboard-and-billing.md#vendor-platform-billing-preview) remains
   the implementation baseline while the revised scope is designed.
 
 All three interview rounds and the final confirmation are complete. This scope supersedes the
@@ -300,13 +300,13 @@ enforcement remain separate work; the temporary helper is not the production bil
 **Status:** agreed with the product owner and implemented on 24 September 2026. **Removed on
 7 October 2026:** at the product owner's request, demo mode in development now shows the Live Plan
 against a local Razorpay Test backend that follows the [early first fee](#early-first-fee--29-september-2026)
-([architecture owner](./API_ARCHITECTURE.md#local-razorpay-test-backend-development-demo)). The
+([architecture owner](./api/vendor-dashboard-and-billing.md#local-razorpay-test-backend-development-demo)). The
 rest of this section is history.
 It changes only the development demo Plan, its button labels and which billing views Plan shows.
 It follows the [agreed product rules](#agreed-product-rules) as they stood on 24 September; since
 29 September 2026 it is frozen with demo mode and keeps trial AutoPay, so its actions differ from
 the Live API's [early first fee](#early-first-fee--29-september-2026). The
-[architecture owner](./API_ARCHITECTURE.md#local-razorpay-test-backend-development-demo) describes the implementation,
+[architecture owner](./api/vendor-dashboard-and-billing.md#local-razorpay-test-backend-development-demo) describes the implementation,
 and the [preview record](./VENDOR_BILLING_PREVIEW.md#six-state-prototype-evidence--24-september-2026)
 holds the hosted Test evidence.
 
@@ -406,7 +406,7 @@ These rules apply to cards and UPI.
   helper treats Razorpay's retrying `pending` as service-continuing, treats only `halted` as failed
   and cancels a halted subscription. A halt past the boundary moves the prototype to Payment failed;
   a Test-accelerated halt before paid-through keeps the paid days and ends AutoPay (Stopped). The
-  [architecture owner](./API_ARCHITECTURE.md#local-razorpay-test-backend-development-demo) describes it.
+  [architecture owner](./api/vendor-dashboard-and-billing.md#local-razorpay-test-backend-development-demo) describes it.
 
 ### UPI: accounts and launch evidence
 
@@ -443,7 +443,7 @@ history:
    did not go through…" rather than naming a card. Authorisation help says "a small refundable
    charge" until Test evidence shows the UPI amount; Razorpay documents both ₹5 and ₹1. Update the
    six-state section's "card payment only" note and the
-   [architecture owner](./API_ARCHITECTURE.md#local-razorpay-test-backend-development-demo) with the implementation.
+   [architecture owner](./api/vendor-dashboard-and-billing.md#local-razorpay-test-backend-development-demo) with the implementation.
 4. **Test evidence.** By UPI, observe trial AutoPay setup, an immediate ₹399, and one scheduled
    debit that succeeds and one that fails; record it in the
    [preview record](./VENDOR_BILLING_PREVIEW.md). Razorpay does not document UPI subscriptions in
@@ -460,7 +460,7 @@ September 2026. It replaced the Live API's "Billing unavailable" read. The
 [agreed product rules](#agreed-product-rules) still
 apply. The same day's [early first fee](#early-first-fee--29-september-2026) replaces this
 section's trial AutoPay state rule, its "small refundable charge" wording and its release list. The contract gaps go to [API gaps](./API_GAPS.md#vendor-platform-billing), and the
-implementation to the [architecture owner](./API_ARCHITECTURE.md), with the wiring work.
+implementation to the [architecture owner](./api/vendor-dashboard-and-billing.md#vendor-platform-billing-live-api), with the wiring work.
 
 - **Scope.** With the Live API (`VITE_USE_API=true`), Plan, the banner and the header button show
   the six billing states of the [prototype](#six-state-demo-plan-prototype--24-september-2026),
@@ -468,7 +468,7 @@ implementation to the [architecture owner](./API_ARCHITECTURE.md), with the wiri
   Chips and sample lines stay in demo mode.
 - **Demo mode is frozen.** *(Superseded on 7 October 2026: the local test server was rebuilt to
   follow the backend brief's corrected model, and demo mode in development shows the Live Plan
-  against it; see [the architecture owner](./API_ARCHITECTURE.md#local-razorpay-test-backend-development-demo).)*
+  against it; see [the architecture owner](./api/vendor-dashboard-and-billing.md#local-razorpay-test-backend-development-demo).)*
   The local test server and the prototype stay as they are, with no new
   features. The server is deleted once the backend covers what only it does today: keeping the
   trial while AutoPay is on, cancelling before the first fee, setting AutoPay up again before the
@@ -521,7 +521,7 @@ to the read requested from the backend; not yet built in the backend (gap K in
 the [agreed product rules](#agreed-product-rules), the [approved lifecycle](#approved-lifecycle) and
 [Live API billing](#live-api-billing--29-september-2026). The contract change goes to
 [API gaps](./API_GAPS.md#vendor-platform-billing) and the implementation to the
-[architecture owner](./API_ARCHITECTURE.md), with the work.
+[architecture owner](./api/vendor-dashboard-and-billing.md#vendor-platform-billing-live-api), with the work.
 
 - **Paying during free days.** A vendor who pays during the trial pays the first ₹399 at once. Its
   paid period starts at the trial end `T` and runs one billing month, to the paid-through date the

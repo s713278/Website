@@ -97,7 +97,7 @@ const UNREAD_IMAGES: Record<VendorImageKind, ResourceStatus> = { logo: 'idle', b
 type RuntimeInput = Pick<OnboardingRuntimeState, 'paymentDetails' | 'orderWhatsapp' | 'supportWhatsapp'>
 
 /** The account's own copy, whatever is edited here. */
-const ACCOUNT_COPY = { edited: new Set<OnboardingStep>(), submitted: false, keepUnofferedPayments: true }
+const ACCOUNT_COPY = { edited: new Set<OnboardingStep>(), submitted: false }
 
 /** Delivery and Payments share one write, which replaces the whole checkout. */
 const savesCheckout = (step: AccountStep): step is 7 | 8 => step === 7 || step === 8
@@ -216,7 +216,7 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
     }
     if (reads.checkout !== undefined) {
       merge(applyCheckout(draft, reads.checkout, ACCOUNT_COPY), RESOURCE_FIELDS.checkout)
-      const saved = checkoutBaselines(reads.checkout, ACCOUNT_COPY)
+      const saved = checkoutBaselines(reads.checkout)
       // Before the first read nothing can have been typed, so what is there counts as saved.
       const savedDetails = state.savedBaselines[8]?.paymentDetails ?? paymentDetails
       paymentDetails = mergeRuntimeRecord(paymentDetails, savedDetails, saved[8]!.paymentDetails)

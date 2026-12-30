@@ -1,3 +1,5 @@
+import { asRecord } from './wire-primitives'
+
 export type StoreContactAddress = {
   address1?: string
   address2?: string
@@ -26,12 +28,6 @@ export type StoreContact = {
   mainAddress?: StoreContactAddress
   addresses: StoreContactAddress[]
   socialLinks: StoreContactLink[]
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
 }
 
 function text(value: unknown): string | undefined {

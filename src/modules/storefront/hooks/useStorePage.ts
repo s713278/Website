@@ -11,16 +11,10 @@ import { applyStoreTheme, clearStoreTheme } from '@/shared/lib/theme'
 
 /** Session cache so back-nav to store/cart is instant (Blinkit-style). */
 const storeCache = new Map<string, Store>()
-let lastCachedStoreId: string | null = null
 
 /** A store already loaded this session, e.g. for the login screen's shop name and logo. */
 export function getCachedStore(storeId: string): Store | null {
   return storeCache.get(storeId) ?? null
-}
-
-/** The store most recently loaded this session, for routes that carry no store id. */
-export function peekLastCachedStoreId(): string | null {
-  return lastCachedStoreId
 }
 
 /**
@@ -73,7 +67,6 @@ export function useStorePage(storeId: string, { network = 'network' }: { network
         if (cancelled) return
         if (data) {
           storeCache.set(storeId, data)
-          lastCachedStoreId = storeId
         }
         setStore(data)
         if (!data) {

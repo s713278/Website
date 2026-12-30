@@ -469,10 +469,15 @@ describe('mapLiveBilling', () => {
       expect(mapLiveBilling({ kind: 'not-live' }, [yearly, liveMonthlyPlan], daysBeforeEnd(10))).toEqual({ state: 'not_live', plan })
     })
 
-    it('takes the read error path without a monthly entry', () => {
+    it('shows an existing subscription with default plan details when the plan cannot be read', () => {
+      for (const plans of [[yearly], [], null, [{ billing_cycle: 'MONTHLY' }]]) {
+        expect(mapLiveBilling(subscription(), plans, daysBeforeEnd(10)))
+          .toMatchObject({ state: 'free_days', plan: { code: '', name: 'Monthly plan', price: 399 } })
+      }
+    })
+
+    it('takes the read error path before go-live without a monthly entry', () => {
       expect(() => mapLiveBilling({ kind: 'not-live' }, [yearly], daysBeforeEnd(10))).toThrow(LiveBillingUnreadableError)
-      expect(() => mapLiveBilling(subscription(), [], daysBeforeEnd(10))).toThrow(LiveBillingUnreadableError)
-      expect(() => mapLiveBilling(subscription(), null, daysBeforeEnd(10))).toThrow(LiveBillingUnreadableError)
     })
 
     it('shows ₹399 whatever sale_price the backend sends', () => {
@@ -609,9 +614,20 @@ describe('mapLiveBillingHistory', () => {
     ], trialStartedAt)).toEqual(['Payment received', 'AutoPay turned off', 'Free days started'])
   })
 
-  it('rejects a response that is not a list, or a shown event without a readable time', () => {
+  it('skips a shown event without a readable time and keeps the rest', () => {
+    const at = '2026-10-13T10:10:02Z'
+    expect(mapLiveBillingHistory([
+      liveHistoryEvent('SUBSCRIPTION_CHARGED', { external_payment_id: 'pay_a', event_at: '2026-09-28T10:09:41' }),
+      liveHistoryEvent('SUBSCRIPTION_CANCELLED', { event_at: null }),
+      liveHistoryEvent('SUBSCRIPTION_CHARGED', { external_payment_id: 'pay_b', event_at: at }),
+      // A later copy of an unreadable event still shows.
+      liveHistoryEvent('SUBSCRIPTION_CHARGED', { external_payment_id: 'pay_c', event_at: at }),
+      liveHistoryEvent('SUBSCRIPTION_CHARGED', { external_payment_id: 'pay_c', event_at: 'soon' }),
+    ], null).map(({ title }) => title)).toEqual(['Payment received', 'Payment received'])
+  })
+
+  it('rejects a response that is not a list', () => {
     expect(() => mapLiveBillingHistory({ events: [] }, null)).toThrow(LiveBillingUnreadableError)
-    expect(() => mapLiveBillingHistory([liveHistoryEvent('SUBSCRIPTION_CHARGED', { event_at: '2026-09-28T10:09:41' })], null)).toThrow(LiveBillingUnreadableError)
     expect(mapLiveBillingHistory([liveHistoryEvent('CHECKOUT_CREATED', { event_at: null })], null)).toEqual([])
   })
 })

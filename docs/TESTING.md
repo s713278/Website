@@ -6,16 +6,28 @@ verification baseline; both link here instead of restating it.
 
 ## Tiers
 
-`npm run test` runs all application Vitest tiers. The local billing helper has a separate Node HTTP
+`npm run test` runs all Vitest tiers. The local billing helper has a separate Node HTTP
 test command because it binds a loopback socket and reopens a durable store.
 
 | Tier | Environment | Files | Covers |
 |------|-------------|-------|--------|
 | Logic | node (default) | `src/**/*.test.ts` | Pure domain and presentation logic — onboarding resume, validation, entry routing, payload mapping, wire-to-view-model mappers |
+| API client | node | `packages/api-client/src/**/*.test.ts` | Transport: token storage and parsing, single-flight refresh, interceptors, envelope errors |
 | Component | jsdom (opt-in per file) | `src/**/*.test.tsx` | React effect lifecycle: what a page fetches, when it refetches, and what it does with the response |
 
 There is **no end-to-end runner**. Full-journey behaviour is still verified by running the app; see
 [Browser checks](#browser-checks).
+
+### Environment and network isolation
+
+`vitest.config.ts` starts every worker with `VITE_USE_API=false` and `TZ=UTC`, whatever the shell or
+a local `.env` says. A test that needs live mode asks for it with
+`configureApiClient({ useApi: true })` and undoes it with `useApi: undefined`.
+
+`src/test/setup.ts` (`setupFiles`) replaces `fetch` and `axios.defaults.adapter` with guards that
+reject any unstubbed request, naming its method and URL. `vi.restoreAllMocks()` and
+`vi.unstubAllGlobals()` return to the guards. Code under test may catch that rejection, so a test
+still asserts the outcome it expects.
 
 ### Node's built-in `localStorage`
 
@@ -105,9 +117,8 @@ Five rules, each with its reason:
    not `vi.mock` of the whole facade, which would also stub helpers like `getErrorMessage` that the
    page imports from that same module.
 
-3. **Never let a test reach the network.** `.env` here carries `VITE_USE_API=true` and is
-   `skip-worktree`, so it does not appear in `git status`. A test that escapes the seam hits the
-   shared dev backend for real, silently.
+3. **Stub every request the test causes.** The [network guard](#environment-and-network-isolation)
+   rejects an escaped one, which the page may show as an ordinary load failure.
 
 4. **Change the session through `applySession()` / `clearSession()`.** A test that writes to the
    auth store directly takes a path production never takes, and can pass while the real one is
@@ -117,17 +128,18 @@ Five rules, each with its reason:
    focus moves and observers built in passive effects can land after it. Assert them inside
    `waitFor`, or the test passes on an idle machine and fails under load.
 
+ESLint enforces part of rules 2 and 4 in test files: `npm run lint` rejects `vi.mock('@/shared/api')`
+and `useAuthStore.setState()`.
+
 ## Controlling response order
 
 Effect-lifecycle bugs are ordering bugs, so the test has to own the ordering. Hand back promises it
 settles itself rather than already-resolved values:
 
 ```ts
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((res) => { resolve = res })
-  return { promise, resolve }
-}
+import { deferred } from '@/test/deferred'
+
+const first = deferred<Order[]>() // { promise, resolve, reject }
 ```
 
 Resolving them out of order reproduces a stale response landing after the component moved on.
