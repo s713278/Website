@@ -89,6 +89,7 @@ describe('demo checkout options', () => {
       fulfillmentType: 'STORE_PICKUP',
       schedulingStrategy: 'PREDEFINED_DAYS',
       schedulingConfig: { delivery_days: ['MONDAY', 'FRIDAY'], max_orders_per_day: 12 },
+      shippingStrategyType: 'ORDER_AMOUNT_THRESHOLD',
       shippingConfig: { deliveryCharge: 45, freeDeliveryThreshold: 700 },
       slots: [{ startTime: '10:00', endTime: '11:00' }],
       consentTitle: 'Before you order',

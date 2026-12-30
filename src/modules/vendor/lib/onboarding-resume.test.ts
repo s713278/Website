@@ -110,6 +110,7 @@ const CHECKOUT: CheckoutOptionsSnapshot = {
   fulfillmentType: 'HOME_DELIVERY',
   schedulingStrategy: 'FIXED_WINDOW',
   schedulingConfig: { min_delivery_days: 1, max_delivery_days: 4 },
+  shippingStrategyType: 'ORDER_AMOUNT_THRESHOLD',
   shippingConfig: { deliveryCharge: 25, freeDeliveryThreshold: 500 },
   slots: [{ startTime: '09:00', endTime: '12:00' }],
   consentTitle: '',
@@ -546,6 +547,20 @@ describe('per-resource appliers', () => {
 
     expect(draft.delivery).toEqual(local.delivery)
     expect(draft.payments).toEqual(applyCheckout(local, CHECKOUT, NONE).payments)
+  })
+
+  it('resume a post-order charge vendor without turning it into a flat charge', () => {
+    const draft = applyCheckout(
+      createEmptyOnboardingDraft(),
+      {
+        ...CHECKOUT,
+        shippingStrategyType: 'CALCULATED_AFTER_ORDER',
+        shippingConfig: { deliveryCharge: null, freeDeliveryThreshold: null },
+      },
+      NONE,
+    )
+
+    expect(draft.delivery.shippingStrategy).toBe('CALCULATED_AFTER_ORDER')
   })
 
   it('keep the business names with Step 9 edits', () => {

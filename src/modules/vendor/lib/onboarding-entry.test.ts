@@ -54,6 +54,7 @@ function state(
       fulfillmentType: 'HOME_DELIVERY',
       schedulingStrategy: 'FIXED_WINDOW',
       schedulingConfig: {},
+      shippingStrategyType: 'ORDER_AMOUNT_THRESHOLD',
       shippingConfig: { deliveryCharge: 25, freeDeliveryThreshold: 0 },
       slots: [],
       consentTitle: '',

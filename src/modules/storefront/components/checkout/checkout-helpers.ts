@@ -23,6 +23,9 @@ export function deliveryMethodHint(
   if (method === 'STORE_PICKUP') {
     return options?.pickupMessage?.trim() || 'Free · Collect from store'
   }
+  if (options?.shippingStrategyType === 'CALCULATED_AFTER_ORDER') {
+    return options.deliveryMessage?.trim() || 'Charge confirmed after order'
+  }
   const charge = options?.shipping.deliveryCharge
   if (charge != null && charge > 0) {
     const threshold = options?.shipping.freeDeliveryThreshold

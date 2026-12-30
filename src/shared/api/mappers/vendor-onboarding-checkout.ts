@@ -25,7 +25,7 @@ export type CheckoutDeliveryInput = {
     operatingUntil: string
     orderCutoffTime: string
   }
-  shippingStrategy: 'FLAT' | 'ORDER_AMOUNT_THRESHOLD'
+  shippingStrategy: 'FLAT' | 'ORDER_AMOUNT_THRESHOLD' | 'CALCULATED_AFTER_ORDER'
   shipping: { charge: number; freeDeliveryThreshold: number }
   slots: Array<{ startTime: string; endTime: string }>
   consentTitle: string
@@ -129,17 +129,17 @@ function paymentDetails(
  * Steps 7 and 8 share one payload, and `payment_options` replaces the existing set,
  * so both steps always send the complete current configuration.
  *
- * Only ORDER_AMOUNT_THRESHOLD and ZIPCODE_THRESHOLD are actually implemented
- * server-side; FLAT, ZIPCODE_TIERED and WEIGHT_BASED all return "No validator
- * registered" despite being in the enum. A flat charge is therefore expressed as
- * ORDER_AMOUNT_THRESHOLD with a zero threshold, which means nothing is ever free —
- * a genuine flat charge, not a workaround.
+ * CALCULATED_AFTER_ORDER takes no charge inputs — the vendor calculates shipping after
+ * the order is placed and informs the customer — so it always sends an empty config.
+ * A flat charge is expressed as ORDER_AMOUNT_THRESHOLD with a zero threshold, which
+ * means nothing is ever free — a genuine flat charge, not a workaround.
  */
 export function mapCheckoutOptionsRequest(
   delivery: CheckoutDeliveryInput,
   payments: CheckoutPaymentInput,
 ): CheckoutOptionsRequest {
   const enabled = payments.options.filter((option) => option.enabled)
+  const calculatedAfterOrder = delivery.shippingStrategy === 'CALCULATED_AFTER_ORDER'
   return {
     fulfillment_type: delivery.fulfillmentType,
     // Not a caller's choice: the console has no accept step, so a stored MANUAL_APPROVAL
@@ -147,12 +147,19 @@ export function mapCheckoutOptionsRequest(
     order_acceptance_policy: 'AUTO_ACCEPT',
     scheduling_strategy: delivery.schedulingStrategy,
     scheduling_config: asJsonNode(schedulingConfig(delivery)),
-    shipping_strategy_type: 'ORDER_AMOUNT_THRESHOLD',
-    shipping_config: asJsonNode({
-      delivery_charge: delivery.shipping.charge,
-      free_delivery_threshold:
-        delivery.shippingStrategy === 'FLAT' ? 0 : delivery.shipping.freeDeliveryThreshold,
-    }),
+    // The generated enum can lag the backend, which now accepts CALCULATED_AFTER_ORDER.
+    shipping_strategy_type: (calculatedAfterOrder
+      ? 'CALCULATED_AFTER_ORDER'
+      : 'ORDER_AMOUNT_THRESHOLD') as CheckoutOptionsRequest['shipping_strategy_type'],
+    shipping_config: asJsonNode(
+      calculatedAfterOrder
+        ? {}
+        : {
+            delivery_charge: delivery.shipping.charge,
+            free_delivery_threshold:
+              delivery.shippingStrategy === 'FLAT' ? 0 : delivery.shipping.freeDeliveryThreshold,
+          },
+    ),
     delivery_slots: delivery.slots
       .filter((slot) => slot.startTime && slot.endTime)
       .map((slot) => `${slot.startTime} - ${slot.endTime}`),
@@ -196,6 +203,8 @@ export type CheckoutOptionsSnapshot = {
   fulfillmentType: CheckoutDeliveryInput['fulfillmentType'] | null
   schedulingStrategy: CheckoutDeliveryInput['schedulingStrategy'] | null
   schedulingConfig: UnknownRecord
+  /** `delivery_options.shipping_strategy_type`; null when the response omits it. */
+  shippingStrategyType: string | null
   shippingConfig: { deliveryCharge: number | null; freeDeliveryThreshold: number | null }
   slots: Array<{ startTime: string; endTime: string }>
   consentTitle: string
@@ -249,6 +258,7 @@ export function mapCheckoutOptionsResponse(payload: unknown): CheckoutOptionsSna
     // Kept raw: the keys differ per strategy, and the response casing does not always
     // match what we write (`min_prep_time_minutes` out, `minPrepTimeMinutes` back).
     schedulingConfig: scheduling,
+    shippingStrategyType: lenientString(delivery.shipping_strategy_type)?.toUpperCase() ?? null,
     shippingConfig: {
       deliveryCharge: lenientNumber(shipping.delivery_charge ?? shipping.charge),
       freeDeliveryThreshold: lenientNumber(shipping.free_delivery_threshold),

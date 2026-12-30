@@ -579,6 +579,32 @@ describe('checkout options — order acceptance is not a vendor choice', () => {
     expect(resaved.delivery_slots).toEqual(['09:00 - 12:00'])
     expect(resaved.order_acceptance_policy).toBe('AUTO_ACCEPT')
   })
+
+  it('sends CALCULATED_AFTER_ORDER with an empty shipping config', () => {
+    const request = mapCheckoutOptionsRequest(
+      deliveryInput({ shippingStrategy: 'CALCULATED_AFTER_ORDER' }),
+      payments,
+    )
+
+    expect(request.shipping_strategy_type).toBe('CALCULATED_AFTER_ORDER')
+    expect(request.shipping_config).toEqual({})
+  })
+
+  it('reads shipping_strategy_type back so a post-order charge resumes as itself', () => {
+    const snapshot = mapCheckoutOptionsResponse({
+      data: {
+        fulfillment_type: 'HOME_DELIVERY',
+        delivery_options: {
+          shipping_strategy_type: 'calculated_after_order',
+          shipping_config: {},
+          scheduling_strategy: 'FIXED_WINDOW',
+          scheduling_config: { min_delivery_days: 1, max_delivery_days: 4 },
+        },
+      },
+    })
+
+    expect(snapshot?.shippingStrategyType).toBe('CALCULATED_AFTER_ORDER')
+  })
 })
 
 describe('newer backend values in checkout options and reference pages', () => {
