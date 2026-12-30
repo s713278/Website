@@ -156,6 +156,8 @@ export function demoStoreUrl(store: Pick<DemoStore, 'path'>): string {
 }
 
 export function demoStorePreviewUrl(store: Pick<DemoStore, 'path'>): string {
+  const origin = (globalThis as { location?: { origin?: string } }).location?.origin
+  if (origin === DEMO_STORE_ORIGIN) return store.path
   return `/demo-frame${store.path}`
 }
 
