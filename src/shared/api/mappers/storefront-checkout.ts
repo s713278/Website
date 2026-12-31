@@ -23,6 +23,8 @@ export type StorefrontCheckoutPayment = {
     details?: {
     upiAccount?: string
     accountHolderName?: string
+    qrCode?: string
+    paymentNote?: string
   }
 }
 
@@ -63,6 +65,17 @@ export type StorefrontCheckoutOptions = {
   consentText: string | null
   fulfillmentType: string | null
   orderAcceptancePolicy: string | null
+}
+
+/** Checkout QR URLs must be HTTP(S); anything else is dropped rather than shown. */
+function httpImageUrl(value: unknown): string | null {
+  const text = asString(value)
+  if (!text) return null
+  try {
+    const url = new URL(text)
+    if (url.protocol === 'https:' || url.protocol === 'http:') return text
+  } catch { /* Ignore a malformed QR URL. */ }
+  return null
 }
 
 function asNumber(value: unknown): number | null {
@@ -308,16 +321,20 @@ export function mapStorefrontCheckoutOptions(payload: unknown): StorefrontChecko
       asString(details?.account_holder_name) ??
       asString(details?.accountHolderName) ??
       asString(details?.holder_name)
+    const qrCode = httpImageUrl(details?.qr_code) ?? httpImageUrl(details?.qrCode)
+    const paymentNote = asString(details?.payment_note) ?? asString(details?.paymentNote)
     paymentOptions.push({
       id: asString(row.id) ?? paymentId(type),
       label: asString(row.label) ?? paymentLabel(type),
       type,
       isDefault: row.default === true || row.is_default === true,
-      ...(upiAccount || accountHolderName
+      ...(upiAccount || accountHolderName || qrCode || paymentNote
         ? {
             details: {
               ...(upiAccount ? { upiAccount } : {}),
               ...(accountHolderName ? { accountHolderName } : {}),
+              ...(qrCode ? { qrCode } : {}),
+              ...(paymentNote ? { paymentNote } : {}),
             },
           }
         : {}),

@@ -25,6 +25,7 @@ import type { OnboardingResource } from './onboarding-resume'
 import { peekOnboardingResource } from './onboarding-resource-cache'
 import { serverSkuIdOf } from './onboarding-sku-id'
 import { assertImageSaveCurrent, savePendingImages, type ImageSaveOptions } from './onboarding-images'
+import { savePendingUpiQr } from './onboarding-upi-qr'
 
 /**
  * Steps written to the vendor account on Continue.
@@ -907,13 +908,21 @@ export async function persistStep(
   }
 
   // Steps 7 and 8 share one payload, and payment_options replaces the existing set,
-  // so both always send the complete current configuration.
+  // so both always send the complete current configuration. Step 8 uploads a pending QR
+  // first; the PUT omits `qr_code` and the backend keeps the uploaded image.
   if (step === 7 || step === 8) {
+    if (step === 8) {
+      await savePendingUpiQr(vendorId, draft, runtime, imageOptions)
+      assertStoreCurrent(current)
+    }
     await vendorOnboardingService.saveCheckoutOptions(
       vendorId,
       toDeliveryInput(draft),
       toPaymentInput(draft, runtime),
     )
+    assertStoreCurrent(current)
+    // The first QR upload can auto-create PRE_PAID; read the saved checkout back.
+    if (step === 8) await vendorOnboardingService.getCheckoutOptions(vendorId)
     assertStoreCurrent(current)
     return
   }

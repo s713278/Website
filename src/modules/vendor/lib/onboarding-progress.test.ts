@@ -58,6 +58,11 @@ describe('pendingSteps', () => {
     expect(pendingSteps(state(8))).toEqual([3])
   })
 
+  it('always counts a chosen, unsent UPI QR', () => {
+    const file = new File(['png'], 'qr.png', { type: 'image/png' })
+    expect(pendingSteps({ ...base, runtime: { ...base.runtime, upiQrFile: file } })).toEqual([8])
+  })
+
   it('always counts a chosen, unsent image', () => {
     const file = new File(['png'], 'logo.png')
     expect(pendingSteps({ ...base, runtime: { ...base.runtime, logoFile: file } })).toEqual([9])

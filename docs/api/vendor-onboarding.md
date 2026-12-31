@@ -47,6 +47,12 @@ vendor on Step 9. A canceled or foreign-session result cannot update runtime/cac
 next write. Step 9 controls are disabled during saving. Files and URLs are not persisted to the
 browser draft; successful reads/writes in the shared resource cache remain session-owned.
 
+Step 8 Payments can also upload an optional UPI QR through the same images path with
+`image_type=UPI_QR`. The chosen file stays a runtime draft until Continue or Save payments.
+Save uploads the QR first, then `PUT /checkout_options` with `{ upi_account, account_holder_name }`
+and no `qr_code`. The backend keeps a previously uploaded QR. UPI ID and account holder name stay
+required when UPI is enabled. See [API_GAPS.md](../API_GAPS.md) while QA OpenAPI still omits `UPI_QR`.
+
 Both images are optional. JPEG, PNG, WebP and GIF are accepted, a logo up to 1 MB and a banner up
 to 5 MB (`store-image.ts`, shared with Settings). The UI
 recommends logo 512×512 (1:1, minimum guidance 200×200) and banner 2400×800 (3:1, minimum guidance

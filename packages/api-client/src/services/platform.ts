@@ -24,10 +24,16 @@ export const platformService = {
     apiPut<ApiEnvelope>(`/v1/sku/price/${priceId}`, body),
 };
 
+type VendorImageQuery = operations['getVendorImageUrl']['parameters']['query'];
+type VendorImageUploadQuery = operations['uploadVendorImage']['parameters']['query'];
+
+/** Generated `image_type` can lag the backend, which already accepts `UPI_QR`. */
+type VendorImageType = VendorImageQuery['image_type'] | 'UPI_QR';
+
 export const imagesService = {
-  list: (vendorId: number | string, params: operations['getVendorImageUrl']['parameters']['query'], config: RequestConfig = {}) =>
+  list: (vendorId: number | string, params: Omit<VendorImageQuery, 'image_type'> & { image_type: VendorImageType }, config: RequestConfig = {}) =>
     apiGet<ApiEnvelope>(`/v1/vendors/${vendorId}/images`, { ...config, params }),
-  upload: (vendorId: number | string, body: FormData, params: operations['uploadVendorImage']['parameters']['query'], config: RequestConfig = {}) =>
+  upload: (vendorId: number | string, body: FormData, params: Omit<VendorImageUploadQuery, 'image_type'> & { image_type: VendorImageType }, config: RequestConfig = {}) =>
     apiPost<ApiEnvelope>(`/v1/vendors/${vendorId}/images`, body, { ...config, params }),
 };
 

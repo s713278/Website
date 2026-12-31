@@ -237,6 +237,38 @@ describe('demo storefront settings', () => {
     await expect(vendorImagesService.getImage(String(PICKLES), 'logo')).resolves.toBe(url)
     await expect(vendorImagesService.getImage(String(SPICES), 'logo')).resolves.toBeNull()
   })
+
+  it('keeps a demo UPI QR in this tab and on checkout details, without writing qr_code on save', async () => {
+    const url = await vendorImagesService.uploadUpiQr(String(PICKLES), new File(['qr'], 'qr.png', { type: 'image/png' }))
+    await expect(vendorImagesService.getUpiQr(String(PICKLES))).resolves.toBe(url)
+    await expect(vendorImagesService.getUpiQr(String(SPICES))).resolves.toBeNull()
+    const before = await setup.getCheckoutOptions(PICKLES)
+    expect(before?.payments.find((option) => option.type === 'PRE_PAID')?.details.qr_code).toBe(url)
+    await setup.saveCheckoutOptions(PICKLES, {
+      fulfillmentType: 'HOME_DELIVERY',
+      schedulingStrategy: 'FIXED_WINDOW',
+      fixedWindow: { minDeliveryDays: 1, maxDeliveryDays: 2 },
+      customerSelectDate: { minAdvanceBookingDays: 0, maxAdvanceBookingDays: 7, cutoffTime: '18:00' },
+      predefinedDays: { days: ['MONDAY'], maxOrdersPerDay: 10 },
+      instant: { minPrepTimeMinutes: 30, maxPrepTimeMinutes: 60, operatingUntil: '21:00', orderCutoffTime: '20:00' },
+      shippingStrategy: 'FLAT',
+      shipping: { charge: 25, freeDeliveryThreshold: 0 },
+      slots: [],
+      consentTitle: '',
+      consentText: '',
+    }, {
+      options: [{ type: 'PRE_PAID', enabled: true, isDefault: true }],
+      details: {
+        upiId: 'shop@upi', upiAccountHolderName: 'Asha Rao',
+        bankAccountHolderName: '', bankAccountNumber: '', bankIfscCode: '', bankName: '',
+      },
+    })
+    const after = await setup.getCheckoutOptions(PICKLES)
+    expect(after?.payments.find((option) => option.type === 'PRE_PAID')?.details).toMatchObject({
+      upi_account: 'shop@upi',
+      qr_code: url,
+    })
+  })
 })
 
 describe('demo seeds', () => {

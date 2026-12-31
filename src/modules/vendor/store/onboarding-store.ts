@@ -54,11 +54,14 @@ import {
   completeStepState,
   goToStepState,
   recordUploadedImageState,
+  recordUploadedUpiQrState,
   restoreImageState,
+  restoreUpiQrState,
   resumedDraftState,
   revokedSessionState,
   revokeRuntimeUrls,
   setImageState,
+  setUpiQrState,
   updatePhoneState,
 } from './onboarding-store-transitions'
 import type {
@@ -529,6 +532,19 @@ export function createOnboardingStore(mode: OnboardingPersistenceMode): Onboardi
 
     recordUploadedImage(kind, file, url) {
       set((state) => recordUploadedImageState(state, kind, file, url))
+    },
+
+    setUpiQr(file, url) {
+      set((state) => setUpiQrState(state, file, url))
+      queuePersistence()
+    },
+
+    restoreUpiQr(url) {
+      set((state) => restoreUpiQrState(state, url))
+    },
+
+    recordUploadedUpiQr(file, url) {
+      set((state) => recordUploadedUpiQrState(state, file, url))
     },
 
     completeStep(step, nextStep) {

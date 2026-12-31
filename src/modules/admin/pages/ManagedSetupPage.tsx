@@ -37,13 +37,18 @@ import { ConfirmDialog, type ConfirmDialogState } from '@/shared/components/Conf
 import { DashboardPanel } from '@/shared/components/DashboardPanel'
 import { cn } from '@/shared/lib/utils'
 
+function PaymentsSection({ issues }: ManagedSetupSectionProps) {
+  const { vendorId } = useVendorAccount()
+  return <PaymentStep issues={issues} vendorId={vendorId} savesReachStore />
+}
+
 /** Each section's screen. A section added to the registry fails to compile until it has one. */
 const SECTION_SCREENS: Record<ManagedSetupSectionId, ComponentType<ManagedSetupSectionProps>> = {
   categories: ({ issues, confirm }) => <CategoryStep issues={issues} confirm={confirm} requiresBusinessType={false} />,
   products: ProductStep,
   sizes: SkuStep,
   delivery: DeliveryStep,
-  payments: PaymentStep,
+  payments: PaymentsSection,
   'store-details': ({ issues, imageStates, onRetryImage }) => (
     <StorefrontStep issues={issues} savesInPlace savesReachStore imageStates={imageStates} onRetryImage={onRetryImage} />
   ),

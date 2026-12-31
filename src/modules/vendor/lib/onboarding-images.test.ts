@@ -4,6 +4,7 @@ import { createEmptyOnboardingDraft, createEmptyRuntimeState } from '../data/onb
 import { useOnboardingStore } from '../store/onboarding-store'
 import { imageSelectionError, savePendingImages } from './onboarding-images'
 import { persistStep } from './onboarding-sync'
+import { upiQrSelectionError } from './onboarding-upi-qr'
 
 beforeEach(() => useOnboardingStore.getState().abandonDraft())
 afterEach(() => {
@@ -24,6 +25,12 @@ describe('image selection', () => {
   })
   it.each(['image/heic', 'image/svg+xml', '', 'text/plain'])('rejects %s with the allowed types', (type) => {
     expect(imageSelectionError({ type, size: 10 }, 'logo')).toBe('Choose a JPEG, PNG, WebP or GIF image. Your previous image is unchanged.')
+  })
+  it('rejects a UPI QR that is not an image or is over 1 MB', () => {
+    expect(upiQrSelectionError({ type: 'image/heic', size: 10 }))
+      .toBe('Choose a JPEG, PNG, WebP or GIF image. Your previous QR is unchanged.')
+    expect(upiQrSelectionError({ type: 'image/png', size: 1024 * 1024 + 1 }))
+      .toBe('Choose an image of 1 MB or smaller. Your previous QR is unchanged.')
   })
   it('restores saved images without replacing a pending selection, and discards only that selection', () => {
     const store = useOnboardingStore.getState()

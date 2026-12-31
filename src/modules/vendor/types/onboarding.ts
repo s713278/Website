@@ -231,6 +231,9 @@ export type OnboardingRuntimeState = {
   bannerUrl: string | null
   savedLogoUrl: string | null
   savedBannerUrl: string | null
+  upiQrFile: File | null
+  upiQrUrl: string | null
+  savedUpiQrUrl: string | null
 }
 
 export type PersistedOnboardingDraftV1 = Omit<VendorOnboardingDraftV1, 'maskedPhone'>
