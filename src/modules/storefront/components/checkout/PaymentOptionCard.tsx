@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import type { StorefrontCheckoutPayment } from '@/shared/api'
 import {
-  hasPrepaidDetails,
   paymentIcon,
   paymentNote,
 } from '@/modules/storefront/components/checkout/checkout-helpers'
 import { RadioMark } from '@/modules/storefront/components/checkout/checkout-primitives'
+import { formatCurrency } from '@/shared/lib/utils'
 import { cn } from '@/lib/utils'
 
 export function PaymentOptionCard({
@@ -22,58 +22,52 @@ export function PaymentOptionCard({
 }) {
   const Icon = paymentIcon(option.type)
   const subtitle = paymentNote(option, storeName)
-  const showDetails =
-    checked &&
-    (option.type === 'PRE_PAID' || option.type === 'ONLINE') &&
-    hasPrepaidDetails(option)
 
   return (
-    <div
+    <label
       className={cn(
-        'overflow-hidden rounded-2xl border transition',
+        'flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-2xl border px-2.5 py-2.5 transition sm:gap-3 sm:px-3 sm:py-3',
         checked
           ? 'border-[var(--store-theme,var(--md-green-500))] bg-[var(--store-theme-soft,rgba(16,185,129,0.12))]'
-          : 'border-slate-200 bg-white',
+          : 'border-slate-200 bg-white hover:border-slate-300',
       )}
     >
-      <label className="flex cursor-pointer items-center gap-3 px-4 py-3.5">
-        <input
-          type="radio"
-          name="payment-method"
-          checked={checked}
-          onChange={onSelect}
-          className="sr-only"
-        />
-        <span
-          className={cn(
-            'inline-flex size-9 shrink-0 items-center justify-center rounded-xl',
-            checked
-              ? 'bg-white/80 text-[var(--store-theme,var(--md-green-700))]'
-              : 'bg-slate-100 text-slate-600',
-          )}
-        >
-          <Icon className="size-4" strokeWidth={1.75} aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-slate-900">{option.label}</span>
-          {subtitle ? <span className="mt-0.5 block text-xs text-slate-500">{subtitle}</span> : null}
-        </span>
-        <RadioMark checked={checked} />
-      </label>
-
-      {showDetails && option.details ? (
-        <div className="px-4 pb-3.5">
-          <PrepaidPaymentDetails details={option.details} />
-        </div>
-      ) : null}
-    </div>
+      <input
+        type="radio"
+        name="payment-method"
+        checked={checked}
+        onChange={onSelect}
+        className="sr-only"
+      />
+      <span
+        className={cn(
+          'inline-flex size-8 shrink-0 items-center justify-center rounded-xl sm:size-9',
+          checked
+            ? 'bg-white/80 text-[var(--store-theme,var(--md-green-700))]'
+            : 'bg-slate-100 text-slate-600',
+        )}
+      >
+        <Icon className="size-4" strokeWidth={1.75} aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold text-slate-900">{option.label}</span>
+        {subtitle ? (
+          <span className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500 max-sm:sr-only sm:block sm:text-xs">
+            {subtitle}
+          </span>
+        ) : null}
+      </span>
+      <RadioMark checked={checked} />
+    </label>
   )
 }
 
-function PrepaidPaymentDetails({
+export function PrepaidPaymentPanel({
   details,
+  amount,
 }: {
   details: NonNullable<StorefrontCheckoutPayment['details']>
+  amount: number
 }) {
   const [copied, setCopied] = useState(false)
   const upi = details.upiAccount?.trim() ?? ''
@@ -93,49 +87,65 @@ function PrepaidPaymentDetails({
   }
 
   return (
-    <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-sm">
-      {qr ? (
-        <div className="mb-3 flex flex-col items-center gap-2">
-          <img
-            src={qr}
-            alt="UPI QR code"
-            width={240}
-            height={240}
-            className="size-60 max-w-full rounded-lg border border-slate-200 bg-white object-contain"
-          />
-          <p className="text-center text-xs text-slate-500">Scan with any UPI app (GPay / PhonePe / Paytm) to pay.</p>
-        </div>
-      ) : null}
-      {note ? <p className="mb-2.5 text-xs text-slate-500">{note}</p> : null}
-      {holder ? (
-        <div>
-          <p className="text-xs font-medium text-slate-500">Name</p>
-          <p className="mt-0.5 text-sm font-semibold text-slate-900">{holder}</p>
-        </div>
-      ) : null}
-      {upi ? (
-        <div className={cn(holder ? 'mt-2.5' : undefined)}>
-          <p className="text-xs font-medium text-slate-500">UPI ID</p>
-          <div className="mt-1 flex items-center gap-2">
-            <p className="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-800">
-              {upi}
+    <div className="mt-3 min-w-0 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
+      <p className="text-sm font-bold text-slate-900">Amount to pay {formatCurrency(amount)}</p>
+      {note ? <p className="mt-1.5 text-xs text-slate-500">{note}</p> : null}
+
+      <div
+        className={cn(
+          'mt-3 grid min-w-0 gap-3',
+          qr
+            ? 'md:grid-cols-[auto_minmax(0,1fr)] md:items-start lg:grid-cols-1 xl:grid-cols-[auto_minmax(0,1fr)]'
+            : undefined,
+        )}
+      >
+        {qr ? (
+          <div className="flex min-w-0 flex-col items-center gap-2 md:items-start">
+            <img
+              src={qr}
+              alt="UPI QR code"
+              width={176}
+              height={176}
+              className="size-32 max-w-full rounded-lg border border-slate-200 bg-white object-contain sm:size-36 md:size-40 lg:size-36 xl:size-44"
+            />
+            <p className="text-center text-xs text-slate-500 md:text-left lg:text-center xl:text-left">
+              Scan with any UPI app (GPay / PhonePe / Paytm) to pay.
             </p>
-            <button
-              type="button"
-              onClick={() => void copyUpi()}
-              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-50"
-              aria-label={copied ? 'UPI ID copied' : 'Copy UPI ID'}
-              title={copied ? 'Copied' : 'Copy'}
-            >
-              {copied ? (
-                <Check className="size-4 text-[var(--store-theme,var(--md-green-700))]" />
-              ) : (
-                <Copy className="size-4" />
-              )}
-            </button>
           </div>
+        ) : null}
+
+        <div className="min-w-0">
+          {holder ? (
+            <div>
+              <p className="text-xs font-medium text-slate-500">Name</p>
+              <p className="mt-0.5 text-sm font-semibold text-slate-900">{holder}</p>
+            </div>
+          ) : null}
+          {upi ? (
+            <div className={cn(holder ? 'mt-2.5' : undefined)}>
+              <p className="text-xs font-medium text-slate-500">UPI ID</p>
+              <div className="mt-1 flex min-w-0 flex-col gap-2 xl:flex-row xl:items-center">
+                <p className="w-full min-w-0 break-all rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-800">
+                  {upi}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void copyUpi()}
+                  className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 xl:w-auto"
+                  aria-label={copied ? 'UPI ID copied' : 'Copy UPI ID'}
+                >
+                  {copied ? (
+                    <Check className="size-4 text-[var(--store-theme,var(--md-green-700))]" />
+                  ) : (
+                    <Copy className="size-4" />
+                  )}
+                  {copied ? 'Copied' : 'Copy UPI ID'}
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </div>
     </div>
   )
 }

@@ -278,6 +278,8 @@ describe('CheckoutView', () => {
     expect(screen.getByText('Stage Owner')).toBeTruthy()
     expect(screen.getByText('UPI ID')).toBeTruthy()
     expect(screen.getByText('stage@upi')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Copy UPI ID' })).toBeTruthy()
+    expect(screen.getByText('Amount to pay ₹150')).toBeTruthy()
     expect(screen.queryByAltText('UPI QR code')).toBeNull()
     expect(screen.getByText('Your order is confirmed after the vendor verifies the payment.')).toBeTruthy()
 
@@ -496,5 +498,6 @@ describe('CheckoutView', () => {
     expect(screen.getByText('stage@upi')).toBeTruthy()
     expect(screen.getByText('Pay for your order')).toBeTruthy()
     expect(screen.getByText('Scan with any UPI app (GPay / PhonePe / Paytm) to pay.')).toBeTruthy()
+    expect(screen.getByText('Amount to pay ₹150')).toBeTruthy()
   })
 })

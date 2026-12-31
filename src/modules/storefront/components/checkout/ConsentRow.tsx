@@ -13,9 +13,9 @@ export function ConsentRow({
   onChange: (next: boolean) => void
 }) {
   return (
-    <div className="border-t border-slate-100 pt-5">
-      <label className="flex cursor-pointer gap-3.5 sm:gap-4">
-        <span className="flex size-11 shrink-0 justify-end">
+    <div className="border-t border-slate-100 pt-4">
+      <label className="flex cursor-pointer gap-3 sm:gap-3.5">
+        <span className="flex size-9 shrink-0 justify-end sm:size-10">
           <input
             type="checkbox"
             checked={checked}

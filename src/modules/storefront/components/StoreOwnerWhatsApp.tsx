@@ -162,14 +162,14 @@ export function StoreOwnerWhatsApp({ phoneDigits, storeName, storeId }: StoreOwn
         ref={dockRef}
         className={cn(
           'pointer-events-none fixed z-[45] flex w-[min(17.5rem,calc(100%-1rem))] flex-col items-end gap-2 sm:w-[min(20.5rem,calc(100%-1.5rem))] md:w-[min(22.5rem,calc(100%-2rem))]',
-          /* Wide screens keep the vendor-support resting spot. Lift only below lg. */
+          /* Catalog keeps the resting spot on wide screens. Sticky CTA pages lift higher. */
           'bottom-[max(1rem,env(safe-area-inset-bottom,0px))]',
           /* Thinner Go to Cart pill on catalog. */
           dockClearance === 'cart-bar' &&
             'max-lg:bottom-[max(5.75rem,calc(env(safe-area-inset-bottom,0px)+4.75rem))]',
           /* Tall Total + primary CTA strip on cart / checkout / order detail. */
           dockClearance === 'action-bar' &&
-            'max-lg:bottom-[max(10.25rem,calc(env(safe-area-inset-bottom,0px)+9.25rem))]',
+            'max-lg:bottom-[max(11.25rem,calc(env(safe-area-inset-bottom,0px)+10.25rem))] lg:bottom-20',
         )}
         style={{
           right: 'max(0.75rem,env(safe-area-inset-right,0px))',
@@ -218,7 +218,7 @@ export function StoreOwnerWhatsApp({ phoneDigits, storeName, storeId }: StoreOwn
           type="button"
           className={cn(
             'pointer-events-auto flex min-h-11 items-center gap-2 self-end rounded-full border border-slate-200 bg-white py-1 pl-1 text-left text-slate-950 shadow-[0_14px_36px_rgba(6,78,59,0.16)] hover:border-emerald-400',
-            'pr-1 sm:pr-3.5',
+            dockClearance === 'action-bar' ? 'pr-1 xl:pr-3.5' : 'pr-1 sm:pr-3.5',
             focusRing,
             open && 'ring-2 ring-emerald-500/40',
           )}
@@ -230,8 +230,13 @@ export function StoreOwnerWhatsApp({ phoneDigits, storeName, storeId }: StoreOwn
           <span className="grid size-9 place-items-center rounded-full bg-emerald-600 text-white" aria-hidden>
             <WhatsAppIcon className="size-5" />
           </span>
-          {/* Icon-only on narrow phones so it stays clear of Go to Cart. */}
-          <span className="mr-2.5 hidden gap-px sm:mr-0 sm:grid">
+          {/* Icon-only on narrow screens, and on sticky CTA pages until desktop. */}
+          <span
+            className={cn(
+              'mr-2.5 hidden gap-px sm:mr-0',
+              dockClearance === 'action-bar' ? 'xl:grid' : 'sm:grid',
+            )}
+          >
             <span className="font-display text-sm font-bold tracking-wide whitespace-nowrap">WhatsApp</span>
             <span className="text-[11px] font-semibold text-slate-500">Chat with owner</span>
           </span>

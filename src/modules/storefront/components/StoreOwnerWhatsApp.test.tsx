@@ -51,4 +51,12 @@ describe('StoreOwnerWhatsApp', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
   })
+
+  it('lifts the checkout dock and keeps the label for wide screens', () => {
+    const { container } = renderDock('/stores/273/checkout')
+    const dock = container.querySelector('.fixed.z-\\[45\\]')
+    expect(dock?.className).toContain('max-lg:bottom-[max(11.25rem,calc(env(safe-area-inset-bottom,0px)+10.25rem))]')
+    expect(dock?.className).toContain('lg:bottom-20')
+    expect(screen.getByText('WhatsApp').parentElement?.className).toContain('xl:grid')
+  })
 })

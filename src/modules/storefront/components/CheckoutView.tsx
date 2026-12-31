@@ -27,6 +27,7 @@ import {
   checkoutCustomerName,
   deliveryMethodHint,
   deliveryMethodLabel,
+  hasPrepaidDetails,
 } from '@/modules/storefront/components/checkout/checkout-helpers'
 import {
   CheckoutSection,
@@ -37,7 +38,10 @@ import { CheckoutUnavailable } from '@/modules/storefront/components/checkout/Ch
 import { ConsentRow } from '@/modules/storefront/components/checkout/ConsentRow'
 import { DeliveryAddressCard } from '@/modules/storefront/components/checkout/DeliveryAddressCard'
 import { OrderSummaryCard } from '@/modules/storefront/components/checkout/OrderSummaryCard'
-import { PaymentOptionCard } from '@/modules/storefront/components/checkout/PaymentOptionCard'
+import {
+  PaymentOptionCard,
+  PrepaidPaymentPanel,
+} from '@/modules/storefront/components/checkout/PaymentOptionCard'
 import { PickupDetails } from '@/modules/storefront/components/checkout/PickupDetails'
 import {
   CheckoutMobileActions,
@@ -485,19 +489,26 @@ export function CheckoutView({
         <>
           <main
             className={cn(
-              'store-shell-inner flex-1 py-5 sm:py-6',
-              'pb-36 sm:pb-40 lg:pb-10',
+              'store-shell-inner min-w-0 flex-1 overflow-x-clip py-3 sm:py-5',
+              'pb-40 sm:pb-44 lg:pb-8',
             )}
           >
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-8">
-              <section className="space-y-6 rounded-3xl border border-slate-100 bg-white p-5 shadow-[0_10px_40px_rgba(15,23,42,0.04)] sm:p-7">
+            <div className="grid min-w-0 gap-4 max-lg:pr-14 lg:pr-14 xl:pr-0 lg:grid-cols-[minmax(0,1fr)_minmax(280px,360px)] lg:items-start lg:gap-6">
+              <section className="min-w-0 space-y-3 rounded-3xl border border-slate-100 bg-white p-3 shadow-[0_10px_40px_rgba(15,23,42,0.04)] sm:space-y-4 sm:p-5 lg:p-6">
                 <h1 className="font-display text-xl font-bold tracking-tight text-slate-900 sm:text-[1.35rem]">
                   Review Order
                 </h1>
 
                 {deliveryMethods.length > 0 ? (
                   <CheckoutSection title="Delivery Method" icon={Truck}>
-                    <div className="space-y-2.5">
+                    <div
+                      className={cn(
+                        'grid min-w-0 gap-2',
+                        deliveryMethods.length > 1
+                          ? 'grid-cols-1 min-[430px]:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2'
+                          : 'grid-cols-1',
+                      )}
+                    >
                       {deliveryMethods.map((method) => (
                         <ChoiceRow
                           key={method}
@@ -507,6 +518,7 @@ export function CheckoutView({
                           title={deliveryMethodLabel(method)}
                           subtitle={deliveryMethodHint(method, checkoutOptions)}
                           icon={method === 'STORE_PICKUP' ? StoreIcon : Truck}
+                          compact
                         />
                       ))}
                     </div>
@@ -597,7 +609,14 @@ export function CheckoutView({
 
                 {paymentOptions.length > 0 ? (
                   <CheckoutSection title="Payment" icon={CreditCard}>
-                    <div className="space-y-2.5">
+                    <div
+                      className={cn(
+                        'grid min-w-0 gap-2',
+                        paymentOptions.length > 1
+                          ? 'grid-cols-1 min-[430px]:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2'
+                          : 'grid-cols-1',
+                      )}
+                    >
                       {paymentOptions.map((option) => (
                         <PaymentOptionCard
                           key={option.id}
@@ -608,6 +627,12 @@ export function CheckoutView({
                         />
                       ))}
                     </div>
+                    {selectedPayment &&
+                    (selectedPayment.type === 'PRE_PAID' || selectedPayment.type === 'ONLINE') &&
+                    hasPrepaidDetails(selectedPayment) &&
+                    selectedPayment.details ? (
+                      <PrepaidPaymentPanel details={selectedPayment.details} amount={totals.total} />
+                    ) : null}
                     {selectedPayment?.type === 'PRE_PAID' ? (
                       <p className="mt-2.5 text-xs leading-5 text-slate-500">
                         Your order is confirmed after the vendor verifies the payment.
@@ -626,7 +651,7 @@ export function CheckoutView({
                 ) : null}
               </section>
 
-              <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+              <aside className="min-w-0 space-y-3 lg:sticky lg:top-24 lg:self-start lg:pb-16">
                 <OrderSummaryCard
                   lines={lines}
                   totals={totals}
@@ -650,7 +675,7 @@ export function CheckoutView({
                   type="button"
                   fullWidth
                   size="lg"
-                  className="hidden h-auto min-h-12 justify-between rounded-full bg-[var(--store-theme,var(--md-green-700))] px-5 py-2.5 text-base font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-50 lg:inline-flex"
+                  className="hidden h-auto min-h-12 justify-between rounded-full bg-[var(--store-theme,var(--md-green-700))] px-5 py-2.5 text-base font-semibold text-white shadow-sm hover:opacity-90 disabled:bg-slate-300 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none lg:inline-flex"
                   disabled={!canPlace}
                   onClick={() => void placeOrderOnWhatsApp()}
                 >
