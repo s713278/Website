@@ -292,14 +292,9 @@ export function DemoStoresPage() {
   const empty = demoStoresEmptyMessage(activeSell, query)
 
   useEffect(() => {
-    const previous = document.title
-    document.title = 'Demo Stores — See a store like yours | MithraDirect'
     const target = window.location.hash ? document.getElementById(decodeURIComponent(window.location.hash.slice(1))) : null
     if (target) target.scrollIntoView({ block: 'start' })
     else window.scrollTo(0, 0)
-    return () => {
-      document.title = previous
-    }
   }, [])
 
   useEffect(() => () => {

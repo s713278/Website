@@ -43,7 +43,14 @@ describe('worker security headers', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('text/html')
     expectSecurityHeaders(response)
-    expect(await response.text()).toBe('<!doctype html>')
+    expect(await response.text()).toContain('Local marketplace')
+  })
+
+  it('serves robots.txt and keeps security headers', async () => {
+    const response = await worker.fetch(new Request(`${ORIGIN}/robots.txt`), env())
+    expect(response.status).toBe(200)
+    expect(await response.text()).toContain('Disallow: /vendor')
+    expectSecurityHeaders(response)
   })
 
   it('covers a link-preview crawler response', async () => {

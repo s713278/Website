@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { demoFrameResponse } from './src/modules/marketing/lib/demo-store-frame.ts'
 import { DEFAULT_API_BASE, productCrawlerHtml } from './src/shared/lib/share-crawler.ts'
 import { isShareCrawler } from './src/shared/lib/share-preview.ts'
+import { seoFileResponse, sitemapResponse } from './src/shared/seo/crawler.ts'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 
@@ -64,6 +65,52 @@ function demoStoreFrame(): Plugin {
   }
 }
 
+function seoFiles(apiBase: string): Plugin {
+  const middleware = (
+    req: { method?: string; url?: string; headers: { host?: string } },
+    res: {
+      statusCode: number
+      setHeader: (key: string, value: string) => void
+      end: (body?: string) => void
+    },
+    next: () => void,
+  ) => {
+    if ((req.method !== 'GET' && req.method !== 'HEAD') || !req.url) {
+      next()
+      return
+    }
+    const request = new Request(`http://${req.headers.host ?? 'localhost'}${req.url}`, { method: req.method })
+    const robots = seoFileResponse(request)
+    if (robots) {
+      res.statusCode = robots.status
+      robots.headers.forEach((value, key) => res.setHeader(key, value))
+      void robots.text().then((body) => res.end(req.method === 'HEAD' ? undefined : body))
+      return
+    }
+    if (!req.url.startsWith('/sitemap.xml')) {
+      next()
+      return
+    }
+    void sitemapResponse(request, apiBase)
+      .then(async (sitemap) => {
+        if (!sitemap) return next()
+        res.statusCode = sitemap.status
+        sitemap.headers.forEach((value, key) => res.setHeader(key, value))
+        res.end(req.method === 'HEAD' ? undefined : await sitemap.text())
+      })
+      .catch(() => next())
+  }
+  return {
+    name: 'seo-files',
+    configureServer(server) {
+      server.middlewares.use(middleware)
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(middleware)
+    },
+  }
+}
+
 function productSharePreview(apiBase: string): Plugin {
   return {
     name: 'product-share-preview',
@@ -94,7 +141,7 @@ export default defineConfig(({ mode }) => {
   const apiBase = loadEnv(mode, rootDir, '').VITE_API_BASE_URL?.trim() || DEFAULT_API_BASE
 
   return {
-    plugins: [react(), tailwindcss(), demoStoreFrame(), productSharePreview(apiBase)],
+    plugins: [react(), tailwindcss(), demoStoreFrame(), seoFiles(apiBase), productSharePreview(apiBase)],
     resolve: {
       alias: {
         '@': path.resolve(rootDir, './src'),

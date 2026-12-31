@@ -12,6 +12,8 @@ import { storePath } from '@/modules/storefront/lib/store-paths'
 import { isStoreClosedForSubscription } from '@/modules/storefront/lib/store-subscription'
 import { useCartStore } from '@/modules/storefront/store/cart-store'
 import { catalogService, getErrorMessage, hasStoreContactContent, type StoreContact } from '@/shared/api'
+import { Seo } from '@/shared/seo/Seo'
+import { seoFromStore } from '@/shared/seo/store-seo'
 
 export function StoreContactPage() {
   const { storeId = '' } = useParams()
@@ -70,6 +72,8 @@ export function StoreContactPage() {
   }
 
   return (
+    <>
+      {store ? <Seo document={seoFromStore(store, { contact: true, storeId })} /> : null}
     <StorePageStates
       storeId={storeId}
       onRetry={() => { reloadStore(); setReloadKey((k) => k + 1) }}
@@ -107,5 +111,6 @@ export function StoreContactPage() {
         </>
       ) : null}
     </StorePageStates>
+    </>
   )
 }

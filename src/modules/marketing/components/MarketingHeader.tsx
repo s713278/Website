@@ -7,12 +7,12 @@ import { cn } from '@/shared/lib/utils'
 import { useHeaderActions } from '../hooks/useHeaderActions'
 import { HeaderActionButton } from './HeaderActionButton'
 
-const NAV: ({ label: string; href: string } | { label: string; to: string })[] = [
-  { label: 'About Us', href: '#about' },
+const NAV: { label: string; href?: string; to: string }[] = [
+  { label: 'About Us', href: '#about', to: '/about' },
   { label: 'Neighbourhood Market', to: '/stores' },
   { label: 'Demo Stores', to: '/demo-stores' },
-  { label: 'Features', href: '#features' },
-  { label: 'Pricing', href: '#pricing' },
+  { label: 'Features', href: '#features', to: '/features' },
+  { label: 'Pricing', href: '#pricing', to: '/pricing' },
 ]
 
 function SectionLink({
@@ -97,7 +97,11 @@ export function MarketingHeader() {
 
             <nav className="hidden items-center gap-6 text-sm font-medium text-slate-700 xl:flex">
               {NAV.map((item) =>
-                'to' in item ? (
+                item.href && pathname === '/' ? (
+                  <SectionLink key={item.label} hash={item.href} pathname={pathname} className="hover:text-emerald-700">
+                    {item.label}
+                  </SectionLink>
+                ) : (
                   <Link
                     key={item.label}
                     to={item.to}
@@ -106,10 +110,6 @@ export function MarketingHeader() {
                   >
                     {item.label}
                   </Link>
-                ) : (
-                  <SectionLink key={item.label} hash={item.href} pathname={pathname} className="hover:text-emerald-700">
-                    {item.label}
-                  </SectionLink>
                 ),
               )}
               <div className="relative">
@@ -177,7 +177,11 @@ export function MarketingHeader() {
       >
         <div className="marketing-measure flex flex-col gap-3 text-sm font-medium text-slate-700">
           {NAV.map((item) =>
-            'to' in item ? (
+            item.href && pathname === '/' ? (
+              <SectionLink key={item.label} hash={item.href} pathname={pathname} onClick={() => setOpen(false)}>
+                {item.label}
+              </SectionLink>
+            ) : (
               <Link
                 key={item.label}
                 to={item.to}
@@ -187,10 +191,6 @@ export function MarketingHeader() {
               >
                 {item.label}
               </Link>
-            ) : (
-              <SectionLink key={item.label} hash={item.href} pathname={pathname} onClick={() => setOpen(false)}>
-                {item.label}
-              </SectionLink>
             ),
           )}
           {actions.map((action) => (

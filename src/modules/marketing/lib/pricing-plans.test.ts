@@ -29,7 +29,7 @@ describe('pricing plans', () => {
     expect(names).toHaveLength(11)
     expect(new Set(names).size).toBe(names.length)
     expect(names).toContain('Shareable store link and QR code')
-    expect(names).toContain('WhatsApp ordering and order notifications')
+    expect(names).toContain('WhatsApp ordering from your store')
   })
 
   it('keeps qualified capabilities labelled Basic', () => {

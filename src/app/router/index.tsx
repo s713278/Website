@@ -21,8 +21,14 @@ import {
 } from '@/app/router/vendor-dashboard-chunks'
 import { MarketingLayout } from '@/modules/marketing/components/MarketingLayout'
 import { MarketingHomePage } from '@/modules/marketing/pages/MarketingHomePage'
+import { MarketingAboutPage } from '@/modules/marketing/pages/MarketingAboutPage'
+import { MarketingContactPage } from '@/modules/marketing/pages/MarketingContactPage'
+import { MarketingFaqPage } from '@/modules/marketing/pages/MarketingFaqPage'
+import { MarketingFeaturesPage } from '@/modules/marketing/pages/MarketingFeaturesPage'
+import { MarketingPricingPage } from '@/modules/marketing/pages/MarketingPricingPage'
 import { DemoStoresPage } from '@/modules/marketing/pages/DemoStoresPage'
 import { NotFoundPage } from '@/modules/marketing/pages/NotFoundPage'
+import { RouteSeo } from '@/shared/seo/RouteSeo'
 import { StorefrontLayout } from '@/modules/storefront/components'
 import { CartPage } from '@/modules/storefront/pages/CartPage'
 import { CheckoutPage } from '@/modules/storefront/pages/CheckoutPage'
@@ -127,6 +133,7 @@ export function AppRouter() {
   return (
     <BrowserRouter>
       <RouteErrorBoundary>
+        <RouteSeo />
         <Routes>
           {VendorBillingPreviewPage ? (
             <Route path="dev/vendor-billing" element={<Suspense fallback={<PageLoaderScreen />}><VendorBillingPreviewPage /></Suspense>} />
@@ -201,6 +208,11 @@ export function AppRouter() {
           {/* Marketing homepage — own chrome matching brand landing */}
           <Route element={<MarketingLayout />}>
             <Route index element={<MarketingHomePage />} />
+            <Route path="about" element={<MarketingAboutPage />} />
+            <Route path="features" element={<MarketingFeaturesPage />} />
+            <Route path="pricing" element={<MarketingPricingPage />} />
+            <Route path="faq" element={<MarketingFaqPage />} />
+            <Route path="contact" element={<MarketingContactPage />} />
             <Route path="stores" element={<StoreListPage />} />
             <Route path="demo-stores" element={<DemoStoresPage />} />
           </Route>

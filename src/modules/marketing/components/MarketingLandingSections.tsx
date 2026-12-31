@@ -2,26 +2,30 @@ import type { ComponentType, FormEvent, KeyboardEvent, ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
-  Banknote,
-  Camera,
+  Beef,
   Check,
   Clock,
   Croissant,
+  Flower2,
+  Gem,
   Leaf,
   LocateFixed,
   MapPin,
   MessageCircle,
   Milk,
-  Minus,
+  Package,
   Palette,
-  Play,
-  Puzzle,
+  QrCode,
+  Scissors,
   Search,
+  Shirt,
+  ShoppingBasket,
+  Sparkles,
   Sprout,
   Star,
   Store,
+  UtensilsCrossed,
   Wheat,
-  X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -34,6 +38,7 @@ import {
   resolveLandingStoreArtwork,
   type LandingStore,
 } from '@/shared/api'
+import { DEMO_STORES } from '@/modules/marketing/lib/demo-stores'
 import {
   createLandingLocationSearch,
   detectLandingLocation,
@@ -42,6 +47,7 @@ import {
   type LandingLocationSearch,
   type LandingLocationSuggestion,
 } from '@/modules/marketing/lib/landing-location'
+import { marketingFaqs } from '@/modules/marketing/lib/marketing-faqs'
 import {
   FALLBACK_LOCATION,
   getSavedLocation,
@@ -50,13 +56,31 @@ import {
 
 type Icon = ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
 
-const trustedSellers = [
-  { icon: '🏠', title: 'Home Businesses', copy: 'Kitchen & homemade' },
-  { icon: '👩‍💼', title: 'Women Entrepreneurs', copy: 'Growing direct brands' },
-  { icon: '🌾', title: 'Farmers', copy: 'Fresh produce sellers' },
-  { icon: '🏷️', title: 'Local Brands', copy: 'Neighbourhood favourites' },
-  { icon: '🍪', title: 'Food Makers', copy: 'Snacks, sweets & more' },
-  { icon: '🧵', title: 'Artisans', copy: 'Handmade crafts' },
+const helpBenefits = [
+  {
+    icon: Store,
+    title: 'Your own online store',
+    copy: 'Give customers a branded storefront with your business name, products, prices and a link you can share.',
+    points: [
+      'Branded storefront with your business details',
+      'Product catalogue with photos, descriptions, prices and sizes',
+      'Share store and product links on WhatsApp, Instagram and Facebook',
+      'Customer enquiries and orders through WhatsApp',
+      'Store QR code for easy customer access',
+      'See products and incoming orders in one place',
+    ],
+  },
+  {
+    icon: MapPin,
+    title: 'MithraDirect local marketplace',
+    copy: 'Help nearby customers find your business by location and category, beyond your own social media.',
+    points: [
+      'Customers can search local businesses near them',
+      'Your store can appear by location and category',
+      'Extra visibility beyond WhatsApp, Instagram and Facebook',
+      'A marketplace listing does not guarantee orders or sales',
+    ],
+  },
 ]
 
 const features: Array<{
@@ -66,157 +90,114 @@ const features: Array<{
   tone: string
 }> = [
   {
-    icon: Camera,
-    title: 'Instagram Ready',
-    copy: 'Share products and your store link directly from your storefront to Instagram in one tap.',
-    tone: 'bg-pink-100 text-pink-600',
-  },
-  {
-    icon: MessageCircle,
-    title: 'WhatsApp Ordering',
-    copy: 'Receive orders and chat with customers on WhatsApp — where your buyers already are.',
-    tone: 'bg-emerald-100 text-emerald-700',
-  },
-  {
-    icon: Puzzle,
-    title: 'No Coding Required',
-    copy: 'Manage products, pricing, delivery, and payments without any technical skills.',
-    tone: 'bg-indigo-100 text-indigo-600',
-  },
-  {
-    icon: MapPin,
-    title: 'Local Discovery',
-    copy: 'Help nearby customers find your store by location and category in their neighbourhood.',
-    tone: 'bg-orange-100 text-orange-600',
-  },
-  {
     icon: Palette,
-    title: 'Your Brand',
-    copy: 'Own your logo, theme colour, pricing, and customer relationships — not rented shelves.',
+    title: 'Branded storefront',
+    copy: 'Show your business name, logo, banner and details on a mobile-friendly store page.',
     tone: 'bg-amber-100 text-amber-600',
   },
   {
-    icon: Banknote,
-    title: 'Zero Commission',
-    copy: 'Keep 100% of what you earn. No marketplace cuts eating into your margins.',
+    icon: Package,
+    title: 'Product catalogue',
+    copy: 'Add photos, descriptions, prices and sizes so customers can browse what you sell.',
+    tone: 'bg-orange-100 text-orange-600',
+  },
+  {
+    icon: MessageCircle,
+    title: 'WhatsApp enquiries and orders',
+    copy: 'Customers place orders from your store and continue the conversation with you on WhatsApp.',
+    tone: 'bg-emerald-100 text-emerald-700',
+  },
+  {
+    icon: QrCode,
+    title: 'Store link and QR code',
+    copy: 'Share your store link, or print a QR code so nearby customers can open your shop quickly.',
     tone: 'bg-sky-100 text-sky-700',
+  },
+  {
+    icon: Store,
+    title: 'Social sharing',
+    copy: 'Share your store and products on WhatsApp, Instagram and Facebook from the links you already use.',
+    tone: 'bg-pink-100 text-pink-600',
+  },
+  {
+    icon: ShoppingBasket,
+    title: 'Products and orders',
+    copy: 'Update your catalogue, show or hide sizes, and see incoming orders from your vendor dashboard.',
+    tone: 'bg-indigo-100 text-indigo-600',
+  },
+]
+
+const extraFeatures = [
+  {
+    title: 'WhatsApp customer communication',
+    copy: 'Orders open a WhatsApp message to your shop, so you can confirm details with the customer.',
+  },
+  {
+    title: 'Catalogue updates',
+    copy: 'Keep photos, prices and sizes current, and hide a size when you are not selling it.',
+  },
+  {
+    title: 'Delivery and pickup',
+    copy: 'Offer home delivery, store pickup, or both, where your shop supports those options.',
+  },
+  {
+    title: 'Instagram and social sharing',
+    copy: 'Copy a product or store link and share it on Instagram, WhatsApp or Facebook.',
   },
 ]
 
 const setupSteps = [
   {
-    title: 'Create Account',
-    copy: 'Sign up with your mobile number and verify with OTP in seconds.',
+    title: 'Create your account',
+    copy: 'Sign up with your mobile number and verify it with OTP.',
   },
   {
-    title: 'Create Store',
-    copy: 'Add business details, logo, banner, and pick your theme colour.',
+    title: 'Create your store',
+    copy: 'Add your business details, logo, banner and store information.',
   },
   {
-    title: 'Add Products',
-    copy: 'Upload photos, set prices & variants, and choose delivery & payments.',
+    title: 'Add products',
+    copy: 'Upload photos, set prices and sizes, then choose delivery, pickup and payment options.',
   },
   {
-    title: 'Share & Sell',
-    copy: 'Share on Instagram & WhatsApp and start receiving orders immediately.',
+    title: 'Share your store',
+    copy: 'After your store is approved, share the link or QR code and receive WhatsApp orders.',
   },
 ]
 
-const discoveryCategories = [
-  { icon: Milk, label: 'Milk & Dairy' },
-  { icon: Leaf, label: 'Vegetables' },
-  { icon: Croissant, label: 'Home Food' },
-  { icon: Sprout, label: 'Organic' },
-  { icon: Wheat, label: 'Bakeries' },
-  { icon: Store, label: 'Services' },
+const businessCategories: Array<{ icon: Icon; label: string }> = [
+  { icon: UtensilsCrossed, label: 'Cloud kitchens and home food businesses' },
+  { icon: ShoppingBasket, label: 'Grocery and general stores' },
+  { icon: Leaf, label: 'Fruits, vegetables and organic products' },
+  { icon: Milk, label: 'Dairy and milk vendors' },
+  { icon: Beef, label: 'Chicken, meat and fish shops' },
+  { icon: Croissant, label: 'Bakeries, cakes and homemade snacks' },
+  { icon: Shirt, label: 'Clothing, sarees and fashion boutiques' },
+  { icon: Scissors, label: 'Handlooms and handicrafts' },
+  { icon: Wheat, label: 'Millets, rice, pulses and farm products' },
+  { icon: Sprout, label: 'Pickles, spices and traditional foods' },
+  { icon: Gem, label: 'Jewellery, gifts and accessories' },
+  { icon: Sparkles, label: 'Beauty and personal care' },
+  { icon: Flower2, label: 'Plants, nursery and home products' },
 ]
+
+const SAMPLE_STORE_IDS = [
+  'tulasi_industries',
+  'butcher_cloud_kitchen',
+  'mishi_chocos',
+  'swara_enterprises',
+  'snr_vegetable_cuts',
+] as const
+
+const sampleStores = SAMPLE_STORE_IDS.map((id) => {
+  const store = DEMO_STORES.find((item) => item.id === id)
+  if (!store) throw new Error(`Missing sample store ${id}`)
+  return store
+})
+
+const faqs = marketingFaqs
 
 const MAX_LANDING_STORE_CARDS = 6
-
-const audiences = [
-  ['🥛', 'Dairy Farms'],
-  ['🌾', 'Organic Farmers'],
-  ['🥖', 'Bakers'],
-  ['🥬', 'Vegetable Vendors'],
-  ['🫙', 'Homemade Pickles'],
-  ['🍫', 'Personal Care'],
-  ['🧵', 'Handmade Products'],
-  ['🍳', 'Home Kitchens'],
-  ['🌶️', 'Spice Brands'],
-  ['🪴', 'Natural Foods'],
-  ['🏪', 'Local Stores'],
-  ['👩‍🍳', 'Women Entrepreneurs'],
-]
-
-const comparisonOthers = ['Shopify', 'Dukaan', 'Marketplaces']
-
-const comparisons = [
-  ['Setup Time', '~5 minutes', 'Hours–days', '~30 minutes', 'Days–weeks'],
-  ['Coding Required', 'No', 'Often yes', 'No', 'No'],
-  ['WhatsApp Orders', 'Built-in', 'Limited', 'Limited', 'No'],
-  ['Hyperlocal Focus', 'Yes', 'No', 'Partial', 'City-wide'],
-  ['Commission', '0%', 'App fees', 'Plan fees', '15–30%'],
-  ['Subscription Selling', 'Yes', 'Apps needed', 'Limited', 'Limited'],
-  ['Own Your Customers', 'Yes', 'Yes', 'Yes', 'No'],
-]
-
-type ComparisonMark = 'yes' | 'limited' | 'no'
-/** A short value shown as text, or a mark whose label is what a screen reader hears. */
-type GlanceCell = string | { mark: ComparisonMark; label: string }
-
-const yes = (label = 'Yes'): GlanceCell => ({ mark: 'yes', label })
-const limited = (label = 'Limited'): GlanceCell => ({ mark: 'limited', label })
-const no = (label = 'No'): GlanceCell => ({ mark: 'no', label })
-
-/** The phone form of `comparisons`: marks where the answer is yes, limited or no; short text where the number is the point. */
-const comparisonGlance: { feature: string; cells: GlanceCell[] }[] = [
-  { feature: 'Setup time', cells: ['5 min', 'Hours', '30 min', 'Days'] },
-  { feature: 'No coding needed', cells: [yes(), no(), yes(), yes()] },
-  { feature: 'WhatsApp orders', cells: [yes('Built-in'), limited(), limited(), no()] },
-  { feature: 'Hyperlocal focus', cells: [yes(), no(), limited('Partial'), limited('City-wide')] },
-  { feature: 'Commission', cells: ['0%', 'App fees', 'Plan fees', '15–30%'] },
-  { feature: 'Subscription selling', cells: [yes(), limited('Apps needed'), limited(), limited()] },
-  { feature: 'Own your customers', cells: [yes(), yes(), yes(), no()] },
-]
-
-const comparisonMarkStyle = {
-  yes: { Icon: Check, className: 'bg-emerald-100 text-emerald-700' },
-  limited: { Icon: Minus, className: 'bg-slate-100 text-slate-500' },
-  no: { Icon: X, className: 'text-rose-600' },
-} satisfies Record<ComparisonMark, { Icon: ComponentType<{ className?: string; strokeWidth?: number }>; className: string }>
-
-function ComparisonMarkIcon({ mark }: { mark: ComparisonMark }) {
-  const { Icon, className } = comparisonMarkStyle[mark]
-  return (
-    <span className={`mx-auto flex size-6 items-center justify-center rounded-full ${className}`} aria-hidden>
-      <Icon className="size-3.5" strokeWidth={3} />
-    </span>
-  )
-}
-
-const testimonials = [
-  {
-    quote:
-      'I went live on Instagram the same evening. Orders started coming on WhatsApp without any app download for my customers.',
-    name: 'Lakshmi Priya',
-    business: 'Homemade Pickles · Hyderabad',
-    initials: 'LP',
-  },
-  {
-    quote:
-      'Zero commission matters. We keep every rupee and still look professional with our own branded storefront.',
-    name: 'Ramesh',
-    business: 'Straight From The Farm',
-    initials: 'R',
-  },
-  {
-    quote:
-      'Setup took minutes. Delivery charges and UPI details are right in the store — customers know exactly how to order.',
-    name: 'Swetha',
-    business: "Geeta's Kitchen",
-    initials: 'S',
-  },
-]
 
 export function SectionHeader({ title, copy }: { title: ReactNode; copy: ReactNode }) {
   return (
@@ -245,27 +226,37 @@ export function SectionShell({
   )
 }
 
-export function TrustedBySection() {
+export function HowHelpsSection() {
   return (
-    <SectionShell className="bg-white !py-14 sm:!py-16">
-      <p className="text-center text-xs font-extrabold uppercase tracking-[0.18em] text-emerald-600 sm:text-sm">
-        Trusted by thousands of local sellers
-      </p>
-      <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {trustedSellers.map((seller) => (
-          <article
-            key={seller.title}
-            className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md"
-          >
-            <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-2xl">
-              {seller.icon}
-            </span>
-            <div>
-              <h3 className="font-display text-base font-bold text-slate-950">{seller.title}</h3>
-              <p className="mt-1 text-pretty text-sm text-slate-500">{seller.copy}</p>
-            </div>
-          </article>
-        ))}
+    <SectionShell id="about" className="bg-white">
+      <SectionHeader
+        title="How MithraDirect helps local businesses"
+        copy="Get your own online store, then help nearby customers discover your business."
+      />
+      <div className="mt-10 grid gap-5 lg:grid-cols-2">
+        {helpBenefits.map((benefit) => {
+          const BenefitIcon = benefit.icon
+          return (
+            <article
+              key={benefit.title}
+              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
+            >
+              <span className="flex size-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+                <BenefitIcon className="size-6" aria-hidden />
+              </span>
+              <h3 className="font-display mt-5 text-2xl font-bold text-slate-950">{benefit.title}</h3>
+              <p className="mt-2 text-pretty leading-7 text-slate-600">{benefit.copy}</p>
+              <ul className="mt-5 grid gap-2.5">
+                {benefit.points.map((point) => (
+                  <li key={point} className="flex items-start gap-2.5 text-sm leading-6 text-slate-700">
+                    <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />
+                    <span>{point}</span>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          )
+        })}
       </div>
     </SectionShell>
   )
@@ -275,8 +266,8 @@ export function FeaturesSection() {
   return (
     <SectionShell id="features" className="bg-slate-50">
       <SectionHeader
-        title="Everything you need to sell locally"
-        copy="Share products, take WhatsApp orders, and keep 100% of your earnings — without building an app."
+        title="Your storefront features"
+        copy="Everything you need to show your products and take WhatsApp orders from one store link."
       />
       <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {features.map((feature) => {
@@ -295,6 +286,14 @@ export function FeaturesSection() {
           )
         })}
       </div>
+      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        {extraFeatures.map((feature) => (
+          <article key={feature.title} className="rounded-2xl border border-slate-200 bg-white px-5 py-4">
+            <h3 className="font-display text-base font-bold text-slate-950">{feature.title}</h3>
+            <p className="mt-1 text-pretty text-sm leading-6 text-slate-600">{feature.copy}</p>
+          </article>
+        ))}
+      </div>
     </SectionShell>
   )
 }
@@ -303,8 +302,8 @@ export function HowItWorksSection() {
   return (
     <SectionShell id="how-it-works" className="bg-white">
       <SectionHeader
-        title="How MithraDirect works"
-        copy="Start your online business journey in 4 simple steps."
+        title="How it works"
+        copy="Four simple steps to open your online store."
       />
       <div className="relative mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
         <div className="absolute left-[12.5%] right-[12.5%] top-[1.45rem] hidden border-t-2 border-dashed border-emerald-200 lg:block" />
@@ -326,7 +325,7 @@ export function HowItWorksSection() {
           to="/onboarding"
           className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-7 py-3.5 font-semibold text-white shadow-lg shadow-emerald-200 transition hover:bg-emerald-700"
         >
-          Start Setup Now <ArrowRight className="size-4" aria-hidden />
+          Start Your Free Store <ArrowRight className="size-4" aria-hidden />
         </Link>
       </div>
     </SectionShell>
@@ -646,13 +645,13 @@ export function ExploreStoresSection() {
       <div className="marketing-measure">
         <header className="mx-auto max-w-3xl text-center">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-600 sm:text-sm">
-            Neighbourhood Market
+            Local marketplace
           </p>
           <h2 className="mt-3 text-balance font-display text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl lg:text-[2.65rem]">
-            Shop your street. Keep money local.
+            Help nearby customers discover your business
           </h2>
           <p className="mt-3 text-balance text-base leading-7 text-slate-600 sm:text-lg">
-            A digital bazaar for independent kitchens, farms, and makers near you — order on WhatsApp, and they keep every rupee.
+            Customers can search local businesses by location and category. A marketplace listing gives extra visibility. It does not guarantee orders or sales.
           </p>
         </header>
 
@@ -892,42 +891,36 @@ export function ExploreStoresSection() {
           </div>
         ) : null}
 
-        <div className="mt-10">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400">
-            Browse by category
-          </p>
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {discoveryCategories.map(({ icon: CategoryIcon, label }) => (
-              <Link
-                key={label}
-                to="/stores"
-                className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-3 py-5 text-center text-sm font-semibold text-slate-800 transition hover:border-emerald-300 hover:text-emerald-700"
-              >
-                <CategoryIcon className="size-7 text-emerald-600" aria-hidden />
-                {label}
-              </Link>
-            ))}
-          </div>
-        </div>
+        <p className="mt-8 text-center">
+          <Link
+            to="/stores"
+            className="inline-flex items-center gap-2 text-sm font-bold text-emerald-700 hover:text-emerald-800"
+          >
+            Search shops by location and category <ArrowRight className="size-4" aria-hidden />
+          </Link>
+        </p>
       </div>
     </section>
   )
 }
 
-export function AudienceSection() {
+export function CategoriesSection() {
   return (
-    <SectionShell id="about" className="bg-white">
+    <SectionShell id="categories" className="bg-white">
       <SectionHeader
-        title="Who is MithraDirect for?"
-        copy="Built for the makers, growers, and neighbourhood brands who keep communities thriving."
+        title="Suitable for local businesses like yours"
+        copy="MithraDirect works for food, grocery, fashion, handmade goods and other neighbourhood businesses."
       />
-      <div className="mt-12 grid grid-cols-2 gap-x-4 gap-y-9 sm:grid-cols-3 lg:grid-cols-6">
-        {audiences.map(([icon, label]) => (
-          <article key={label} className="text-center">
-            <span className="mx-auto flex size-20 items-center justify-center rounded-full border-2 border-emerald-100 bg-emerald-50 text-3xl transition-transform hover:scale-105">
-              {icon}
+      <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {businessCategories.map(({ icon: CategoryIcon, label }) => (
+          <article
+            key={label}
+            className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-4"
+          >
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+              <CategoryIcon className="size-5" aria-hidden />
             </span>
-            <h3 className="mt-4 text-sm font-semibold text-slate-800">{label}</h3>
+            <h3 className="text-sm font-semibold text-slate-800">{label}</h3>
           </article>
         ))}
       </div>
@@ -935,157 +928,71 @@ export function AudienceSection() {
   )
 }
 
-export function ComparisonSection() {
+export function SampleStoresSection() {
   return (
-    <SectionShell className="bg-slate-50">
+    <SectionShell id="sample-stores" className="bg-slate-50">
       <SectionHeader
-        title="MithraDirect vs Others"
-        copy={
-          <>
-            See why local sellers choose a <span className="whitespace-nowrap">WhatsApp-first</span>, zero-commission
-            platform.
-          </>
-        }
+        title="Sample vendor storefronts"
+        copy="Open a live sample store and see how a local business can look on MithraDirect."
       />
-      {/* Phones see every platform at once: marks for yes, limited and no; short text where the number is the point. */}
-      <div className="mt-8 md:hidden">
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <table className="w-full table-fixed border-collapse text-center">
-            <caption className="sr-only">MithraDirect compared with Shopify, Dukaan and Marketplaces</caption>
-            <colgroup>
-              <col className="w-[30%] min-[360px]:w-[32%]" />
-              <col className="w-[17.5%]" />
-              <col />
-              <col />
-              <col />
-            </colgroup>
-            <thead>
-              <tr className="bg-slate-50 align-middle text-[0.6875rem] leading-tight text-slate-950 min-[360px]:text-xs">
-                <th scope="col" className="px-3 py-3 text-left font-semibold">
-                  Feature
-                </th>
-                <th scope="col" className="bg-emerald-100 px-1 py-3 font-bold text-emerald-800">
-                  Mithra<wbr />Direct
-                </th>
-                <th scope="col" className="px-1 py-3 font-semibold">Shopify</th>
-                <th scope="col" className="px-1 py-3 font-semibold">Dukaan</th>
-                <th scope="col" className="px-1 py-3 font-semibold hyphens-manual">Market&shy;places</th>
-              </tr>
-            </thead>
-            <tbody>
-              {comparisonGlance.map(({ feature, cells }) => (
-                <tr key={feature} className="border-t border-slate-100">
-                  <th scope="row" className="py-3 pr-1.5 pl-2 text-left text-[0.6875rem] font-medium leading-snug text-slate-900 min-[360px]:px-3 min-[360px]:text-[0.8125rem]">
-                    {feature}
-                  </th>
-                  {cells.map((cell, index) => (
-                    <td
-                      key={index}
-                      className={`px-1 py-3 text-[0.6875rem] leading-tight min-[360px]:text-xs ${
-                        index === 0 ? 'bg-emerald-100/50 font-bold text-emerald-800' : 'text-slate-600'
-                      }`}
-                    >
-                      {typeof cell === 'string' ? (
-                        cell
-                      ) : (
-                        <>
-                          <ComparisonMarkIcon mark={cell.mark} />
-                          <span className="sr-only">{cell.label}</span>
-                        </>
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <ul className="mt-4 flex items-center justify-center gap-5 text-xs font-medium text-slate-600" aria-hidden>
-          {(['yes', 'limited', 'no'] as const).map((mark) => (
-            <li key={mark} className="flex items-center gap-1.5">
-              <ComparisonMarkIcon mark={mark} />
-              {mark === 'yes' ? 'Yes' : mark === 'limited' ? 'Limited' : 'No'}
-            </li>
-          ))}
-        </ul>
+      <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {sampleStores.map((store) => (
+          <Link
+            key={store.id}
+            to={store.path}
+            className="rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md"
+          >
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-emerald-700">{store.businessType}</p>
+            <h3 className="font-display mt-2 text-lg font-bold text-slate-950">{store.name}</h3>
+            <p className="mt-1 text-sm text-slate-500">{store.city}</p>
+            <p className="mt-3 text-pretty text-sm leading-6 text-slate-600">{store.pitch}</p>
+            <span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-emerald-700">
+              Open store <ArrowRight className="size-4" aria-hidden />
+            </span>
+          </Link>
+        ))}
       </div>
-
-      <div className="mt-10 hidden overflow-hidden rounded-2xl border border-slate-200 bg-white md:block">
-        <table className="w-full border-collapse text-left">
-          <thead>
-            <tr className="bg-slate-50 text-sm text-slate-950">
-              {['Feature', 'MithraDirect', ...comparisonOthers].map((heading, index) => (
-                <th
-                  key={heading}
-                  scope="col"
-                  className={`px-4 py-5 font-bold lg:px-5 ${index === 1 ? 'bg-emerald-100 text-emerald-800' : ''}`}
-                >
-                  {heading}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {comparisons.map((row) => (
-              <tr key={row[0]} className="border-t border-slate-100">
-                {row.map((cell, index) =>
-                  index === 0 ? (
-                    <th key={index} scope="row" className="px-4 py-4 text-sm font-medium text-slate-900 lg:px-5 lg:text-base">
-                      {cell}
-                    </th>
-                  ) : (
-                    <td
-                      key={index}
-                      className={`px-4 py-4 text-sm lg:px-5 lg:text-base ${
-                        index === 1 ? 'bg-emerald-100/50 font-bold text-emerald-800' : 'text-slate-700'
-                      }`}
-                    >
-                      {cell}
-                    </td>
-                  ),
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="mt-8 text-center">
+        <Link
+          to="/demo-stores"
+          className="inline-flex items-center gap-2 rounded-full border-2 border-emerald-600 bg-white px-6 py-3 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50"
+        >
+          Explore Sample Stores <ArrowRight className="size-4" aria-hidden />
+        </Link>
       </div>
     </SectionShell>
   )
 }
 
-export function TestimonialsSection() {
+export function FaqSection() {
   return (
-    <SectionShell className="bg-white">
+    <SectionShell id="faq" className="bg-white">
       <SectionHeader
-        title="Loved by Local Entrepreneurs"
-        copy="Real sellers growing direct relationships with their customers."
+        title="Frequently asked questions"
+        copy="Simple answers for local business owners who want to sell online."
       />
-      <div className="mt-10 grid gap-5 lg:grid-cols-3">
-        {testimonials.map((testimonial) => (
-          <figure
-            key={testimonial.name}
-            className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-6 transition hover:shadow-lg"
+      <div className="mx-auto mt-10 grid max-w-3xl gap-3">
+        {faqs.map((item) => (
+          <details
+            key={item.question}
+            className="rounded-2xl border border-slate-200 bg-white px-5 py-4 open:border-emerald-200"
           >
-            <div className="flex gap-0.5 text-amber-500" aria-label="5 out of 5 stars">
-              {Array.from({ length: 5 }, (_, index) => (
-                <Star key={index} className="size-4 fill-current" aria-hidden />
-              ))}
-            </div>
-            <blockquote className="mt-5 flex-1 text-pretty text-base leading-7 text-slate-800">
-              “{testimonial.quote}”
-            </blockquote>
-            <figcaption className="mt-6 flex items-center gap-3">
-              <span className="flex size-12 items-center justify-center rounded-full bg-emerald-100 font-display font-bold text-emerald-800">
-                {testimonial.initials}
-              </span>
-              <span>
-                <strong className="block font-display text-slate-950">{testimonial.name}</strong>
-                <span className="mt-0.5 block text-sm text-slate-500">{testimonial.business}</span>
-              </span>
-            </figcaption>
-          </figure>
+            <summary className="cursor-pointer font-display text-base font-bold text-slate-950">
+              {item.question}
+            </summary>
+            <p className="mt-3 text-pretty text-sm leading-6 text-slate-600">{item.answer}</p>
+          </details>
         ))}
       </div>
+      <p className="mt-6 text-center text-sm text-slate-600">
+        <Link to="/faq" className="font-semibold text-emerald-700 hover:underline">
+          Read the full FAQ
+        </Link>
+        {' · '}
+        <Link to="/about" className="font-semibold text-emerald-700 hover:underline">
+          About MithraDirect
+        </Link>
+      </p>
     </SectionShell>
   )
 }
@@ -1095,23 +1002,24 @@ export function InvitationSection() {
     <section className="marketing-gutter bg-white py-16 sm:py-20">
       <div className="marketing-measure overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-800 via-emerald-700 to-emerald-600 px-6 py-12 text-center text-white sm:px-12">
         <h2 className="text-balance font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
-          Ready to Grow Your Business?
+          Start your own online store
         </h2>
         <p className="mx-auto mt-3 max-w-2xl text-balance text-base leading-7 text-emerald-50 sm:text-lg">
-          Create your online store today and start receiving WhatsApp orders from Instagram & nearby customers.
+          Create your branded storefront, share it with customers, and join the local marketplace.
+          Shop local. Support local. Grow together.
         </p>
         <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
           <Link
             to="/onboarding"
             className="rounded-full bg-emerald-500 px-7 py-3 font-bold text-white transition hover:bg-emerald-400"
           >
-            Start Your Store Free
+            Start Your Free Store
           </Link>
           <a
-            href="mailto:mithradirect@gmail.com?subject=MithraDirect%20demo"
+            href="#sample-stores"
             className="inline-flex items-center justify-center gap-2 rounded-full border-2 border-white/60 px-7 py-3 font-bold text-white transition hover:bg-white/10"
           >
-            <Play className="size-4 fill-current" aria-hidden /> Book a Demo
+            Explore Sample Stores
           </a>
         </div>
       </div>

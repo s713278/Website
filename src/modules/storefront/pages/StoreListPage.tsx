@@ -37,13 +37,13 @@ function shopPhoto(store: Store): string | undefined {
   return undefined
 }
 
-function FallbackImage({ src, className }: { src?: string; className?: string }) {
+function FallbackImage({ src, alt = '', className }: { src?: string; alt?: string; className?: string }) {
   const [failed, setFailed] = useState(false)
   const shown = !failed && src ? src : imagePlaceholder
   return (
     <img
       src={shown}
-      alt=""
+      alt={shown === imagePlaceholder ? '' : alt}
       className={[className, shown === imagePlaceholder ? 'is-fallback' : ''].filter(Boolean).join(' ')}
       onError={() => {
         if (shown !== imagePlaceholder) setFailed(true)
@@ -141,14 +141,6 @@ export function StoreListPage() {
       '/',
     )
     window.history.pushState({ ...current, idx: 1 }, '', here)
-  }, [])
-
-  useEffect(() => {
-    const previous = document.title
-    document.title = 'Find shops by address — MithraDirect Neighbourhood Market'
-    return () => {
-      document.title = previous
-    }
   }, [])
 
   useEffect(() => {
@@ -610,7 +602,7 @@ export function StoreListPage() {
                   className="market-card"
                 >
                   <div className="market-card-media">
-                    <FallbackImage src={photo} />
+                    <FallbackImage src={photo} alt={store.name} />
                     <span className="market-card-badge">Local owner</span>
                     {store.takingOrders === true ? <span className="market-card-status">Taking orders</span> : null}
                   </div>
