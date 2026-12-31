@@ -29,6 +29,8 @@
     deliveryMethod: 'homeDelivery',
     orderId: '',
     orderMessage: '',
+    paymentMethod: '',
+    lastOrderPay: null,
     selectedOrderId: '',
     history: [],
     pendingAdd: null,
@@ -1634,6 +1636,10 @@
 
     renderDeliveryOptions();
     renderPaymentOptions();
+    renderUpiPayCard('upi-pay-card', {
+      amount: grandTotal(),
+      note: 'MithraDirect order'
+    });
 
     var sum = document.getElementById('checkout-summary');
     var itemsHtml = state.cart
@@ -1723,6 +1729,11 @@
       .join('');
   }
 
+  function selectedPaymentId() {
+    var checked = document.querySelector('input[name="pay"]:checked');
+    return (checked && checked.value) || state.paymentMethod || '';
+  }
+
   function renderPaymentOptions() {
     var el = document.getElementById('payment-options');
     if (!el) return;
@@ -1734,16 +1745,21 @@
     if (pay.upi && pay.upi.enabled) {
       options.push({
         id: 'upi',
-        label: 'UPI / Card' + (pay.upi.upiId ? ' · ' + pay.upi.upiId : '')
+        label: 'UPI' + (pay.upi.upiId ? ' · ' + pay.upi.upiId : '')
       });
     }
     if (pay.bank && pay.bank.enabled) {
       options.push({ id: 'bank', label: 'Bank Transfer' });
     }
     options.push({ id: 'other', label: 'Other' });
+    var selected = selectedPaymentId();
+    if (!options.some(function (o) { return o.id === selected; })) {
+      selected = options[0] ? options[0].id : '';
+    }
+    state.paymentMethod = selected;
     el.innerHTML = options
-      .map(function (o, i) {
-        var checked = i === 0 ? ' checked' : '';
+      .map(function (o) {
+        var checked = o.id === selected ? ' checked' : '';
         return (
           '<label class="pay-option"><input type="radio" name="pay" value="' +
           escapeHtml(o.id) +
@@ -1755,6 +1771,108 @@
         );
       })
       .join('');
+  }
+
+  function fillQrImage(img, placeholder, src, alt) {
+    if (!img) return;
+    if (!src) {
+      img.hidden = true;
+      img.removeAttribute('src');
+      if (placeholder) placeholder.hidden = false;
+      return;
+    }
+    img.onload = function () {
+      img.hidden = false;
+      if (placeholder) placeholder.hidden = true;
+    };
+    img.onerror = function () {
+      img.hidden = true;
+      if (placeholder) placeholder.hidden = false;
+    };
+    img.src = src;
+    img.alt = alt;
+  }
+
+  function upiDetails() {
+    var pay = (state.draft && state.draft.payment) || {};
+    var upi = pay.upi || {};
+    return {
+      enabled: !!upi.enabled,
+      upiId: String(upi.upiId || '').trim(),
+      payeeName: String(upi.payeeName || '').trim(),
+      qrImage: String(upi.qrImage || '').trim()
+    };
+  }
+
+  function renderUpiPayCard(targetId, opts) {
+    var el = document.getElementById(targetId);
+    if (!el) return;
+    opts = opts || {};
+    var upi = upiDetails();
+    var show = opts.force || selectedPaymentId() === 'upi';
+    var valid = D.isUpiId ? D.isUpiId(upi.upiId) : !!upi.upiId;
+    if (!show || !upi.enabled || !valid) {
+      el.hidden = true;
+      el.innerHTML = '';
+      return;
+    }
+    var amount = Number(opts.amount);
+    var amountLabel = isFinite(amount) && amount > 0 ? formatMoney(amount) : '';
+    var storeName =
+      (state.draft && state.draft.settings && state.draft.settings.storeName) || 'this shop';
+    var uploaded = D.isSafeUpiQrSrc && D.isSafeUpiQrSrc(upi.qrImage) ? upi.qrImage : '';
+    var src =
+      uploaded ||
+      (D.upiQrImageUrl &&
+        D.upiQrImageUrl(
+          {
+            upiId: upi.upiId,
+            payeeName: upi.payeeName,
+            amount: amount,
+            note: opts.note || 'MithraDirect order'
+          },
+          240
+        ));
+    el.hidden = false;
+    el.innerHTML =
+      '<div class="upi-pay-layout">' +
+      '<div class="upi-pay-frame">' +
+      '<img class="upi-pay-img" alt="UPI QR for ' +
+      escapeHtml(upi.payeeName || storeName) +
+      '" width="168" height="168" hidden>' +
+      '<div class="upi-pay-placeholder">QR</div>' +
+      '</div>' +
+      '<div class="upi-pay-copy">' +
+      '<p class="upi-pay-kicker">Pay ' +
+      escapeHtml(storeName) +
+      ' directly</p>' +
+      (amountLabel
+        ? '<p class="upi-pay-amount">Amount to pay <strong>' + escapeHtml(amountLabel) + '</strong></p>'
+        : '') +
+      (upi.payeeName
+        ? '<p class="upi-pay-name">Payee <strong>' + escapeHtml(upi.payeeName) + '</strong></p>'
+        : '') +
+      '<p class="upi-pay-id-label">UPI ID</p>' +
+      '<div class="upi-pay-id-row">' +
+      '<p class="upi-pay-id">' +
+      escapeHtml(upi.upiId) +
+      '</p>' +
+      '<button type="button" class="upi-pay-copy-btn" data-copy-upi="' +
+      escapeHtml(upi.upiId) +
+      '">Copy</button>' +
+      '</div>' +
+      '<p class="upi-pay-note">' +
+      (uploaded
+        ? 'Scan this shop QR, or copy the UPI ID. Pay the amount shown. Then send the order on WhatsApp. The shop confirms payment.'
+        : 'Scan with any UPI app, or copy the UPI ID. Then send the order on WhatsApp. The shop confirms payment.') +
+      '</p>' +
+      '</div></div>';
+    fillQrImage(
+      el.querySelector('.upi-pay-img'),
+      el.querySelector('.upi-pay-placeholder'),
+      src,
+      'UPI QR for ' + (upi.payeeName || storeName)
+    );
   }
 
   function updateCartUI() {
@@ -1795,7 +1913,7 @@
     var pay = document.querySelector('input[name="pay"]:checked');
     var payLabel =
       pay && pay.value === 'upi'
-        ? 'UPI / Card'
+        ? 'UPI'
         : pay && pay.value === 'bank'
           ? 'Bank Transfer'
           : pay && pay.value === 'other'
@@ -1863,11 +1981,22 @@
       return;
     }
     state.orderId = generateOrderId();
+    state.paymentMethod = selectedPaymentId();
+    state.lastOrderPay = {
+      method: state.paymentMethod,
+      amount: grandTotal(),
+      orderId: state.orderId
+    };
     state.orderMessage = buildWhatsAppMessage();
     document.getElementById('order-id-display').textContent = state.orderId;
     var wa = state.draft.settings.whatsapp || state.draft.phone;
     var link = D.whatsappLink(wa, state.orderMessage);
     document.getElementById('btn-send-whatsapp').href = link;
+    renderUpiPayCard('success-upi-pay', {
+      force: state.paymentMethod === 'upi',
+      amount: state.lastOrderPay.amount,
+      note: 'Order ' + state.orderId
+    });
     showView('success');
     // Clear cart after order
     state.cart = [];
@@ -2551,6 +2680,34 @@
         state.deliveryMethod = e.target.value;
         renderCheckout();
         updateCartUI();
+      }
+      if (e.target && e.target.name === 'pay') {
+        state.paymentMethod = e.target.value;
+        renderUpiPayCard('upi-pay-card', {
+          amount: grandTotal(),
+          note: 'MithraDirect order'
+        });
+      }
+    });
+
+    document.getElementById('store-app').addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('[data-copy-upi]') : null;
+      if (!btn) return;
+      var value = btn.getAttribute('data-copy-upi') || '';
+      function done() {
+        btn.textContent = 'Copied';
+        setTimeout(function () {
+          btn.textContent = 'Copy';
+        }, 1500);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(value).then(done).catch(function () {
+          window.prompt('Copy UPI ID:', value);
+          done();
+        });
+      } else {
+        window.prompt('Copy UPI ID:', value);
+        done();
       }
     });
   }

@@ -976,7 +976,7 @@
 
   function defaultPayment() {
     return {
-      upi: { enabled: false, upiId: '', payeeName: '' },
+      upi: { enabled: false, upiId: '', payeeName: '', qrImage: '' },
       bank: { enabled: false, accountName: '', accountNumber: '', ifsc: '', bankName: '' },
       cod: { enabled: true }
     };
@@ -1533,6 +1533,21 @@
       }
     ];
     draft.settings.address = draft.addresses[0].line;
+    draft.payment = {
+      upi: {
+        enabled: true,
+        upiId: 'srk@upi',
+        payeeName: 'SRK Traditional Foods and Pickles'
+      },
+      bank: {
+        enabled: false,
+        accountName: 'SRK Traditional Foods and Pickles',
+        accountNumber: '',
+        ifsc: '',
+        bankName: ''
+      },
+      cod: { enabled: true }
+    };
     return draft;
   }
 
@@ -2570,15 +2585,82 @@
    * size: pixel width/height, default 240.
    */
   function qrImageUrl(data, size) {
+    return qrPayloadImageUrl(absoluteUrl(data), size);
+  }
+
+  /** QR image for a raw payload such as a UPI intent. Does not rewrite the value as a URL. */
+  function qrPayloadImageUrl(payload, size) {
     var px = size || 240;
-    var payload = absoluteUrl(data);
+    var data = String(payload || '');
+    if (!data) return '';
     return (
       'https://api.qrserver.com/v1/create-qr-code/?size=' +
       px +
       'x' +
       px +
       '&margin=12&ecc=M&data=' +
-      encodeURIComponent(payload)
+      encodeURIComponent(data)
+    );
+  }
+
+  function isUpiId(value) {
+    return /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,63}$/.test(String(value || '').trim());
+  }
+
+  function sanitizePayeeName(name) {
+    return String(name || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 50);
+  }
+
+  /**
+   * UPI intent customers scan. Amount is optional so setup can preview a collect QR
+   * before an order exists. Checkout should pass the order total.
+   */
+  function upiPayUri(opts) {
+    opts = opts || {};
+    var pa = String(opts.upiId || '').trim();
+    if (!isUpiId(pa)) return '';
+    var params = ['pa=' + encodeURIComponent(pa), 'cu=INR'];
+    var pn = sanitizePayeeName(opts.payeeName);
+    if (pn) params.push('pn=' + encodeURIComponent(pn));
+    var amount = Number(opts.amount);
+    if (isFinite(amount) && amount > 0) {
+      params.push('am=' + amount.toFixed(2));
+    }
+    var note = String(opts.note || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 50);
+    if (note) params.push('tn=' + encodeURIComponent(note));
+    return 'upi://pay?' + params.join('&');
+  }
+
+  function upiQrImageUrl(opts, size) {
+    var uri = upiPayUri(opts);
+    return uri ? qrPayloadImageUrl(uri, size) : '';
+  }
+
+  var UPI_QR_MAX_BYTES = 1024 * 1024;
+
+  function isAllowedUpiQrFile(file) {
+    var type = String((file && file.type) || '').toLowerCase();
+    return type === 'image/jpeg' || type === 'image/png' || type === 'image/webp';
+  }
+
+  function upiQrFileError(file) {
+    if (!file) return 'Choose a UPI QR image.';
+    if (!isAllowedUpiQrFile(file)) return 'Use a JPEG, PNG or WebP image. SVG is not allowed.';
+    if (file.size > UPI_QR_MAX_BYTES) return 'UPI QR image must be 1 MB or smaller.';
+    return '';
+  }
+
+  function isSafeUpiQrSrc(src) {
+    var value = String(src || '');
+    return (
+      /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(value) ||
+      /^https:\/\//i.test(value)
     );
   }
 
@@ -2676,6 +2758,14 @@
     whatsappLink: whatsappLink,
     absoluteUrl: absoluteUrl,
     qrImageUrl: qrImageUrl,
+    qrPayloadImageUrl: qrPayloadImageUrl,
+    isUpiId: isUpiId,
+    upiPayUri: upiPayUri,
+    upiQrImageUrl: upiQrImageUrl,
+    isAllowedUpiQrFile: isAllowedUpiQrFile,
+    upiQrFileError: upiQrFileError,
+    isSafeUpiQrSrc: isSafeUpiQrSrc,
+    UPI_QR_MAX_BYTES: UPI_QR_MAX_BYTES,
     downloadQrImage: downloadQrImage
   };
 })(typeof window !== 'undefined' ? window : this);
