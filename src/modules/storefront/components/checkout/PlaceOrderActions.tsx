@@ -60,7 +60,7 @@ export function CheckoutMobileActions({
         type="button"
         fullWidth
         size="lg"
-        className="h-auto min-h-12 justify-center gap-2 rounded-full bg-[var(--store-theme,var(--md-green-700))] px-4 py-2.5 text-base font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-50"
+        className="h-auto min-h-12 justify-center gap-2 rounded-full bg-[var(--store-theme,var(--md-green-700))] px-4 py-2.5 text-base font-semibold text-white shadow-sm hover:opacity-90 disabled:bg-slate-300 disabled:text-slate-600 disabled:opacity-100 disabled:shadow-none"
         disabled={!canPlace}
         onClick={onPlaceOrder}
       >
