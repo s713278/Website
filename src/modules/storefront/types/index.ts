@@ -11,6 +11,11 @@ export type ProductVariant = {
   active?: boolean
 }
 
+/** Effective storefront features: a labelled map or an unlabelled list. */
+export type ProductFeatures =
+  | { type: 'map'; entries: [string, string][] }
+  | { type: 'list'; items: string[] }
+
 export type Product = {
   id: string  // vendor_product_id
   name: string
@@ -27,6 +32,7 @@ export type Product = {
   reviewCount?: number
   spiceLevel?: string
   ingredients?: string
+  features?: ProductFeatures
   inStock?: boolean
   category?: string       // category_name — display + name filter
   categoryId?: number     // category_id — numeric filter + API ?category_id=
