@@ -46,6 +46,7 @@ import {
   type MeasurementCatalog,
 } from '../../lib/onboarding-measurement'
 import { useSetupCopy } from './setup-copy'
+import { UpiQrInput } from './UpiQrInput'
 import { CategoryPanel, FieldError, Hint, StepSection } from './StepPrimitives'
 
 const WEEKDAYS: Array<{ value: Weekday; label: string }> = [
@@ -894,7 +895,11 @@ export function DeliveryStep({ issues }: { issues: ValidationIssue[] }) {
   )
 }
 
-export function PaymentStep({ issues }: { issues: ValidationIssue[] }) {
+export function PaymentStep({ issues, vendorId = null, savesReachStore = false }: {
+  issues: ValidationIssue[]
+  vendorId?: string | null
+  savesReachStore?: boolean
+}) {
   const copy = useSetupCopy()
   const draft = useContextOnboardingStore((state) => state.draft)
   const runtime = useContextOnboardingStore((state) => state.runtime)
@@ -986,6 +991,7 @@ export function PaymentStep({ issues }: { issues: ValidationIssue[] }) {
                     onChange={(event) => updatePaymentDetails({ upiAccountHolderName: event.target.value })}
                     autoComplete="off"
                   />
+                  <UpiQrInput issues={issues} vendorId={vendorId} savesReachStore={savesReachStore} />
                 </div>
               ) : null}
             </section>

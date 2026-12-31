@@ -24,6 +24,9 @@ export function createEmptyRuntimeState(): OnboardingRuntimeState {
     bannerUrl: null,
     savedLogoUrl: null,
     savedBannerUrl: null,
+    upiQrFile: null,
+    upiQrUrl: null,
+    savedUpiQrUrl: null,
   }
 }
 

@@ -245,7 +245,8 @@ components, in Live and Demo alike.
   with no checkout (`404`, read as `null`) shows the default delivery settings, which Delivery can
   save untouched and which are not unsaved work until edited; Payments saves without visiting
   Delivery first, says in its save bar that the default delivery settings are saved too, and
-  records Delivery's saved copy on success. The checkout is read again after a save, since the
+  records Delivery's saved copy on success. Payments can also upload an optional UPI QR
+  (`image_type=UPI_QR`) before that shared `PUT`; the `PUT` still omits `qr_code`. The checkout is read again after a save, since the
   server trims text and stores only the active schedule's settings, and the read becomes both
   sections' saved copy; after a failed save it is read again before either section saves.
 - **Methods setup does not offer.** Setup offers UPI and cash on delivery only, and the `PUT`

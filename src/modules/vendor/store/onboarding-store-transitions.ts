@@ -8,6 +8,7 @@ export function revokeRuntimeUrls(runtime: OnboardingRuntimeState) {
   if (typeof URL === 'undefined') return
   if (runtime.logoUrl?.startsWith('blob:')) URL.revokeObjectURL(runtime.logoUrl)
   if (runtime.bannerUrl?.startsWith('blob:')) URL.revokeObjectURL(runtime.bannerUrl)
+  if (runtime.upiQrUrl?.startsWith('blob:')) URL.revokeObjectURL(runtime.upiQrUrl)
 }
 
 export function updatePhoneState(state: OnboardingStore, phone: string): Partial<OnboardingStore> {
@@ -49,6 +50,38 @@ export function restoreImageState(state: OnboardingStore, kind: ImageKind, url: 
       ? { savedLogoUrl: url, logoUrl: state.runtime.logoFile ? state.runtime.logoUrl : url }
       : { savedBannerUrl: url, bannerUrl: state.runtime.bannerFile ? state.runtime.bannerUrl : url }),
   } }
+}
+
+export function setUpiQrState(
+  state: OnboardingStore,
+  file: File | null,
+  url: string | null,
+): Partial<OnboardingStore> {
+  const oldUrl = state.runtime.upiQrUrl
+  if (oldUrl?.startsWith('blob:') && oldUrl !== url && oldUrl !== state.runtime.savedUpiQrUrl) URL.revokeObjectURL(oldUrl)
+  return {
+    runtime: { ...state.runtime, upiQrFile: file, upiQrUrl: url ?? state.runtime.savedUpiQrUrl },
+    furthestVisitedStep: constrainVisitedStep(state.furthestVisitedStep, 8),
+    draft: invalidateDraft(state.draft, 8),
+  }
+}
+
+export function restoreUpiQrState(state: OnboardingStore, url: string | null): Partial<OnboardingStore> {
+  return { runtime: {
+    ...state.runtime,
+    savedUpiQrUrl: url,
+    upiQrUrl: state.runtime.upiQrFile ? state.runtime.upiQrUrl : url,
+  } }
+}
+
+export function recordUploadedUpiQrState(
+  state: OnboardingStore,
+  file: File,
+  url: string,
+): Partial<OnboardingStore> {
+  if (state.runtime.upiQrFile !== file) return { runtime: { ...state.runtime, savedUpiQrUrl: url } }
+  if (state.runtime.upiQrUrl?.startsWith('blob:')) URL.revokeObjectURL(state.runtime.upiQrUrl)
+  return { runtime: { ...state.runtime, savedUpiQrUrl: url, upiQrFile: null, upiQrUrl: url } }
 }
 
 export function recordUploadedImageState(

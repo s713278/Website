@@ -210,6 +210,9 @@ export type OnboardingStore = {
   setImage: (kind: ImageKind, file: File | null, url: string | null) => void
   restoreImage: (kind: ImageKind, url: string | null) => void
   recordUploadedImage: (kind: ImageKind, file: File, url: string) => void
+  setUpiQr: (file: File | null, url: string | null) => void
+  restoreUpiQr: (url: string | null) => void
+  recordUploadedUpiQr: (file: File, url: string) => void
   /**
    * Record `step` as saved and open `nextStep`. A saved step's input is no longer unsaved,
    * whether the save reached the account or was simulated in demo mode, which has no account

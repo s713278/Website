@@ -78,6 +78,8 @@ function PrepaidPaymentDetails({
   const [copied, setCopied] = useState(false)
   const upi = details.upiAccount?.trim() ?? ''
   const holder = details.accountHolderName?.trim() ?? ''
+  const qr = details.qrCode?.trim() ?? ''
+  const note = details.paymentNote?.trim() ?? ''
 
   async function copyUpi() {
     if (!upi || !navigator.clipboard?.writeText) return
@@ -92,6 +94,19 @@ function PrepaidPaymentDetails({
 
   return (
     <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-sm">
+      {qr ? (
+        <div className="mb-3 flex flex-col items-center gap-2">
+          <img
+            src={qr}
+            alt="UPI QR code"
+            width={240}
+            height={240}
+            className="size-60 max-w-full rounded-lg border border-slate-200 bg-white object-contain"
+          />
+          <p className="text-center text-xs text-slate-500">Scan with any UPI app (GPay / PhonePe / Paytm) to pay.</p>
+        </div>
+      ) : null}
+      {note ? <p className="mb-2.5 text-xs text-slate-500">{note}</p> : null}
       {holder ? (
         <div>
           <p className="text-xs font-medium text-slate-500">Name</p>

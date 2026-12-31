@@ -1,5 +1,6 @@
 import { imagesService } from '@mithra/api-client'
 import { demoProductImage, demoStoreImage, setDemoProductImage, setDemoStoreImage } from '../fixtures/demo-state'
+import { attachDemoUpiQr } from '../fixtures/vendor-store-setup'
 import { mapVendorImageUrl, type VendorImageKind } from '../mappers/vendor-images'
 import { isLiveApi } from '../mode'
 import type { RequestOptions } from '../types'
@@ -90,4 +91,37 @@ async function uploadProductImage(
   return url
 }
 
-export const vendorImagesService = { getImage, uploadImage, getProductImage, uploadProductImage }
+async function getUpiQr(vendorId: string, config: RequestOptions = {}): Promise<string | null> {
+  if (!isLiveApi()) {
+    await demoDelay()
+    config.signal?.throwIfAborted()
+    return demoStoreImage(vendorId, 'upiQr')
+  }
+  return mapVendorImageUrl(await imagesService.list(vendorId, { image_type: 'UPI_QR' }, config))
+}
+
+async function uploadUpiQr(
+  vendorId: string,
+  file: File,
+  config: RequestOptions = {},
+): Promise<string> {
+  if (!isLiveApi()) {
+    await demoDelay()
+    config.signal?.throwIfAborted()
+    const previous = demoStoreImage(vendorId, 'upiQr')
+    if (previous) URL.revokeObjectURL(previous)
+    const url = URL.createObjectURL(file)
+    setDemoStoreImage(vendorId, 'upiQr', url)
+    attachDemoUpiQr(vendorId, url)
+    return url
+  }
+  const body = new FormData()
+  body.append('file', file)
+  const url = mapVendorImageUrl(await imagesService.upload(vendorId, body, {
+    image_type: 'UPI_QR',
+  }, config))
+  if (!url) throw new Error('The upload did not return a QR image URL. Please try again.')
+  return url
+}
+
+export const vendorImagesService = { getImage, uploadImage, getProductImage, uploadProductImage, getUpiQr, uploadUpiQr }

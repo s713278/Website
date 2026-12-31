@@ -815,3 +815,22 @@ describe('PaymentStep with methods setup does not offer', () => {
     expect(screen.getAllByRole('checkbox')).toHaveLength(2)
   })
 })
+
+describe('PaymentStep UPI QR picker', () => {
+  it('rejects a non-image and keeps UPI fields editable', () => {
+    useOnboardingStore.getState().updateDraft((current) => ({
+      ...current,
+      payments: current.payments.map((payment) => payment.type === 'PRE_PAID'
+        ? { ...payment, enabled: true, isDefault: true }
+        : payment),
+    }), 8)
+    render(<PaymentStep issues={[]} />)
+    expect(screen.getByText('No QR uploaded')).toBeTruthy()
+    fireEvent.change(document.getElementById('upi-qr-file')!, {
+      target: { files: [new File(['heic'], 'qr.heic', { type: 'image/heic' })] },
+    })
+    expect(document.getElementById('upi-qr-file-error')?.textContent).toContain('JPEG, PNG, WebP or GIF')
+    expect(useOnboardingStore.getState().runtime.upiQrFile).toBeNull()
+    expect(screen.getByLabelText('UPI ID')).toBeTruthy()
+  })
+})

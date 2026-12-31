@@ -10,6 +10,7 @@ import {
 } from '@/modules/vendor/lib/onboarding-draft-merge'
 import { mergeRuntimeRecord, mergeRuntimeValue } from '@/modules/vendor/lib/onboarding-freshness'
 import { ImageSaveError, savePendingImages } from '@/modules/vendor/lib/onboarding-images'
+import { UpiQrSaveError } from '@/modules/vendor/lib/onboarding-upi-qr'
 import { checkoutWriteInput, completedBefore, stepSnapshot, type AccountStep, type SavedBaselines } from '@/modules/vendor/lib/onboarding-progress'
 import { invalidateOnboardingResources, setOnboardingResource } from '@/modules/vendor/lib/onboarding-resource-cache'
 import {
@@ -472,6 +473,9 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
       }, state.accountCatalog.skuIds, {
         isCurrent: () => isCurrent() && !lockOf(section),
         onUploaded: recordUpload,
+        onUploadedQr: (file, url) => {
+          store.getState().recordUploadedUpiQr(file, url)
+        },
       }, isCurrent)
     } catch (error) {
       accountWritten(section, authored)
@@ -480,6 +484,7 @@ export function createManagedSetupSession(vendorId: string, refreshContext: () =
         rereadFailedImages(error)
         return { kind: 'images-failed', issues: error.issues }
       }
+      if (error instanceof UpiQrSaveError) return { kind: 'invalid', issues: error.issues }
       await keepStoredPart(section)
       if (!isCurrent()) return { kind: 'ended' }
       // Store details also stop when the store stops being open part way.

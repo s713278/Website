@@ -45,7 +45,8 @@
     orders: [],
     qrSrc: '',
     qrHref: '',
-    qrName: ''
+    qrName: '',
+    upiQrDraft: ''
   };
   var billing = null;
 
@@ -1196,6 +1197,150 @@
     );
   }
 
+  function ensureStorePayment() {
+    if (!state.store) return { upi: { enabled: false, upiId: '', payeeName: '' } };
+    if (!state.store.payment) {
+      state.store.payment = { upi: { enabled: false, upiId: '', payeeName: '' }, cod: { enabled: true } };
+    }
+    if (!state.store.payment.upi) {
+      state.store.payment.upi = { enabled: false, upiId: '', payeeName: '' };
+    }
+    return state.store.payment;
+  }
+
+  function fillQrImage(img, placeholder, src, alt) {
+    if (!img) return;
+    if (!src) {
+      img.hidden = true;
+      img.removeAttribute('src');
+      if (placeholder) placeholder.hidden = false;
+      return;
+    }
+    img.onload = function () {
+      img.hidden = false;
+      if (placeholder) placeholder.hidden = true;
+    };
+    img.onerror = function () {
+      img.hidden = true;
+      if (placeholder) placeholder.hidden = false;
+    };
+    img.src = src;
+    img.alt = alt;
+  }
+
+  function renderUpiQrPreview() {
+    var enabled = qs('dash-upi-enabled') && qs('dash-upi-enabled').checked;
+    var fields = qs('dash-upi-fields');
+    if (fields) fields.hidden = !enabled;
+    var upiId = ((qs('dash-upi-id') || {}).value || '').trim();
+    var payeeName = ((qs('dash-upi-name') || {}).value || '').trim();
+    var idEl = qs('dash-upi-qr-id');
+    var valid = D && D.isUpiId ? D.isUpiId(upiId) : !!upiId;
+    var uploaded = state.upiQrDraft || '';
+    var clearBtn = qs('dash-upi-qr-clear');
+    var sourceEl = qs('dash-upi-qr-source');
+    if (clearBtn) clearBtn.hidden = !(uploaded && D && D.isSafeUpiQrSrc && D.isSafeUpiQrSrc(uploaded));
+    if (!enabled) return;
+    if (!valid) {
+      if (idEl) idEl.textContent = 'Enter a valid UPI ID to preview the QR.';
+      fillQrImage(qs('dash-upi-qr-img'), qs('dash-upi-qr-placeholder'), '', 'UPI payment QR preview');
+      return;
+    }
+    if (idEl) idEl.textContent = upiId + (payeeName ? ' · ' + payeeName : '');
+    if (uploaded && D && D.isSafeUpiQrSrc && D.isSafeUpiQrSrc(uploaded)) {
+      if (sourceEl) sourceEl.textContent = 'Customers will scan this uploaded QR.';
+      fillQrImage(qs('dash-upi-qr-img'), qs('dash-upi-qr-placeholder'), uploaded, 'Uploaded UPI QR for ' + upiId);
+      return;
+    }
+    if (sourceEl) sourceEl.textContent = 'No upload yet — checkout will build a QR from this UPI ID.';
+    var src =
+      D &&
+      D.upiQrImageUrl &&
+      D.upiQrImageUrl({ upiId: upiId, payeeName: payeeName, note: 'MithraDirect order' }, 220);
+    fillQrImage(qs('dash-upi-qr-img'), qs('dash-upi-qr-placeholder'), src, 'UPI QR for ' + upiId);
+  }
+
+  function renderUpiSettings() {
+    var payment = ensureStorePayment();
+    var upi = payment.upi || {};
+    if (qs('dash-upi-enabled')) qs('dash-upi-enabled').checked = !!upi.enabled;
+    if (qs('dash-upi-id')) qs('dash-upi-id').value = upi.upiId || '';
+    if (qs('dash-upi-name')) qs('dash-upi-name').value = upi.payeeName || '';
+    state.upiQrDraft = upi.qrImage || '';
+    if (qs('dash-upi-error')) qs('dash-upi-error').hidden = true;
+    if (qs('dash-upi-saved')) qs('dash-upi-saved').hidden = true;
+    renderUpiQrPreview();
+  }
+
+  function readDashboardUpiQr(file) {
+    var err = qs('dash-upi-error');
+    var problem = D && D.upiQrFileError ? D.upiQrFileError(file) : '';
+    if (problem) {
+      if (err) {
+        err.hidden = false;
+        err.textContent = problem;
+      }
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var src = String(reader.result || '');
+      if (!(D && D.isSafeUpiQrSrc && D.isSafeUpiQrSrc(src))) {
+        if (err) {
+          err.hidden = false;
+          err.textContent = 'Use a JPEG, PNG or WebP image. SVG is not allowed.';
+        }
+        return;
+      }
+      state.upiQrDraft = src;
+      if (err) err.hidden = true;
+      if (qs('dash-upi-saved')) qs('dash-upi-saved').hidden = true;
+      renderUpiQrPreview();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function saveUpiSettings() {
+    var payment = ensureStorePayment();
+    var enabled = !!(qs('dash-upi-enabled') && qs('dash-upi-enabled').checked);
+    var upiId = ((qs('dash-upi-id') || {}).value || '').trim();
+    var payeeName = ((qs('dash-upi-name') || {}).value || '').trim();
+    var err = qs('dash-upi-error');
+    var saved = qs('dash-upi-saved');
+    if (saved) saved.hidden = true;
+    if (enabled) {
+      if (!upiId) {
+        if (err) {
+          err.hidden = false;
+          err.textContent = 'Enter your UPI ID.';
+        }
+        return;
+      }
+      if (D && D.isUpiId && !D.isUpiId(upiId)) {
+        if (err) {
+          err.hidden = false;
+          err.textContent = 'Enter the UPI ID in the form name@bank.';
+        }
+        return;
+      }
+      if (!payeeName) {
+        if (err) {
+          err.hidden = false;
+          err.textContent = 'Enter the UPI payee name.';
+        }
+        return;
+      }
+    }
+    if (err) err.hidden = true;
+    payment.upi.enabled = enabled;
+    payment.upi.upiId = upiId;
+    payment.upi.payeeName = payeeName;
+    payment.upi.qrImage = enabled ? state.upiQrDraft || '' : payment.upi.qrImage || '';
+    persistStore();
+    renderUpiQrPreview();
+    if (saved) saved.hidden = false;
+  }
+
   function persistStore() {
     if (!state.store) return;
     if (D && typeof D.saveDraft === 'function') D.saveDraft(state.store);
@@ -1497,6 +1642,8 @@
     if (qs('set-theme')) qs('set-theme').textContent = settings.themeColor || '—';
     if (qs('set-accent')) qs('set-accent').textContent = settings.accentColor || '—';
     if (qs('set-bg')) qs('set-bg').textContent = settings.backgroundColor || '—';
+    renderUpiSettings();
+
     if (qs('set-font')) {
       var fontPreset =
         D && typeof D.getFontPreset === 'function'
@@ -2157,6 +2304,40 @@
 
     var logoutBtn = qs('btn-dash-logout');
     if (logoutBtn) logoutBtn.addEventListener('click', handleLogout);
+
+    var upiEnabled = qs('dash-upi-enabled');
+    if (upiEnabled) {
+      upiEnabled.addEventListener('change', function () {
+        if (qs('dash-upi-saved')) qs('dash-upi-saved').hidden = true;
+        renderUpiQrPreview();
+      });
+    }
+    ['dash-upi-id', 'dash-upi-name'].forEach(function (id) {
+      var el = qs(id);
+      if (!el) return;
+      el.addEventListener('input', function () {
+        if (qs('dash-upi-saved')) qs('dash-upi-saved').hidden = true;
+        renderUpiQrPreview();
+      });
+    });
+    var upiSave = qs('dash-upi-save');
+    if (upiSave) upiSave.addEventListener('click', saveUpiSettings);
+    var upiQrFile = qs('dash-upi-qr-file');
+    if (upiQrFile) {
+      upiQrFile.addEventListener('change', function () {
+        var file = upiQrFile.files && upiQrFile.files[0];
+        if (file) readDashboardUpiQr(file);
+        upiQrFile.value = '';
+      });
+    }
+    var upiQrClear = qs('dash-upi-qr-clear');
+    if (upiQrClear) {
+      upiQrClear.addEventListener('click', function () {
+        state.upiQrDraft = '';
+        if (qs('dash-upi-saved')) qs('dash-upi-saved').hidden = true;
+        renderUpiQrPreview();
+      });
+    }
 
     var qrDownload = qs('dash-qr-download');
     if (qrDownload) {

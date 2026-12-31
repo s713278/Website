@@ -278,6 +278,8 @@ describe('CheckoutView', () => {
     expect(screen.getByText('Stage Owner')).toBeTruthy()
     expect(screen.getByText('UPI ID')).toBeTruthy()
     expect(screen.getByText('stage@upi')).toBeTruthy()
+    expect(screen.queryByAltText('UPI QR code')).toBeNull()
+    expect(screen.getByText('Your order is confirmed after the vendor verifies the payment.')).toBeTruthy()
 
     expect(screen.getAllByRole('button', { name: /Create Order & Send On WhatsApp/ }).length).toBeGreaterThan(0)
     expect(screen.queryByRole('button', { name: 'Create order' })).toBeNull()
@@ -468,5 +470,31 @@ describe('CheckoutView', () => {
     await waitFor(() => expect(pending.close).toHaveBeenCalled())
     expect(pending.location.href).toBe('')
     expect(screen.getAllByRole('button', { name: /Create Order & Send On WhatsApp/ }).length).toBeGreaterThan(0)
+  })
+
+  it('shows the uploaded QR with the UPI name and ID', () => {
+    renderCheckout([line], {
+      ...checkoutOptions,
+      paymentOptions: [
+        { id: 'cod', label: 'Cash on Delivery', type: 'CASH_ON_DELIVERY', isDefault: true },
+        {
+          id: '38',
+          label: 'UPI',
+          type: 'PRE_PAID',
+          details: {
+            upiAccount: 'stage@upi',
+            accountHolderName: 'Stage Owner',
+            qrCode: 'https://cdn.example.test/qr.png',
+            paymentNote: 'Pay for your order',
+          },
+        },
+      ],
+    })
+    fireEvent.click(screen.getByRole('radio', { name: /UPI/i }))
+    expect(screen.getByAltText('UPI QR code').getAttribute('src')).toBe('https://cdn.example.test/qr.png')
+    expect(screen.getByText('Stage Owner')).toBeTruthy()
+    expect(screen.getByText('stage@upi')).toBeTruthy()
+    expect(screen.getByText('Pay for your order')).toBeTruthy()
+    expect(screen.getByText('Scan with any UPI app (GPay / PhonePe / Paytm) to pay.')).toBeTruthy()
   })
 })

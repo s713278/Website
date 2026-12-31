@@ -608,6 +608,11 @@ export function CheckoutView({
                         />
                       ))}
                     </div>
+                    {selectedPayment?.type === 'PRE_PAID' ? (
+                      <p className="mt-2.5 text-xs leading-5 text-slate-500">
+                        Your order is confirmed after the vendor verifies the payment.
+                      </p>
+                    ) : null}
                   </CheckoutSection>
                 ) : null}
 

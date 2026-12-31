@@ -40,7 +40,7 @@ Each storefront page owns its HTTP calls:
 | Store home | storefront + products (+ cart once if signed in) |
 | Product detail | `GET /v1/vendors/{identifier}/storefront/products/{product_id}`; storefront chrome on cache miss. Detail `data` may include `features` and `features_type` (see [Storefront product features](#storefront-product-features)) |
 | Cart | cart; storefront only on cache miss |
-| Checkout | checkout_options; storefront on cache miss; cart only if no local lines |
+| Checkout | checkout_options; storefront on cache miss; cart only if no local lines. A selected PRE_PAID option shows `details.qr_code` when it is an HTTP(S) URL, plus the UPI name and ID. Without a QR it keeps the name and ID. COD (`details` null) shows no payment detail block. |
 | Location / success / orders | none for chrome (memory cache) |
 | My orders | `GET /v1/users/{userId}/orders/history/paged` — page 0 first (`size` 20); next page when the list bottom is visible. `/orders` lists every shop; `/stores/:storeId/orders` filters the same pages to one shop in the browser |
 | Order details | `GET /v1/users/{userId}/orders/{orderId}`, `GET /v1/users/{userId}` (checkout name prefill; Demo returns nothing) |

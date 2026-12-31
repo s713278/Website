@@ -1591,6 +1591,105 @@ body.onboarding-page .phone-screen {
   border-top: 1px solid #e5e7eb;
 }
 
+#pay-upi-extra.is-open {
+  max-height: 52rem;
+}
+
+.ob-upi-upload {
+  margin-top: 0.85rem;
+}
+
+.ob-upi-file {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  font-size: 0.85rem;
+}
+
+.ob-upi-upload-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
+  color: #6b7280;
+  line-height: 1.45;
+}
+
+.ob-upi-clear {
+  margin-top: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #047857;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.ob-upi-qr {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.85rem;
+  align-items: center;
+  margin-top: 0.9rem;
+  padding: 0.85rem;
+  border-radius: 1rem;
+  border: 1px solid #d1fae5;
+  background: #f0fdf4;
+}
+
+.ob-upi-qr-frame {
+  width: 7.25rem;
+  height: 7.25rem;
+  border-radius: 0.75rem;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ob-upi-qr-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 0.3rem;
+  display: block;
+}
+
+.ob-upi-qr-placeholder {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #9ca3af;
+}
+
+.ob-upi-qr-copy strong {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.85rem;
+  color: #111827;
+}
+
+.ob-upi-qr-copy p {
+  margin: 0 0 0.4rem;
+  font-size: 0.75rem;
+  color: #6b7280;
+  line-height: 1.45;
+}
+
+.ob-upi-qr-id {
+  font-weight: 600;
+  color: #065f46 !important;
+}
+
+@media (max-width: 479px) {
+  .ob-upi-qr {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+}
+
 /* Theme & branding panel */
 .theme-panel {
   border: 1px solid #e5e7eb;
@@ -1833,6 +1932,105 @@ body.onboarding-page .phone-screen {
   margin-top: 0.85rem;
   padding-top: 0.75rem;
   border-top: 1px solid #e5e7eb;
+}
+
+#pay-upi-extra.is-open {
+  max-height: 52rem;
+}
+
+.ob-upi-upload {
+  margin-top: 0.85rem;
+}
+
+.ob-upi-file {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  font-size: 0.85rem;
+}
+
+.ob-upi-upload-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
+  color: #6b7280;
+  line-height: 1.45;
+}
+
+.ob-upi-clear {
+  margin-top: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #047857;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.ob-upi-qr {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.85rem;
+  align-items: center;
+  margin-top: 0.9rem;
+  padding: 0.85rem;
+  border-radius: 1rem;
+  border: 1px solid #d1fae5;
+  background: #f0fdf4;
+}
+
+.ob-upi-qr-frame {
+  width: 7.25rem;
+  height: 7.25rem;
+  border-radius: 0.75rem;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ob-upi-qr-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 0.3rem;
+  display: block;
+}
+
+.ob-upi-qr-placeholder {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #9ca3af;
+}
+
+.ob-upi-qr-copy strong {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.85rem;
+  color: #111827;
+}
+
+.ob-upi-qr-copy p {
+  margin: 0 0 0.4rem;
+  font-size: 0.75rem;
+  color: #6b7280;
+  line-height: 1.45;
+}
+
+.ob-upi-qr-id {
+  font-weight: 600;
+  color: #065f46 !important;
+}
+
+@media (max-width: 479px) {
+  .ob-upi-qr {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
 }
 
 /* Theme & branding panel (duplicate block kept in sync for cascade clarity) */

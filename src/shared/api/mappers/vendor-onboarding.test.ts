@@ -531,6 +531,19 @@ describe('checkout options — order acceptance is not a vendor choice', () => {
     },
   }
 
+  it('writes PRE_PAID details without qr_code', () => {
+    const request = mapCheckoutOptionsRequest(deliveryInput(), {
+      ...payments,
+      options: [{ type: 'PRE_PAID', enabled: true, isDefault: true }],
+      details: { ...payments.details, upiId: 'shop@upi', upiAccountHolderName: 'Asha Rao' },
+    })
+    expect(request.payment_options?.[0]?.details).toEqual({
+      upi_account: 'shop@upi',
+      account_holder_name: 'Asha Rao',
+    })
+    expect(JSON.stringify(request)).not.toContain('qr_code')
+  })
+
   it('sends blank consent text, which the backend otherwise keeps as saved', () => {
     expect(mapCheckoutOptionsRequest({ ...deliveryInput(), consentTitle: ' ', consentText: '' }, payments))
       .toMatchObject({ customer_consent_title: '', customer_consent_text: '' })

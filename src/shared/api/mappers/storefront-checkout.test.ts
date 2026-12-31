@@ -398,4 +398,25 @@ describe('payment options setup does not know', () => {
     ])
     expect(options[1].details).toEqual({ accountHolderName: 'Asha' })
   })
+
+  it('maps qr_code and payment_note and drops unsafe QR URLs', () => {
+    const options = mapStorefrontCheckoutOptions({ data: { payment_options: [
+      { type: 'PRE_PAID', details: {
+        upi_account: 'shop@upi',
+        account_holder_name: 'Asha',
+        payment_note: 'Pay for your order',
+        qr_code: 'https://cdn.example.test/qr.png',
+      } },
+      { type: 'PRE_PAID', details: { qr_code: 'javascript:alert(1)' } },
+      { type: 'CASH_ON_DELIVERY', details: null },
+    ] } })!.paymentOptions
+    expect(options[0].details).toEqual({
+      upiAccount: 'shop@upi',
+      accountHolderName: 'Asha',
+      paymentNote: 'Pay for your order',
+      qrCode: 'https://cdn.example.test/qr.png',
+    })
+    expect(options[1].details).toBeUndefined()
+    expect(options[2].details).toBeUndefined()
+  })
 })

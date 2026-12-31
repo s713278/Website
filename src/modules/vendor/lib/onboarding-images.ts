@@ -23,6 +23,7 @@ export type ImageSaveOptions = {
   signal?: AbortSignal
   isCurrent?: () => boolean
   onUploaded?: (kind: VendorImageKind, file: File, url: string) => void
+  onUploadedQr?: (file: File, url: string) => void
 }
 
 /** Report each success immediately: a failed sibling must never cause it to be uploaded again. */

@@ -244,6 +244,10 @@
           showError('payment-error', 'Enter your UPI ID.');
           return false;
         }
+        if (D.isUpiId && !D.isUpiId(p.upi.upiId)) {
+          showError('payment-error', 'Enter the UPI ID in the form name@bank.');
+          return false;
+        }
         if (!String(p.upi.payeeName || '').trim()) {
           showError('payment-error', 'Enter the UPI payee name.');
           return false;
@@ -2041,6 +2045,7 @@
     if (document.getElementById('pay-bank-bank'))
       document.getElementById('pay-bank-bank').value = (p.bank && p.bank.bankName) || '';
     updatePaymentExtras();
+    renderUpiQrPreview();
   }
 
   function updatePaymentExtras() {
@@ -2058,6 +2063,95 @@
       if (key === 'cod') checked = document.getElementById('pay-cod').checked;
       card.classList.toggle('selected', checked);
     });
+    renderUpiQrPreview();
+  }
+
+  function fillQrImage(img, placeholder, src, alt) {
+    if (!img) return;
+    if (!src) {
+      img.hidden = true;
+      img.removeAttribute('src');
+      if (placeholder) {
+        placeholder.hidden = false;
+        placeholder.textContent = 'QR';
+      }
+      return;
+    }
+    img.onload = function () {
+      img.hidden = false;
+      if (placeholder) placeholder.hidden = true;
+    };
+    img.onerror = function () {
+      img.hidden = true;
+      if (placeholder) {
+        placeholder.hidden = false;
+        placeholder.textContent = 'QR';
+      }
+    };
+    img.src = src;
+    img.alt = alt;
+  }
+
+  function renderUpiQrPreview() {
+    var wrap = document.getElementById('pay-upi-qr');
+    if (!wrap) return;
+    var upiOn = document.getElementById('pay-upi') && document.getElementById('pay-upi').checked;
+    wrap.hidden = !upiOn;
+    if (!upiOn) return;
+    var upiId = ((document.getElementById('pay-upi-id') || {}).value || '').trim();
+    var payeeName = ((document.getElementById('pay-upi-name') || {}).value || '').trim();
+    var idEl = document.getElementById('pay-upi-qr-id');
+    var img = document.getElementById('pay-upi-qr-img');
+    var placeholder = document.getElementById('pay-upi-qr-placeholder');
+    var valid = D.isUpiId ? D.isUpiId(upiId) : !!upiId;
+    var uploaded = ensurePayment().upi && ensurePayment().upi.qrImage;
+    var clearBtn = document.getElementById('btn-clear-upi-qr');
+    var sourceEl = document.getElementById('pay-upi-qr-source');
+    if (clearBtn) clearBtn.hidden = !(uploaded && D.isSafeUpiQrSrc && D.isSafeUpiQrSrc(uploaded));
+    if (!valid) {
+      if (idEl) idEl.textContent = 'Enter a valid UPI ID to preview the QR.';
+      fillQrImage(img, placeholder, '', 'UPI payment QR preview');
+      return;
+    }
+    if (idEl) idEl.textContent = upiId + (payeeName ? ' · ' + payeeName : '');
+    if (uploaded && D.isSafeUpiQrSrc && D.isSafeUpiQrSrc(uploaded)) {
+      if (sourceEl) sourceEl.textContent = 'Customers will scan this uploaded QR. MithraDirect does not collect this payment.';
+      fillQrImage(img, placeholder, uploaded, 'Uploaded UPI QR for ' + upiId);
+      return;
+    }
+    if (sourceEl) sourceEl.textContent = 'This QR is built from your UPI ID. MithraDirect does not collect this payment.';
+    var src =
+      D.upiQrImageUrl &&
+      D.upiQrImageUrl({ upiId: upiId, payeeName: payeeName, note: 'MithraDirect order' }, 200);
+    fillQrImage(img, placeholder, src, 'UPI QR for ' + upiId);
+  }
+
+  function showUpiQrError(message) {
+    var err = document.getElementById('pay-upi-qr-error');
+    if (!err) return;
+    err.textContent = message || '';
+    err.classList.toggle('hidden', !message);
+  }
+
+  function readUpiQrFile(file) {
+    var problem = D.upiQrFileError ? D.upiQrFileError(file) : '';
+    if (problem) {
+      showUpiQrError(problem);
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var src = String(reader.result || '');
+      if (!(D.isSafeUpiQrSrc && D.isSafeUpiQrSrc(src))) {
+        showUpiQrError('Use a JPEG, PNG or WebP image. SVG is not allowed.');
+        return;
+      }
+      ensurePayment().upi.qrImage = src;
+      showUpiQrError('');
+      persist();
+      renderUpiQrPreview();
+    };
+    reader.readAsDataURL(file);
   }
 
   function readPaymentFromForm() {
@@ -3408,9 +3502,28 @@
       if (!el) return;
       el.addEventListener('input', function () {
         readPaymentFromForm();
+        renderUpiQrPreview();
         persist();
       });
     });
+
+    var upiQrFile = document.getElementById('pay-upi-qr-file');
+    if (upiQrFile) {
+      upiQrFile.addEventListener('change', function () {
+        var file = upiQrFile.files && upiQrFile.files[0];
+        if (file) readUpiQrFile(file);
+        upiQrFile.value = '';
+      });
+    }
+    var clearUpiQr = document.getElementById('btn-clear-upi-qr');
+    if (clearUpiQr) {
+      clearUpiQr.addEventListener('click', function () {
+        ensurePayment().upi.qrImage = '';
+        showUpiQrError('');
+        persist();
+        renderUpiQrPreview();
+      });
+    }
 
     var themeInput = document.getElementById('input-theme-color');
     if (themeInput) {

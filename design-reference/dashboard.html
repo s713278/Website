@@ -418,6 +418,44 @@
                         </p>
                     </div>
 
+                    <div class="dash-panel dash-upi-panel" id="dash-upi-panel">
+                        <div class="dash-panel-head">
+                            <h3>UPI payments</h3>
+                        </div>
+                        <p class="dash-muted dash-upi-lead">
+                            Customers pay you directly. Upload the UPI QR from your payment app, or let checkout build one from this UPI ID. MithraDirect does not collect this payment.
+                        </p>
+                        <label class="dash-upi-toggle">
+                            <input type="checkbox" id="dash-upi-enabled">
+                            <span>Accept UPI</span>
+                        </label>
+                        <div class="dash-upi-fields" id="dash-upi-fields">
+                            <label class="dash-upi-label" for="dash-upi-id">UPI ID</label>
+                            <input type="text" id="dash-upi-id" class="dash-upi-input" placeholder="yourname@upi" autocomplete="off" autocapitalize="none" spellcheck="false">
+                            <label class="dash-upi-label" for="dash-upi-name">Payee name</label>
+                            <input type="text" id="dash-upi-name" class="dash-upi-input" placeholder="Account holder name" autocomplete="off">
+                            <label class="dash-upi-label" for="dash-upi-qr-file">Upload UPI QR</label>
+                            <input type="file" id="dash-upi-qr-file" class="dash-upi-file" accept="image/jpeg,image/png,image/webp">
+                            <p class="dash-muted dash-upi-file-hint">JPEG, PNG or WebP, up to 1 MB. Use the QR from your UPI app for this UPI ID.</p>
+                            <button type="button" class="btn btn-secondary btn-sm" id="dash-upi-qr-clear" hidden>Use generated QR instead</button>
+                            <div class="dash-upi-qr" id="dash-upi-qr">
+                                <div class="dash-upi-qr-frame">
+                                    <img id="dash-upi-qr-img" class="dash-upi-qr-img" alt="UPI payment QR preview" width="168" height="168" hidden>
+                                    <div class="dash-upi-qr-placeholder" id="dash-upi-qr-placeholder">QR</div>
+                                </div>
+                                <div class="dash-upi-qr-copy">
+                                    <p class="dash-qr-eyebrow">Checkout preview</p>
+                                    <strong>Customers will scan this to pay you</strong>
+                                    <p id="dash-upi-qr-source">Checkout preview</p>
+                                    <p id="dash-upi-qr-id">Enter a valid UPI ID to preview the QR.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <p class="dash-upi-error" id="dash-upi-error" hidden role="alert"></p>
+                        <p class="dash-muted" id="dash-upi-saved" hidden>UPI details saved for this demo shop.</p>
+                        <button type="button" class="btn btn-primary btn-sm" id="dash-upi-save">Save UPI details</button>
+                    </div>
+
                     <div class="dash-panel dash-account-panel" id="dash-account-panel">
                         <div class="dash-panel-head">
                             <h3>Account</h3>

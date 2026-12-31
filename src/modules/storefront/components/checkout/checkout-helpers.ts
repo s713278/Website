@@ -65,5 +65,10 @@ export function paymentNote(
 }
 
 export function hasPrepaidDetails(option: StorefrontCheckoutPayment) {
-  return Boolean(option.details?.upiAccount || option.details?.accountHolderName)
+  return Boolean(
+    option.details?.upiAccount
+    || option.details?.accountHolderName
+    || option.details?.qrCode
+    || option.details?.paymentNote,
+  )
 }

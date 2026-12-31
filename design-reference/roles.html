@@ -1372,7 +1372,7 @@
                 var previewClass = slot.ratio === 'banner' ? ' is-banner' : '';
                 return '<section class="role-upload"><h3>' + esc(slot.label) + '</h3><p>' + esc(slot.hint) +
                     '</p><div class="role-upload-preview' + previewClass + '" id="preview-' + esc(slot.id) +
-                    '">No file yet</div><input type="file" accept="image/*" data-preview="' + esc(slot.id) +
+                    '">No file yet</div><input type="file" accept="' + esc(slot.accept || 'image/*') + '" data-preview="' + esc(slot.id) +
                     '" aria-label="' + esc(slot.file) + '"></section>';
             }).join('') + '</div>';
         }
@@ -3090,6 +3090,19 @@
             else if (screen.workspace === 'orders') html += orderHtml();
             else if (screen.rows) html += tableHtml(screen);
             if (screen.uploads) html += uploadsHtml(screen.uploads);
+            /* Shop UPI QR is uploaded on Settings, including when an administrator has the store open. */
+            if (screen.id === 'settings' && (state.role === 'vendor' || state.managing)) {
+                html += uploadsHtml([
+                    {
+                        id: 'upi-qr',
+                        label: 'UPI QR code',
+                        hint: 'Upload the QR from this shop’s UPI app. JPEG, PNG or WebP, up to 1 MB. Customers scan it at checkout. MithraDirect does not collect this payment.',
+                        ratio: 'logo',
+                        file: 'Upload UPI QR',
+                        accept: 'image/jpeg,image/png,image/webp'
+                    }
+                ]);
+            }
             /* Logo and home banner are edited here when an administrator has the store open. */
             if (state.managing && screen.id === 'store') {
                 html += uploadsHtml([
@@ -3507,6 +3520,17 @@
             if (input.matches('input[type="file"]')) {
                 var preview = document.getElementById('preview-' + input.getAttribute('data-preview'));
                 var file = input.files && input.files[0];
+                if (input.getAttribute('data-preview') === 'upi-qr' && file) {
+                    var type = String(file.type || '').toLowerCase();
+                    var allowed = type === 'image/jpeg' || type === 'image/png' || type === 'image/webp';
+                    if (!allowed || file.size > 1024 * 1024) {
+                        input.value = '';
+                        if (preview) preview.textContent = !allowed
+                            ? 'Use a JPEG, PNG or WebP image. SVG is not allowed.'
+                            : 'UPI QR image must be 1 MB or smaller.';
+                        return;
+                    }
+                }
                 if (preview) preview.textContent = file ? file.name : 'No file yet';
                 return;
             }
