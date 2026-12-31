@@ -65,6 +65,14 @@ export const STORES: Store[] = [
         reviewCount: 120,
         spiceLevel: 'Mild Spicy',
         ingredients: 'Raw mango, mustard powder, red chilli, fenugreek, turmeric, salt, sesame oil',
+        features: {
+          type: 'map',
+          entries: [
+            ['Made in', 'Andhra Pradesh'],
+            ['Oil', 'Cold-pressed sesame'],
+            ['Shelf life', '6 months'],
+          ],
+        },
         variants: [
           demoSku('250g', '250 g', 119),
           demoSku('500g', '500 g', 199),
@@ -85,6 +93,10 @@ export const STORES: Store[] = [
         reviewCount: 86,
         spiceLevel: 'Medium Spicy',
         ingredients: 'Mixed vegetables, mango, lemon, mustard, chilli, fenugreek, salt, oil',
+        features: {
+          type: 'list',
+          items: ['Small-batch homemade', 'No artificial colours', 'Ready to serve'],
+        },
         variants: [
           demoSku('500g', '500 g', 249),
           demoSku('750g', '750 g', 349),
