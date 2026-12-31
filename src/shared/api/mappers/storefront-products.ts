@@ -1,6 +1,6 @@
-import type { Product, ProductPage, ProductVariant, SkuType } from '@/modules/storefront/types'
+import type { Product, ProductFeatures, ProductPage, ProductVariant, SkuType } from '@/modules/storefront/types'
 import { mapSkuMeasurement } from './sku-measurement'
-import { asRecord } from './wire-primitives'
+import { asRecord, isRecord } from './wire-primitives'
 
 function httpUrl(value: unknown): string | undefined {
   return typeof value === 'string' && /^https?:\/\//.test(value) ? value : undefined
@@ -90,6 +90,49 @@ function mapStorefrontProductVariant(raw: Record<string, unknown>): ProductVaria
   }
 }
 
+/** Display text for a feature scalar; nested values and blanks are skipped. */
+function featureScalarText(value: unknown): string | null {
+  if (typeof value === 'string') {
+    const text = value.trim()
+    return text ? text : null
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  if (typeof value === 'boolean') return value ? 'true' : 'false'
+  return null
+}
+
+/**
+ * Detail-read `features` + `features_type` → view model.
+ * Empty objects/arrays, missing keys, and rows with no displayable scalars stay undefined.
+ */
+function mapStorefrontProductFeatures(
+  features: unknown,
+  featuresType: unknown,
+): ProductFeatures | undefined {
+  const declared = featuresType === 'map' || featuresType === 'list' ? featuresType : undefined
+  const shape = Array.isArray(features) ? 'list' : isRecord(features) ? 'map' : undefined
+  const type = declared ?? shape
+  if (!type) return undefined
+
+  if (type === 'list') {
+    if (!Array.isArray(features)) return undefined
+    const items = features
+      .map(featureScalarText)
+      .filter((item): item is string => item != null)
+    return items.length ? { type: 'list', items } : undefined
+  }
+
+  if (!isRecord(features)) return undefined
+  const entries: [string, string][] = []
+  for (const [key, value] of Object.entries(features)) {
+    const label = key.trim()
+    const detail = featureScalarText(value)
+    if (!label || detail == null) continue
+    entries.push([label, detail])
+  }
+  return entries.length ? { type: 'map', entries } : undefined
+}
+
 function pickDefaultVariant(
   variants: ProductVariant[],
   defaultSkuId: unknown,
@@ -151,6 +194,7 @@ function mapStorefrontProduct(raw: Record<string, unknown>): Product | null {
         : defaultVariant?.id,
     variantsCount: asNumber(raw.variants_count) ?? variants.length,
     variants: variants.length ? variants : undefined,
+    features: mapStorefrontProductFeatures(raw.features, raw.features_type),
   }
 }
 

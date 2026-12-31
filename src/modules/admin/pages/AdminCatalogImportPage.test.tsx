@@ -359,6 +359,28 @@ describe('AdminCatalogImportPage', () => {
     })
   })
 
+  it('fills vendor id and mobile from a created profile and leaves both editable', async () => {
+    renderPage({
+      pathname: '/admin/vendors/catalog',
+      state: { catalogVendor: { id: 647, name: 'SVADA Traditional Foods', mobile: '9912149001' } },
+    })
+
+    const vendorId = screen.getByLabelText('Vendor ID') as HTMLInputElement
+    const mobile = screen.getByLabelText('Mobile number') as HTMLInputElement
+    expect(vendorId.value).toBe('647')
+    expect(mobile.value).toBe('9912149001')
+
+    await waitFor(() => expect(screen.getByTestId('current-path').textContent).toBe('/admin/vendors/catalog/647'))
+    expect((screen.getByLabelText('Vendor ID') as HTMLInputElement).value).toBe('647')
+    expect((screen.getByLabelText('Mobile number') as HTMLInputElement).value).toBe('9912149001')
+    expect(screen.getByText('Store: SVADA Traditional Foods')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Vendor ID'), { target: { value: '648' } })
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '9912149002' } })
+    expect((screen.getByLabelText('Vendor ID') as HTMLInputElement).value).toBe('648')
+    expect((screen.getByLabelText('Mobile number') as HTMLInputElement).value).toBe('9912149002')
+  })
+
   it('downloads the UTF-8 sample CSV, shows confirmation, and supports repeat downloads', async () => {
     renderPage()
 

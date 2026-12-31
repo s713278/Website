@@ -1,10 +1,11 @@
-import { vendorsService } from '@mithra/api-client'
+import { ApiError, vendorsService } from '@mithra/api-client'
 import { DEMO_PLATFORM_VENDORS, type PlatformVendorWire } from '../fixtures/platform-vendors'
 import { mapPlatformTotal, type PlatformPage } from '../mappers/platform-catalog'
 import {
   mapPlatformVendorPage,
   type PlatformVendorRow,
 } from '../mappers/platform-vendors'
+import { mapCreatedVendorProfile, type CreatedVendorProfile } from '../mappers/vendor-profile-create'
 import { isLiveApi } from '../mode'
 import type { RequestOptions } from '../types'
 import { demoDelay } from './demo-delay'
@@ -98,4 +99,63 @@ async function getTotal(config: RequestOptions = {}): Promise<number | null> {
   return mapPlatformTotal(await read({ page: 0, pageSize: 1 }, config))
 }
 
-export const platformVendorsService = { list, getTotal }
+const CREATE_PATH = '/v1/vendors/'
+
+function demoPhone(value: string): string {
+  return value.replace(/\D/g, '').slice(-10)
+}
+
+function duplicateProfile(mobile: string, profileId: number): ApiError {
+  const body = {
+    success: false,
+    status: 400,
+    failure_reason: `Vendor profile already existed for this mobile #${mobile} with profile ID #${profileId}`,
+    user_message: 'Please check the input request and try again.',
+    api_details: [],
+    reason_code: '400',
+  }
+  return new ApiError(body.user_message, 400, body, CREATE_PATH, 'validation')
+}
+
+function nextDemoVendorId(): number {
+  return DEMO_PLATFORM_VENDORS.reduce((max, vendor) => Math.max(max, vendor.vendor_id), 0) + 1
+}
+
+/**
+ * Creates a vendor profile. `POST /v1/vendors/`.
+ */
+async function create(
+  body: Record<string, unknown>,
+  config: RequestOptions = {},
+): Promise<CreatedVendorProfile> {
+  if (!isLiveApi()) {
+    await demoDelay(config.signal)
+    const mobile = typeof body.contact_number === 'string' ? demoPhone(body.contact_number) : ''
+    const existing = DEMO_PLATFORM_VENDORS.find((vendor) => demoPhone(vendor.contact_number) === mobile)
+    if (existing) throw duplicateProfile(mobile, existing.vendor_id)
+    const id = nextDemoVendorId()
+    const now = new Date().toISOString().slice(0, 19)
+    const zip = body.business_address && typeof body.business_address === 'object' && !Array.isArray(body.business_address)
+      ? (body.business_address as { zipCode?: unknown }).zipCode
+      : undefined
+    DEMO_PLATFORM_VENDORS.unshift({
+      vendor_id: id,
+      business_name: typeof body.business_name === 'string' ? body.business_name : '',
+      owner_name: typeof body.owner_name === 'string' ? body.owner_name : '',
+      business_type: typeof body.business_type === 'string' ? body.business_type : '',
+      contact_number: mobile,
+      status: 'ACTIVE',
+      approval_status: 'APPROVED',
+      subscription_status: null,
+      created_date: now,
+      live_at_date: now,
+      zip_codes: typeof zip === 'string' && zip.trim() ? [zip.trim()] : [],
+    })
+    return { id, message: 'Vendor profile created successfully.' }
+  }
+
+  return mapCreatedVendorProfile(await vendorsService.create(body, config))
+}
+
+export const platformVendorsService = { list, getTotal, create }
+export type { CreatedVendorProfile }

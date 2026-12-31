@@ -37,9 +37,12 @@ function readInitialIdentity(routeVendorId: string | undefined, state: unknown):
 } {
   const validRouteId = routeVendorId && DIGITS_ONLY.test(routeVendorId) ? routeVendorId : ''
   const catalogVendor = readAdminCatalogVendorState(state)
-  if (validRouteId && catalogVendor && String(catalogVendor.id) === validRouteId) {
+  const stateMatchesRoute = Boolean(validRouteId && catalogVendor && String(catalogVendor.id) === validRouteId)
+  // Create opens /admin/vendors/catalog with id and mobile, and no vendor id in the path.
+  const stateWithoutRoute = Boolean(!validRouteId && catalogVendor)
+  if ((stateMatchesRoute || stateWithoutRoute) && catalogVendor) {
     return {
-      vendorId: validRouteId,
+      vendorId: validRouteId || String(catalogVendor.id),
       mobile: normalizeVendorMobileInput(catalogVendor.mobile ?? ''),
       seededVendor: {
         id: catalogVendor.id,
@@ -103,9 +106,18 @@ export function AdminCatalogImportPage() {
       ? `/admin/vendors/catalog/${trimmed}`
       : '/admin/vendors/catalog'
     if (location.pathname !== targetPath) {
-      navigate(targetPath, { replace: true, state: backState })
+      const catalogVendor = readAdminCatalogVendorState(location.state)
+      const keepCatalogVendor = Boolean(
+        catalogVendor && trimmed && String(catalogVendor.id) === trimmed,
+      )
+      navigate(targetPath, {
+        replace: true,
+        state: keepCatalogVendor
+          ? { ...(backState ?? {}), catalogVendor }
+          : backState,
+      })
     }
-  }, [vendorId, location.pathname, navigate, backState])
+  }, [vendorId, location.pathname, location.state, navigate, backState])
 
   useEffect(() => {
     const trimmed = vendorId.trim()

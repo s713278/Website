@@ -38,7 +38,7 @@ Each storefront page owns its HTTP calls:
 |------|-----------|
 | Store list | nearby stores / keyword search |
 | Store home | storefront + products (+ cart once if signed in) |
-| Product detail | `GET /v1/vendors/{identifier}/storefront/products/{product_id}`; storefront chrome on cache miss |
+| Product detail | `GET /v1/vendors/{identifier}/storefront/products/{product_id}`; storefront chrome on cache miss. Detail `data` may include `features` and `features_type` (see [Storefront product features](#storefront-product-features)) |
 | Cart | cart; storefront only on cache miss |
 | Checkout | checkout_options; storefront on cache miss; cart only if no local lines |
 | Location / success / orders | none for chrome (memory cache) |
@@ -56,6 +56,25 @@ fields only: `order_id`, `store_name`, `order_status`, `payment_status`,
 `order_items` (`sku_name`, `size`, `quantity`, `unit_price`, `list_price`,
 `line_total`, `discount`, `image_path`). Item size stays on its own field; it is
 not folded into the name.
+
+## Storefront product features
+
+`GET /v1/vendors/{identifier}/storefront/products/{product_id}` may return optional
+`features` and `features_type` on `data`. The paginated list does not include them.
+`mapStorefrontProduct` / `mapStorefrontProductDetail` normalize those keys onto
+`Product.features`.
+
+- `features` is the effective set: the vendor override, else the platform features.
+  The key is omitted when the product has none; empty `{}` and `[]` count as absent.
+  `features_type` is `"map"` or `"list"` and is omitted with `features`.
+- A map becomes `{ type: 'map', entries: [label, detail][] }` in key order. A list
+  becomes `{ type: 'list', items: string[] }`. Scalar values (string, number, boolean)
+  become display text; nested values and blank strings are skipped. If nothing
+  displayable remains, `features` stays undefined.
+- The product details page shows a map as a two-column spec table and a list as
+  bullets, below the description. No features means no section.
+- `product_description` is already mapped. It is omitted when both the vendor and
+  platform descriptions are empty.
 
 ## Vendor product photos
 

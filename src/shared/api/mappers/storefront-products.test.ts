@@ -102,6 +102,60 @@ describe('mapStorefrontProductDetail', () => {
       }),
     ).toBeNull()
   })
+
+  it('maps map features in key order and stringifies scalar values', () => {
+    const product = mapStorefrontProductDetail({
+      ...amlaProduct,
+      features_type: 'map',
+      features: {
+        Brand: 'Nandini',
+        Weight: 500,
+        Organic: true,
+        Nested: { skip: true },
+        Blank: '  ',
+      },
+    })
+
+    expect(product?.features).toEqual({
+      type: 'map',
+      entries: [
+        ['Brand', 'Nandini'],
+        ['Weight', '500'],
+        ['Organic', 'true'],
+      ],
+    })
+  })
+
+  it('maps list features and keeps only scalar items', () => {
+    const product = mapStorefrontProductDetail({
+      ...amlaProduct,
+      features_type: 'list',
+      features: ['Unpolished', 2, false, { skip: true }, ['nested'], ''],
+    })
+
+    expect(product?.features).toEqual({
+      type: 'list',
+      items: ['Unpolished', '2', 'false'],
+    })
+  })
+
+  it('leaves features undefined when they are absent or empty', () => {
+    expect(mapStorefrontProductDetail(amlaProduct)?.features).toBeUndefined()
+    expect(
+      mapStorefrontProductDetail({
+        ...amlaProduct,
+        features_type: 'map',
+        features: {},
+      })?.features,
+    ).toBeUndefined()
+    expect(
+      mapStorefrontProductDetail({
+        ...amlaProduct,
+        features_type: 'list',
+        features: [],
+      })?.features,
+    ).toBeUndefined()
+  })
 })
 
 describe('mapStorefrontProductPage SKU search rows', () => {

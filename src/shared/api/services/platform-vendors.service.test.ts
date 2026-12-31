@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getHttp } from '@mithra/api-client'
+import { resetDemoPlatformVendors } from '../fixtures/platform-vendors'
 import { platformVendorsService } from './platform-vendors.service'
 
 let live = true
@@ -188,5 +189,56 @@ describe('platform vendors (demo)', () => {
     })
     expect(openPaid.items.length).toBeGreaterThan(0)
     expect(openPaid.items.every((v) => v.vendorStatus === 'ACTIVE' && v.subscriptionStatus === 'ACTIVE')).toBe(true)
+  })
+})
+
+const CREATE_BODY = {
+  business_name: 'SVADA Traditional Foods',
+  business_type: 'Traditional Foods',
+  owner_name: 'Lakshmi Devi',
+  contact_person: 'Lakshmi Devi',
+  contact_number: '9912149001',
+  fulfillment_type: 'HOME_DELIVERY',
+}
+
+describe('platform vendor create', () => {
+  afterEach(() => resetDemoPlatformVendors())
+
+  it('posts the profile to /v1/vendors/ and reads the created id', async () => {
+    live = true
+    const post = vi.spyOn(getHttp(), 'post').mockResolvedValue({
+      data: { success: true, status: 201, data: { id: 647, message: 'Vendor profile created successfully.' } },
+    })
+
+    await expect(platformVendorsService.create(CREATE_BODY)).resolves.toEqual({
+      id: 647,
+      message: 'Vendor profile created successfully.',
+    })
+    expect(post).toHaveBeenCalledWith('/v1/vendors/', CREATE_BODY, expect.anything())
+  })
+
+  it('adds a demo vendor and refuses a second profile for the same mobile', async () => {
+    live = false
+    const post = vi.spyOn(getHttp(), 'post')
+    const created = await platformVendorsService.create(CREATE_BODY)
+    const listed = await platformVendorsService.list({ page: 0, pageSize: 10, searchKey: String(created.id) })
+
+    expect(post).not.toHaveBeenCalled()
+    expect(created.message).toBe('Vendor profile created successfully.')
+    expect(listed.items).toEqual([expect.objectContaining({
+      id: created.id,
+      name: 'SVADA Traditional Foods',
+      phone: '9912149001',
+    })])
+
+    await expect(platformVendorsService.create(CREATE_BODY)).rejects.toMatchObject({
+      status: 400,
+      body: {
+        failure_reason: `Vendor profile already existed for this mobile #9912149001 with profile ID #${created.id}`,
+        user_message: 'Please check the input request and try again.',
+      },
+    })
+    const again = await platformVendorsService.list({ page: 0, pageSize: 50, searchKey: '9912149001' })
+    expect(again.items).toHaveLength(1)
   })
 })
