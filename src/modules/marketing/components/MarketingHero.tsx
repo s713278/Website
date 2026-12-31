@@ -7,7 +7,7 @@ import { HeroCartBadge, HeroOrderToasts } from './HeroOrderToasts'
 
 const trustItems = [
   {
-    label: 'No Coding Required',
+    label: 'No coding required',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className="size-4" aria-hidden>
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
@@ -15,20 +15,20 @@ const trustItems = [
     ),
   },
   {
-    label: 'Setup in 5 Minutes',
+    label: 'WhatsApp enquiries and orders',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className="size-4" aria-hidden>
         <path
           strokeLinecap="round"
           strokeLinejoin="round"
           strokeWidth="2"
-          d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+          d="M8 10h8M8 14h5m7-2a8 8 0 11-3.2-6.4L21 4v5.2A8 8 0 0120 12z"
         />
       </svg>
     ),
   },
   {
-    label: 'Zero Commission',
+    label: 'Zero sales commission',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className="size-4" aria-hidden>
         <path
@@ -308,30 +308,30 @@ export function MarketingHero() {
       <div className="marketing-measure marketing-gutter box-content grid items-center gap-12 py-12 [--hero-py:clamp(2rem,6svh,4.5rem)] xl:[--hero-py:clamp(1.5rem,4svh,3.5rem)] md:min-h-[calc(100svh_-_var(--header-height)_-_1px_-_2*var(--hero-py))] md:grid-cols-[1.05fr_0.95fr] md:gap-10 md:py-(--hero-py)">
         <div>
           <h1 className="font-display text-4xl font-bold leading-[1.12] tracking-[-0.02em] text-slate-900 md:text-[2.6rem] lg:text-5xl xl:text-[3.25rem] [@media(min-width:84rem)_and_(min-height:800px)]:text-[3.625rem] [@media(min-width:84rem)_and_(min-height:910px)]:text-[4rem]">
-            Launch your{' '}
-            <span className="text-emerald-600">instagram page into online store in 5 minutes.</span>
+            Your Own Online Store.{' '}
+            <span className="text-emerald-600">Your Local Marketplace.</span>
           </h1>
           <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600 md:text-lg [@media(min-width:84rem)_and_(min-height:910px)]:text-xl">
-            Create your storefront, sell through Instagram &amp; WhatsApp, and manage orders — with
-            no coding required. Built for India’s neighbourhood businesses.
+            Take your local business online. Create your branded storefront, showcase products,
+            receive WhatsApp enquiries and orders, and help nearby customers discover your business.
           </p>
 
           <div className="mt-8 flex flex-wrap gap-3">
             <Link to="/onboarding">
               <Button size="lg" className="rounded-full px-6">
-                Start Your Store Free
+                Start Your Free Store
               </Button>
             </Link>
-            <Link
-              to="/demo-stores"
+            <a
+              href="#sample-stores"
               className="inline-flex h-12 items-center gap-2 rounded-full border-2 border-emerald-600 bg-white px-5 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50"
             >
-              See a store like yours
-            </Link>
+              Explore Sample Stores
+            </a>
           </div>
 
           <p className="mt-5 max-w-xl text-sm font-semibold text-emerald-800">
-            For small vendors: store website, pre-order, subscription, home delivery, and store pickup.
+            Built for small businesses in Telangana: your own store link, plus a place in the local marketplace.
           </p>
 
           <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3">

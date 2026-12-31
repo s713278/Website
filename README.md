@@ -18,7 +18,7 @@ through an OpenAPI/Axios integration.
 
 | Surface | Source | Routes (examples) |
 |---------|--------|-------------------|
-| Marketing | `src/modules/marketing` | `/` |
+| Marketing | `src/modules/marketing` | `/`, `/about`, `/features`, `/pricing`, `/faq`, `/contact`, `/demo-stores` |
 | Customer storefront | `src/modules/storefront` | `/stores`, `/cart`, `/checkout`, `/orders` |
 | Vendor tools | `src/modules/vendor` | `/vendor`, `/vendor/plan`, `/vendor/orders`, `/vendor/products`, `/vendor/storefront`, `/vendor/settings` |
 | Vendor onboarding | `src/modules/vendor` | `/onboarding`, `/onboarding/preview/:draftSlug` |
@@ -165,6 +165,10 @@ for worker responses and repeated in `vercel.json` and `public/_headers` for sta
 
 `/demo-frame/*` proxies the public demo stores for the landing preview. It is read-only (`GET` and
 `HEAD`) and forwards no credentials.
+
+The same worker serves `/robots.txt` and a sitemap, and writes unique titles, canonical URLs and
+JSON-LD into public HTML so crawlers do not depend only on client-side JavaScript. Private app
+routes stay `noindex`.
 
 ## Cloudflare
 

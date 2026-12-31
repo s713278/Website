@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { Star } from 'lucide-react'
 import { ProductCartControl } from './ProductCartControl'
 import { ProductGallery } from './ProductGallery'
@@ -11,9 +11,7 @@ import { StorefrontHeader } from './StorefrontHeader'
 import { VariantPicker } from './VariantPicker'
 import { useSelectedVariant } from '@/modules/storefront/hooks/useSelectedVariant'
 import { formatStorefrontPriceSummary } from '@/modules/storefront/lib/product-price'
-import { shareItemFromSelection, shareListUrl } from '@/modules/storefront/lib/product-share'
-import { applyShareCard } from '@/shared/lib/apply-share-meta'
-import { productShareCard } from '@/shared/lib/share-preview'
+import { shareItemFromSelection } from '@/modules/storefront/lib/product-share'
 import { getProductImages, hasMultipleVariants } from '@/modules/storefront/lib/product-variants'
 import { useCartStore } from '@/modules/storefront/store/cart-store'
 import type { Product, Store } from '@/modules/storefront/types'
@@ -47,31 +45,6 @@ export function ProductDetailPanel({
   )
   const priceSummary = formatStorefrontPriceSummary(product)
   const shareItem = shareItemFromSelection(product, selected)
-  const shareUrl = shareListUrl(store.id, [shareItem])
-
-  useEffect(
-    () =>
-      applyShareCard(
-        productShareCard({
-          name: shareItem.name,
-          storeName: store.name,
-          unit: shareItem.unit,
-          priceLabel: shareItem.priceLabel,
-          description: shareItem.description,
-          image: shareItem.imageUrl,
-          url: shareUrl,
-        }),
-      ),
-    [
-      shareItem.name,
-      shareItem.unit,
-      shareItem.priceLabel,
-      shareItem.description,
-      shareItem.imageUrl,
-      shareUrl,
-      store.name,
-    ],
-  )
 
   // Live PDP: API `is_active` → product.inStock / variant.active
   const inStock = selected.active !== false && product.inStock !== false
