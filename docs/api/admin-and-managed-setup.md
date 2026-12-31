@@ -110,8 +110,18 @@ the session's token). `src/shared/api/mappers/platform-vendors.ts` owns the mapp
   would mean paging every vendor, and no platform order count exists, so neither has a tile
   ([gaps](../API_GAPS.md#still-open)). `GET /v1/users/{user_id}/dashboard` is not read: nothing
   shows it is platform-wide for an admin token.
+- **`platformVendorsService.create`** — `POST /v1/vendors/` with the profile body
+  (`business_name`, `description`, `business_type`, `owner_name`, `contact_person`,
+  `contact_number`, `communication_email`, `business_address`, `referred_source`,
+  `referred_by`, `fulfillment_type`). `/admin/vendors/new` is the profile form only; it does
+  not ask for a CSV. A 201 response is read for `data.id` and `data.message`. A duplicate
+  mobile, including QA's `417` with `uk_mobile_number`, is shown on Contact number as
+  "This mobile number is already registered. Please use another number." Other failures keep
+  a safe `user_message`; an internal `failure_reason` is not shown. The story text names
+  `POST /v1/admin/vendors`; the contract and the create example use `POST /v1/vendors/`.
 - **Demo.** The sample vendors are searched (name, owner or phone contains, exact id) and paged in memory,
-  then passed through the same mapper. Every sample phone number starts with 555.
+  then passed through the same mapper. Every sample phone number starts with 555. Create adds a
+  row for this tab and refuses a second profile with the same mobile.
 
 ## Admin catalog import
 
@@ -119,7 +129,9 @@ The admin Import catalog screens (`/admin/vendors/catalog` and `/admin/vendors/c
 use `adminCatalogImportService` (`src/shared/api/services/admin-catalog-import.service.ts`), which
 also exports `CATALOG_IMPORT_TEMPLATE_FILENAME` (`vendor-catalog-import-template.csv`) and
 `resetDemoCatalogImports`. Wire mapping and phone helpers live in
-`src/shared/api/mappers/admin-catalog-import.ts`.
+`src/shared/api/mappers/admin-catalog-import.ts`. A profile created on `/admin/vendors/new` opens
+this screen with the vendor id and mobile filled in and still editable. CSV upload stays on the
+import screen.
 
 - **Template download (Live API).** `adminCatalogImportService.downloadTemplate` calls
   `adminService.downloadCatalogTemplate` (`GET /v1/admin/vendors/catalog-import/template`,

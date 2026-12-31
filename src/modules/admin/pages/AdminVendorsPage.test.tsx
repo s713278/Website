@@ -79,6 +79,7 @@ function renderPage(initialEntry: string | { pathname: string; state?: unknown }
         <Route path="/admin/vendors" element={<AdminVendorsPage />} />
         <Route path="/admin/vendors/catalog" element={<ManagedTarget />} />
         <Route path="/admin/vendors/catalog/:vendorId" element={<ManagedTarget />} />
+        <Route path="/admin/vendors/new" element={<ManagedTarget />} />
         <Route path="/admin/stores/:vendorId/overview" element={<ManagedTarget />} />
       </Routes>
     </MemoryRouter>,
@@ -149,7 +150,7 @@ describe('AdminVendorsPage', () => {
     expect(cells.map((rowCells) => rowCells[2])).toEqual(['Approved', 'Pending', 'Pending', 'Approved', 'Rejected', '—'])
   })
 
-  it('links to Import catalog with active list state and offers no Add vendor or vendor-mutating controls', async () => {
+  it('links to Import catalog and Add vendor with active list state, and keeps rows free of mutating controls', async () => {
     renderPage()
     const pickles = await vendorRow('Sample Pickle House')
     expect(within(pickles).queryByRole('button')).toBeNull()
@@ -159,8 +160,9 @@ describe('AdminVendorsPage', () => {
     expect(within(pickles).getByRole('link', { name: 'Catalog' }).getAttribute('href')).toBe(
       '/admin/vendors/catalog/9001',
     )
-    expect(screen.queryByRole('button', { name: /add vendor/i })).toBeNull()
-    expect(screen.queryByRole('link', { name: /add vendor/i })).toBeNull()
+
+    const addLink = screen.getByRole('link', { name: 'Add vendor' })
+    expect(addLink.getAttribute('href')).toBe('/admin/vendors/new')
 
     const importLink = screen.getByRole('link', { name: 'Import catalog' })
     expect(importLink.getAttribute('href')).toBe('/admin/vendors/catalog')
