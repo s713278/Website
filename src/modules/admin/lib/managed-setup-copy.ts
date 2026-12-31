@@ -17,6 +17,8 @@ export const ADMINISTRATOR_COPY: SetupCopy = {
   sizeLimitReached: 'This store has reached its plan’s limit, counting sizes already saved.',
   storePickup: 'Customers collect from this store.',
   paymentDetailsNote: null,
+  upiQrNote: 'The chosen QR stays a draft until Save payments. Customers will scan the saved QR at checkout. MithraDirect does not collect the payment.',
+  savedUpiQrLoadFailed: 'Could not load this store’s saved QR. You can still edit the UPI ID.',
   paymentKept: (method, isDefault) => `This store’s ${method} is kept${isDefault ? ' as its default' : ''} and can’t be changed here.`,
   taglineInUse: (tagline) => `“${tagline}” is this store’s tagline`,
   logoFit: 'The whole logo fits inside the square.',

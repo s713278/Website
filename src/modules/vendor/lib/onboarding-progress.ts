@@ -114,11 +114,12 @@ type PendingState = {
  * Steps 3-9 holding input that has not been saved. Against a known baseline that is any
  * difference, runtime fields included, so reverting a change leaves nothing pending. Without
  * one (a step not read this visit, or the demo before its first simulated save) the persisted
- * edited set stands in. A chosen but unsent logo or banner is always pending.
+ * edited set stands in. A chosen but unsent logo, banner or UPI QR is always pending.
  */
 export function pendingSteps(state: PendingState): AccountStep[] {
   return ACCOUNT_STEPS.filter((step) => {
     if (step === 9 && (state.runtime.logoFile || state.runtime.bannerFile)) return true
+    if (step === 8 && state.runtime.upiQrFile) return true
     const baseline = state.savedBaselines[step]
     if (!baseline) return state.editedSteps.includes(step)
     return !sameValues(baseline, stepSnapshot(step, state.draft, state.runtime), false)

@@ -66,7 +66,8 @@ export const isMissingChoice = (item: ValidationIssue) => item.message.startsWit
  */
 export function savedAndUnchanged(state: OnboardingState, step: OnboardingStep): boolean {
   const hasPendingImages = step === 9 && Boolean(state.runtime.logoFile || state.runtime.bannerFile)
-  return !hasPendingImages && state.draft.completedSteps.includes(step)
+  const hasPendingQr = step === 8 && Boolean(state.runtime.upiQrFile)
+  return !hasPendingImages && !hasPendingQr && state.draft.completedSteps.includes(step)
     && isAccountStep(step) && Boolean(state.savedBaselines[step]) && !pendingSteps(state).includes(step)
 }
 

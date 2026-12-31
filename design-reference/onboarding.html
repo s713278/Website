@@ -317,14 +317,32 @@
                                 <div class="method-extra" id="pay-upi-extra">
                                     <div class="grid sm:grid-cols-2 gap-3">
                                         <div>
-                                            <label class="block text-xs font-medium text-gray-600 mb-1">UPI ID</label>
-                                            <input type="text" id="pay-upi-id" placeholder="yourname@upi"
+                                            <label class="block text-xs font-medium text-gray-600 mb-1" for="pay-upi-id">UPI ID</label>
+                                            <input type="text" id="pay-upi-id" placeholder="yourname@upi" autocomplete="off" autocapitalize="none" spellcheck="false"
                                                 class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400">
                                         </div>
                                         <div>
-                                            <label class="block text-xs font-medium text-gray-600 mb-1">Payee Name</label>
-                                            <input type="text" id="pay-upi-name" placeholder="Account holder name"
+                                            <label class="block text-xs font-medium text-gray-600 mb-1" for="pay-upi-name">Payee Name</label>
+                                            <input type="text" id="pay-upi-name" placeholder="Account holder name" autocomplete="off"
                                                 class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                                        </div>
+                                    </div>
+                                    <div class="ob-upi-upload">
+                                        <label class="block text-xs font-medium text-gray-600 mb-1" for="pay-upi-qr-file">Upload UPI QR</label>
+                                        <input type="file" id="pay-upi-qr-file" accept="image/jpeg,image/png,image/webp" class="ob-upi-file">
+                                        <p class="ob-upi-upload-hint">JPEG, PNG or WebP, up to 1 MB. Upload the QR from your UPI app for this UPI ID. Customers will scan it at checkout.</p>
+                                        <p class="text-red-500 text-sm mt-1 hidden" id="pay-upi-qr-error" role="alert"></p>
+                                        <button type="button" class="ob-upi-clear" id="btn-clear-upi-qr" hidden>Use generated QR instead</button>
+                                    </div>
+                                    <div class="ob-upi-qr" id="pay-upi-qr">
+                                        <div class="ob-upi-qr-frame">
+                                            <img id="pay-upi-qr-img" class="ob-upi-qr-img" alt="UPI payment QR preview" width="148" height="148" hidden>
+                                            <div class="ob-upi-qr-placeholder" id="pay-upi-qr-placeholder">QR</div>
+                                        </div>
+                                        <div class="ob-upi-qr-copy">
+                                            <strong>Customers will scan this to pay you</strong>
+                                            <p id="pay-upi-qr-source">This QR is built from your UPI ID. MithraDirect does not collect this payment.</p>
+                                            <p class="ob-upi-qr-id" id="pay-upi-qr-id">Enter a valid UPI ID to preview the QR.</p>
                                         </div>
                                     </div>
                                 </div>

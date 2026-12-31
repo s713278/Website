@@ -1085,6 +1085,46 @@ describe('resumedCatalogFingerprints', () => {
   })
 })
 
+describe('persistStep Step 8 QR writes', () => {
+  beforeEach(() => {
+    vi.stubEnv('VITE_USE_API', 'true')
+    applyVendorSession('91')
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  const paymentsDraft = (): VendorOnboardingDraftV1 => {
+    const empty = createEmptyOnboardingDraft()
+    return {
+      ...empty,
+      payments: [
+        { type: 'PRE_PAID', enabled: true, isDefault: true },
+        { type: 'CASH_ON_DELIVERY', enabled: false, isDefault: false },
+      ],
+    }
+  }
+
+  it('uploads a pending QR before writing checkout details without qr_code', async () => {
+    const file = new File(['qr'], 'qr.png', { type: 'image/png' })
+    const upload = vi.spyOn(vendorImagesService, 'uploadUpiQr').mockResolvedValue('https://images.example.test/qr.png')
+    const save = vi.spyOn(vendorOnboardingService, 'saveCheckoutOptions').mockResolvedValue(undefined)
+    const read = vi.spyOn(vendorOnboardingService, 'getCheckoutOptions').mockResolvedValue(null)
+    const runtime = {
+      ...createEmptyRuntimeState(),
+      paymentDetails: { ...createEmptyRuntimeState().paymentDetails, upiId: 'shop@upi', upiAccountHolderName: 'Asha Rao' },
+      upiQrFile: file,
+    }
+    await persistStep(8, '91', paymentsDraft(), runtime, vi.fn(), vi.fn())
+    expect(upload).toHaveBeenCalledWith('91', file, expect.objectContaining({}))
+    expect(save).toHaveBeenCalled()
+    expect(JSON.stringify(save.mock.calls[0])).not.toContain('qr_code')
+    expect(read).toHaveBeenCalledWith('91')
+    expect(upload.mock.invocationCallOrder[0]).toBeLessThan(save.mock.invocationCallOrder[0]!)
+  })
+})
+
 describe('persistStep Step 9 writes', () => {
   // Demo writes to its own store and sends nothing.
   beforeEach(() => { vi.stubEnv('VITE_USE_API', 'true') })

@@ -70,7 +70,7 @@ type DemoState = {
   trialEndsAt: string
   /** Vendor product id → the photo this tab uploaded for it. */
   productImages: Map<string, string>
-  /** `${vendorId}:${kind}` → the store logo or banner this tab uploaded for that vendor. */
+  /** `${vendorId}:${kind}` → the store logo, banner or UPI QR this tab uploaded for that vendor. */
   storeImages: Map<string, string>
   /** Vendor product id → the shop's own description and features, kept apart from the catalog default. */
   productText: Map<string, { description?: string; features?: Row }>
@@ -410,12 +410,12 @@ export function setDemoProductImage(productId: string, url: string) {
   state.productImages.set(productId, url)
 }
 
-/** In-memory store logo (`logo`) or home banner (`banner`) for one vendor in Demo mode. */
-export function demoStoreImage(vendorId: string, kind: 'logo' | 'banner'): string | null {
+/** In-memory store logo (`logo`), home banner (`banner`) or UPI QR (`upiQr`) for one vendor in Demo mode. */
+export function demoStoreImage(vendorId: string, kind: 'logo' | 'banner' | 'upiQr'): string | null {
   return state.storeImages.get(`${vendorId}:${kind}`) ?? null
 }
 
-export function setDemoStoreImage(vendorId: string, kind: 'logo' | 'banner', url: string) {
+export function setDemoStoreImage(vendorId: string, kind: 'logo' | 'banner' | 'upiQr', url: string) {
   state.storeImages.set(`${vendorId}:${kind}`, url)
 }
 

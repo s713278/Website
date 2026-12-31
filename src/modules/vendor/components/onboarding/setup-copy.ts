@@ -12,6 +12,9 @@ export type SetupCopy = {
   storePickup: string
   /** What happens to typed payment details, or `null` to say nothing. */
   paymentDetailsNote: string | null
+  /** Draft wording for a chosen UPI QR. */
+  upiQrNote: string
+  savedUpiQrLoadFailed: string
   /** A saved bank transfer, which setup does not offer but a managed save keeps. A vendor's setup never holds one. */
   paymentKept: (method: string, isDefault: boolean) => string
   taglineInUse: (tagline: string) => string
@@ -31,6 +34,8 @@ const VENDOR_COPY: SetupCopy = {
   sizeLimitReached: 'You’ve reached your plan’s limit, counting sizes already saved to your store.',
   storePickup: 'Customers collect from your store.',
   paymentDetailsNote: 'Payment details stay only in this tab during prototype mode.',
+  upiQrNote: 'The chosen QR is a draft in this tab until Continue or Save payments. Customers will scan the saved QR at checkout. MithraDirect does not collect the payment.',
+  savedUpiQrLoadFailed: 'Could not load your saved QR. You can still edit the UPI ID.',
   paymentKept: (method, isDefault) => `Your ${method} is kept${isDefault ? ' as your default' : ''} and can’t be changed here.`,
   taglineInUse: (tagline) => `“${tagline}” is your tagline`,
   logoFit: 'Your whole logo fits inside the square.',

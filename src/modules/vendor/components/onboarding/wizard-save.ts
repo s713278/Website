@@ -18,6 +18,7 @@ import { checkoutWriteInput, isAccountStep, stepSnapshot, type SavedBaselines } 
 import { catalogDependencyGaps, stepAfterCatalogSave, stepsNeedingAttention } from '../../lib/onboarding-catalog-dependencies'
 import { savedCatalogAfterSave, stepSaveDraft } from '../../lib/onboarding-saved-catalog'
 import { ImageSaveError } from '../../lib/onboarding-images'
+import { savePendingUpiQr, UpiQrSaveError } from '../../lib/onboarding-upi-qr'
 import { normalizeDraftSlug } from '../../lib/onboarding-validation'
 import { loadVendorContext } from '../../lib/vendor-context-cache'
 import { useOnboardingStore } from '../../store/onboarding-store'
@@ -262,7 +263,8 @@ export function createCatalogContinue({
     if (!inPlace && writesReachAccount(draft.catalogSource) && access.state === 'ready') {
       entryRef.current?.prefetchStep(nextStep)
     }
-    const hasPendingImages = step === 9 && Boolean(runtime.logoFile || runtime.bannerFile)
+    const hasPendingImages = (step === 9 && Boolean(runtime.logoFile || runtime.bannerFile))
+      || (step === 8 && Boolean(runtime.upiQrFile))
     // Sending a type another device already saved would move the account's progress back.
     const nothingToWrite = savedAndUnchanged(state, step) || (step === 3 && typeSaved)
     const reachesAccount =
@@ -302,6 +304,10 @@ export function createCatalogContinue({
               setOnboardingResource(access.vendorId, kind, url)
               entryRef.current?.recordImage(kind, url)
             },
+            onUploadedQr: (file, url) => {
+              if (!persistenceIsCurrent()) return
+              useOnboardingStore.getState().recordUploadedUpiQr(file, url)
+            },
           })
           // This step is now on the account, so a cached read from before it is stale. The
           // open wizard keeps what it holds: the draft is now the account copy.
@@ -331,6 +337,10 @@ export function createCatalogContinue({
               : latest.runtime.bannerFile === runtime.bannerFile))
           return
         }
+        if (error instanceof UpiQrSaveError) {
+          showIssues(error.issues, (latest) => error.issues.filter(() => latest.runtime.upiQrFile === runtime.upiQrFile))
+          return
+        }
         showIssues([
           {
             step,
@@ -344,7 +354,20 @@ export function createCatalogContinue({
       }
     } else if (!reachesAccount) {
       // Demo mode simulates the save, so the step's input counts as saved here too.
-      recordSavedStep(step, { draft, runtime })
+      if (step === 8 && runtime.upiQrFile) {
+        try {
+          await savePendingUpiQr(access.state === 'ready' ? access.vendorId : 'demo', draft, runtime, {
+            onUploadedQr: (file, url) => useOnboardingStore.getState().recordUploadedUpiQr(file, url),
+          })
+        } catch (error) {
+          if (error instanceof UpiQrSaveError) {
+            showIssues(error.issues, (latest) => error.issues.filter(() => latest.runtime.upiQrFile === runtime.upiQrFile))
+            return
+          }
+          throw error
+        }
+      }
+      recordSavedStep(step, { draft, runtime: useOnboardingStore.getState().runtime })
     }
 
     completeStep(step, nextStep)

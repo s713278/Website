@@ -120,7 +120,7 @@ export function WizardStepContent({
             ) : null}
             {currentStep === 6 && catalogUnlocked ? <SkuStep issues={issues} markMissing={attentionSteps.includes(6)} /> : null}
             {currentStep === 7 && catalogUnlocked ? <DeliveryStep issues={issues} /> : null}
-            {currentStep === 8 && catalogUnlocked ? <PaymentStep issues={issues} /> : null}
+            {currentStep === 8 && catalogUnlocked ? <PaymentStep issues={issues} vendorId={access.state === 'ready' ? access.vendorId : null} savesReachStore={writesReachAccount(catalogSource)} /> : null}
             {currentStep === 9 && catalogUnlocked ? <StorefrontStep issues={issues} savesInPlace={stepSavesInPlace} imageStates={writesReachAccount(catalogSource) ? { logo: loadView.resources.logo, banner: loadView.resources.banner } : undefined} onRetryImage={submittedStepIsReadOnly(9, storeIsSubmitted, storeIsApproved) ? undefined : (kind) => entryRef.current?.retryImage(kind)} /> : null}
             {currentStep === 10 && catalogUnlocked ? <ReviewStep issues={issues} onGoToStep={onGoToStep} submitsToAccount={submitsToAccount} /> : null}
           </> : null}

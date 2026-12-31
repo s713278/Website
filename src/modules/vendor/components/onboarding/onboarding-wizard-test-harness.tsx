@@ -82,6 +82,7 @@ export function installWizardTestHooks() {
     })
     useAuthStore.getState().setHydrated(true)
     vi.spyOn(vendorImagesService, 'getImage').mockResolvedValue(null)
+    vi.spyOn(vendorImagesService, 'getUpiQr').mockResolvedValue(null)
     vi.spyOn(vendorOnboardingService, 'getStorefrontSettings').mockResolvedValue(savedSettings())
     vi.spyOn(vendorOnboardingService, 'getVendorProfile').mockResolvedValue({
       businessName: 'Test Store', businessType: 'Beverages', businessTypeId: 7, contactNumber: '',
