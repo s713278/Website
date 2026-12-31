@@ -30,11 +30,11 @@ export function DeliveryAddressCard({
       ) : null}
     </div>
   ) : (
-    <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/80 px-5 py-8 text-center">
+    <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/80 px-4 py-4 text-center sm:py-5">
       <p className="text-sm text-slate-600">Add your delivery address</p>
       <Button
         type="button"
-        className="mt-4 rounded-xl bg-[var(--store-theme,var(--md-green-800))] px-6 text-white hover:opacity-90"
+        className="mt-3 rounded-xl bg-[var(--store-theme,var(--md-green-800))] px-6 text-white hover:opacity-90"
         onClick={onAddAddress}
       >
         Add address
