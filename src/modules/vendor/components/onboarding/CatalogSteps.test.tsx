@@ -148,6 +148,102 @@ describe('catalog step reference images', () => {
   })
 })
 
+describe('resumed selections take the artwork the account did not send', () => {
+  const art = (name: string) => `https://cdn.example.test/resumed/${name}`
+  const category = (id: number, icon: string | null, imageUrl: string | null) =>
+    ({ id, businessTypeId: 45, name: `Category ${id}`, description: null, icon, imageUrl, displayOrder: id })
+  const product = (id: number, icon: string | null = null, imageUrl: string | null = null) =>
+    ({ id, name: `Item ${id}`, description: null, icon, imageUrl, measurementId: null, measurementName: 'COUNT' })
+  const card = (name: string) => screen.getByRole('button', { name: new RegExp(name) })
+  const source = (name: string) => card(name).querySelector('img')?.getAttribute('src')
+  const cardNames = (pattern: RegExp) =>
+    screen.getAllByRole('button', { name: pattern }).map((item) => item.textContent?.match(pattern)?.[0])
+
+  /** Steps through icon, image_path and the bundled fallback as each fails to load. */
+  async function expectSources(name: string, sources: string[]) {
+    for (const [index, expected] of sources.entries()) {
+      await waitFor(() => expect(source(name)).toBe(expected))
+      if (index < sources.length - 1) fireEvent.error(card(name).querySelector('img')!)
+    }
+  }
+
+  function resumeProducts(products: Array<ReturnType<typeof product>>) {
+    setCatalogDraft(46, [{ id: 460, businessTypeId: 46, name: 'Bakery', description: null, imageUrl: null, displayOrder: 1 }])
+    useOnboardingStore.getState().updateDraft((current) => ({
+      ...current,
+      products: products.map((item) => ({ ...item, measurementName: null, categoryId: 460 })),
+    }), 5)
+  }
+
+  const page = <T,>(items: T[], pageNumber = 0, lastPage = true) =>
+    ({ items, pageNumber, pageSize: ONBOARDING_CONFIG.productPageSize, totalElements: items.length, totalPages: lastPage ? pageNumber + 1 : pageNumber + 2, lastPage })
+
+  it('shows a saved category’s loaded artwork, still first, without touching the draft', async () => {
+    vi.spyOn(vendorOnboardingService, 'getCategories').mockResolvedValue(page([
+      category(4502, art('other.svg'), null),
+      category(4501, art('saved.svg'), art('saved.jpg')),
+    ]))
+    setCatalogDraft(45, [category(4501, null, null)])
+    const draft = useOnboardingStore.getState().draft
+
+    render(<CategoryStep issues={[]} confirm={() => undefined} />)
+    await screen.findByRole('button', { name: /Category 4502/ })
+
+    expect(cardNames(/Category \d+/)).toEqual(['Category 4501', 'Category 4502'])
+    expect(card('Category 4501').getAttribute('aria-pressed')).toBe('true')
+    expect(source('Category 4502')).toBe(art('other.svg'))
+    await expectSources('Category 4501', [art('saved.svg'), art('saved.jpg'), categoryFallbackImage])
+    expect(useOnboardingStore.getState().draft).toBe(draft)
+  })
+
+  it('shows a saved product’s loaded artwork, still first, without touching the draft', async () => {
+    vi.spyOn(vendorOnboardingService, 'getProductsByCategory').mockResolvedValue(page([
+      product(4602, art('other.svg')),
+      product(4601, art('saved.svg'), art('saved.jpg')),
+    ]))
+    resumeProducts([product(4601)])
+    const draft = useOnboardingStore.getState().draft
+
+    render(<ProductStep issues={[]} confirm={() => undefined} />)
+    await screen.findByRole('button', { name: /Item 4602/ })
+
+    expect(cardNames(/Item \d+/)).toEqual(['Item 4601', 'Item 4602'])
+    expect(source('Item 4602')).toBe(art('other.svg'))
+    await expectSources('Item 4601', [art('saved.svg'), art('saved.jpg'), productFallbackImage])
+    expect(useOnboardingStore.getState().draft).toBe(draft)
+  })
+
+  it('keeps the account’s product photo when the platform entry has none', async () => {
+    vi.spyOn(vendorOnboardingService, 'getProductsByCategory').mockResolvedValue(page([product(4611)]))
+    resumeProducts([product(4611, null, art('vendor.jpg'))])
+
+    render(<ProductStep issues={[]} confirm={() => undefined} />)
+    await screen.findByRole('button', { name: /Item 4611/ })
+
+    await expectSources('Item 4611', [art('vendor.jpg'), productFallbackImage])
+  })
+
+  it('shows a later page’s saved product from the draft, or once its page arrives', async () => {
+    const size = ONBOARDING_CONFIG.productPageSize
+    const read = vi.spyOn(vendorOnboardingService, 'getProductsByCategory')
+      .mockResolvedValueOnce(page(Array.from({ length: size }, (_, index) => product(4620 + index)), 0, false))
+      .mockResolvedValueOnce(page([product(4698), product(4699, art('later.svg'))], 1))
+    resumeProducts([product(4698, null, art('vendor.jpg')), product(4699)])
+
+    render(<ProductStep issues={[]} confirm={() => undefined} />)
+    await screen.findByRole('button', { name: /Item 4620/ })
+
+    expect(source('Item 4698')).toBe(art('vendor.jpg'))
+    expect(source('Item 4699')).toBe(productFallbackImage)
+    expect(read).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Show more products' }))
+    await waitFor(() => expect(source('Item 4699')).toBe(art('later.svg')))
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(source('Item 4698')).toBe(art('vendor.jpg'))
+    expect(cardNames(/Item \d+/).slice(0, 2)).toEqual(['Item 4698', 'Item 4699'])
+  })
+})
+
 describe('product step messages', () => {
   const product = (id: number, name: string) => ({
     id, name, description: null, icon: null, imageUrl: null, measurementId: null, measurementName: 'COUNT',
@@ -343,6 +439,31 @@ describe('business step icons', () => {
 
     const card = await screen.findByRole('button', { name: /Business 5402$/ })
     expect(card.querySelector('img')?.getAttribute('src')).toBe(icon)
+  })
+
+  it('gives a saved type on a later page its icon once that page arrives', async () => {
+    const icon = 'https://cdn.example.test/business/later.svg'
+    vi.spyOn(vendorOnboardingService, 'getBusinessTypes')
+      .mockResolvedValueOnce({
+        items: [{ id: 5411, name: 'Business 5411', icon: null, displayOrder: 1 }],
+        pageNumber: 0, pageSize: 9, totalElements: 2, totalPages: 2, lastPage: false,
+      })
+      .mockResolvedValueOnce({
+        items: [{ id: 5412, name: 'Business 5412', icon, displayOrder: 2 }],
+        pageNumber: 1, pageSize: 9, totalElements: 2, totalPages: 2, lastPage: true,
+      })
+    useOnboardingStore.getState().updateDraft((current) => ({
+      ...current,
+      catalogSource: 'account',
+      business: { ...current.business, businessType: { id: 5412, name: 'Business 5412', icon: null, displayOrder: null } },
+    }), 3)
+    render(<BusinessStep issues={[]} />)
+
+    const saved = await screen.findByRole('button', { name: /Business 5412$/ })
+    expect(saved.querySelector('img')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show more business types' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Business 5412$/ })
+      .querySelector('img')?.getAttribute('src')).toBe(icon))
   })
 })
 

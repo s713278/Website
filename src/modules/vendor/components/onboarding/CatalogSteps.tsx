@@ -22,7 +22,7 @@ import {
 } from '../../hooks/use-onboarding-catalog'
 import { useSingleOpen } from '../../hooks/use-single-open'
 import { useSavedCatalog } from '../../hooks/use-saved-catalog'
-import { appendMissingReferenceItems } from '../../lib/onboarding-catalog-cache'
+import { appendMissingReferenceItems, fillReferenceGaps } from '../../lib/onboarding-catalog-cache'
 import { categoriesWithoutProducts } from '../../lib/onboarding-catalog-dependencies'
 import { measurementLabel, productMeasurementSummary } from '../../lib/onboarding-measurement'
 import { isPendingId } from '../../lib/onboarding-pending-id'
@@ -64,9 +64,10 @@ function catalogChoiceState(
  * no loaded page holds (an authored entry) leads, newest first, so it shows at once however many
  * choices were already saved. What the vendor had already chosen when the list mounted follows
  * and keeps its place, so a saved choice shows without paging and never jumps when its own page
- * arrives. A ticked card from a loaded page stays where it is. Show more reveals the next set,
- * reading the next page only when the loaded items run short; that set then shows whole once
- * the read ends.
+ * arrives; what it lacks (a resumed choice has no description or measurement name, and may have no
+ * artwork) is then filled from the loaded entry, for display only. A ticked card from a loaded
+ * page stays where it is. Show more reveals the next set, reading the next page only when the
+ * loaded items run short; that set then shows whole once the read ends.
  */
 function useCatalogSets<T extends { id: number }>({ items, chosen, size, lastPage, loadingMore, loadMore, resetKey, matches, endFocusRef }: {
   items: T[]
@@ -88,7 +89,7 @@ function useCatalogSets<T extends { id: number }>({ items, chosen, size, lastPag
   if (focusAt && focusAt.key !== resetKey) setFocusAt(null)
   const chosenIds = new Set(chosen.map((item) => item.id))
   // A dropped pending entry no longer exists anywhere, so it leaves; a real reference stays.
-  const pinned = leading.filter((item) => !isPendingId(item.id) || chosenIds.has(item.id))
+  const pinned = fillReferenceGaps(leading.filter((item) => !isPendingId(item.id) || chosenIds.has(item.id)), items)
   const itemIds = new Set(items.map((item) => item.id))
   const leadingIds = new Set(leading.map((item) => item.id))
   const added = chosen.filter((item) => !itemIds.has(item.id) && !leadingIds.has(item.id)).reverse()
@@ -247,7 +248,7 @@ export function BusinessStep({ issues, onUseSample: offerSample, readOnly = fals
   const references = useBusinessTypeReferences(draft.catalogSource)
   const firstLoad = useFirstLoad(references.loading || Boolean(references.error))
   const selected = draft.business.businessType
-  const listed = new Map(references.items.map((item) => [item.id, item]))
+  const listed = new Set(references.items.map((item) => item.id))
   const sets = useCatalogSets({
     items: references.items,
     chosen: selected ? [selected] : [],
@@ -331,21 +332,17 @@ export function BusinessStep({ issues, onUseSample: offerSample, readOnly = fals
             {listLoading ? <PageLoader label="Loading business types" /> : null}
             {items.length ? (
               <div className={cn(choiceGrid, listLoading && 'mt-3')}>
-                {items.map((item, index) => {
-                  // A saved type built from the vendor record carries no icon; the list's copy does.
-                  const icon = listed.get(item.id)?.icon ?? item.icon
-                  return (
-                    <ChoiceCard
-                      key={item.id}
-                      autoFocus={index === sets.focusIndex}
-                      selected={selected?.id === item.id}
-                      inactive={readOnly && selected?.id !== item.id}
-                      title={item.name}
-                      leading={<BusinessTypeIcon key={icon ?? `fallback-${item.id}`} src={icon} />}
-                      onClick={() => chooseBusinessType(item)}
-                    />
-                  )
-                })}
+                {items.map((item, index) => (
+                  <ChoiceCard
+                    key={item.id}
+                    autoFocus={index === sets.focusIndex}
+                    selected={selected?.id === item.id}
+                    inactive={readOnly && selected?.id !== item.id}
+                    title={item.name}
+                    leading={<BusinessTypeIcon key={item.icon ?? `fallback-${item.id}`} src={item.icon} />}
+                    onClick={() => chooseBusinessType(item)}
+                  />
+                ))}
               </div>
             ) : null}
             {references.loadingMore && !references.searchPending ? (

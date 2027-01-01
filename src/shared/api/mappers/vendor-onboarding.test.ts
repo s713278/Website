@@ -19,6 +19,8 @@ import {
   type CheckoutDeliveryInput,
   type CheckoutPaymentInput,
   type StorefrontConfigInput,
+  mapVendorCategories,
+  mapVendorProducts,
 } from './vendor-onboarding'
 import { createEmptyOnboardingDraft, createEmptyRuntimeState } from '@/modules/vendor/data/onboarding-defaults'
 
@@ -61,6 +63,29 @@ describe('catalog reference images', () => {
         last_page: true,
       },
     }).items[0]).toEqual(expect.objectContaining({ icon: productIcon, imageUrl: productImage }))
+  })
+})
+
+describe('vendor catalog artwork', () => {
+  const icon = 'https://cdn.example.test/vendor/icon.svg'
+  const image = 'https://cdn.example.test/vendor/image.jpg'
+
+  it('keeps both icon and image_path of assigned categories, and null when absent', () => {
+    const [withArtwork, bare] = mapVendorCategories({ data: [
+      { id: 501, ref_id: 10, name: 'Juices', icon, image_path: image },
+      { id: 502, ref_id: 11, name: 'Pickles' },
+    ] })
+    expect(withArtwork).toMatchObject({ icon, imageUrl: image })
+    expect(bare).toMatchObject({ icon: null, imageUrl: null })
+  })
+
+  it('keeps both icon and image_path of assigned products, and null when absent', () => {
+    const [withArtwork, bare] = mapVendorProducts({ data: [
+      { id: 900, ref_id: 31, category_id: 10, name: 'Orange Juice', measurement_id: 2, icon, image_path: image },
+      { id: 901, ref_id: 32, category_id: 10, name: 'Lime Juice', measurement_id: 2 },
+    ] })
+    expect(withArtwork).toMatchObject({ icon, imageUrl: image })
+    expect(bare).toMatchObject({ icon: null, imageUrl: null })
   })
 })
 

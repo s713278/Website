@@ -283,10 +283,12 @@ function selectedProducts(products: VendorProductRef[]): SelectedProduct[] {
   return products.map((product) => ({
     id: product.platformProductId,
     name: product.name,
-    // The vendor-scoped read carries no description, image or measurement name; the
-    // reference catalog owns those and Step 5 re-fetches it when the vendor opens it.
+    // The vendor-scoped read carries artwork but no description or measurement name; the
+    // reference catalog owns those, and Step 5 fills them in for display without editing
+    // the draft.
     description: null,
-    imageUrl: null,
+    icon: product.icon ?? null,
+    imageUrl: product.imageUrl ?? null,
     measurementId: product.measurementId,
     measurementName: null,
     categoryId: product.platformCategoryId,
@@ -563,6 +565,7 @@ export function applyCategories(
     categories: categories.map((category) => ({
       id: category.platformCategoryId,
       name: category.name,
+      icon: category.icon ?? null,
       imageUrl: category.imageUrl,
       // Categories belong to no business type.
       businessTypeId: null,
