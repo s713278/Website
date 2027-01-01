@@ -136,9 +136,9 @@ describe('MarketingHeader for a signed-in vendor', () => {
     renderHeader('/stores')
 
     for (const [name, href] of [
-      ['About Us', '/#about'],
-      ['Features', '/#features'],
-      ['Pricing', '/#pricing'],
+      ['About Us', '/about'],
+      ['Features', '/features'],
+      ['Pricing', '/pricing'],
     ] as const) {
       const links = screen.getAllByRole('link', { name })
       expect(links.length).toBeGreaterThan(0)

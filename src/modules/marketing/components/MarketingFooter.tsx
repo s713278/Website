@@ -13,16 +13,17 @@ const footerGroups: { title: string; links: FooterLink[] }[] = [
       // Hidden for the first production phase. Rename the label (e.g. 'Browse Stores') before restoring.
       // { label: 'Demo Storefront', href: '/stores' },
       { label: 'Demo Stores', href: '/demo-stores' },
-      { label: 'Features', href: '#features' },
-      { label: 'Pricing', href: '#pricing' },
+      { label: 'Features', href: '/features' },
+      { label: 'Pricing', href: '/pricing' },
     ],
   },
   {
     title: 'Company',
     links: [
-      { label: 'About Us', href: '#about' },
-      { label: 'Stories', href: '#testimonials' },
-      { label: 'Why MithraDirect', href: '#comparison' },
+      { label: 'About Us', href: '/about' },
+      { label: 'Sample Stores', href: '#sample-stores' },
+      { label: 'FAQ', href: '/faq' },
+      { label: 'Contact', href: '/contact' },
       { label: 'Partner With Us', href: 'mailto:mithradirect@gmail.com' },
     ],
   },
@@ -85,8 +86,7 @@ export function MarketingFooter({ onOpenSupport }: { onOpenSupport: (opener: HTM
               />
             </Link>
             <p className="mt-3 max-w-72 leading-6 text-pretty">
-              India’s hyperlocal commerce platform for neighbourhood businesses — Instagram ready,
-              WhatsApp first, zero commission.
+              Your own online store and local marketplace for neighbourhood businesses in Telangana.
             </p>
             <ul className="mt-4 flex gap-2.5">
               {socials.map(({ label, href, Logo }) => (

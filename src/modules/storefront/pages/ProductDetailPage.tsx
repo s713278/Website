@@ -10,6 +10,9 @@ import type { Product } from '@/modules/storefront/types'
 import { StoreSubscriptionNotice } from '@/modules/storefront/components/StoreSubscriptionNotice'
 import { isStoreClosedForSubscription } from '@/modules/storefront/lib/store-subscription'
 import { getErrorMessage, getStorefrontProduct, isApiError } from '@/shared/api'
+import { Seo } from '@/shared/seo/Seo'
+import { notFoundMetadata } from '@/shared/seo/metadata'
+import { seoFromProduct } from '@/shared/seo/store-seo'
 
 export function ProductDetailPage() {
   const { storeId = '', productId = '' } = useParams()
@@ -92,6 +95,12 @@ export function ProductDetailPage() {
   const error = shopClosed ? storeError : storeError || productError
 
   return (
+    <>
+      {store && product ? (
+        <Seo document={seoFromProduct(store, product, storeId)} />
+      ) : !loading ? (
+        <Seo document={{ ...notFoundMetadata(), title: 'Product unavailable | MithraDirect' }} />
+      ) : null}
     <StorePageStates
       storeId={storeId}
       onRetry={() => {
@@ -119,5 +128,6 @@ export function ProductDetailPage() {
         />
       ) : null}
     </StorePageStates>
+    </>
   )
 }

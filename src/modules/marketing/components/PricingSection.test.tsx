@@ -44,7 +44,7 @@ describe('PricingSection', () => {
     const section = container.querySelector('section#pricing')
     expect(section).not.toBeNull()
     expect(section?.classList.contains('scroll-mt-24')).toBe(true)
-    expect(screen.getByText(/Put your shop online, share it with customers, and manage orders from one place/)).toBeTruthy()
+    expect(screen.getByText(/Put your shop online, share it with customers, and see orders from one place/)).toBeTruthy()
     expect(screen.getByText(/Start with a 14-day free trial, then pay one flat monthly price\./)).toBeTruthy()
     expect(screen.getByRole('heading', { level: 3, name: 'What’s included' })).toBeTruthy()
     expect(screen.getByText(/charges no commission on sales/)).toBeTruthy()

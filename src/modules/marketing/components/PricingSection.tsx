@@ -224,7 +224,7 @@ export function PricingSection() {
           }
           copy={
             <>
-              Put your shop online, share it with customers, and manage orders from one place.{' '}
+              Put your shop online, share it with customers, and see orders from one place.{' '}
               <br className="hidden md:inline" />
               Start with a {starterPlan.trialDays}-day free trial, then pay one flat monthly price.
             </>

@@ -29,7 +29,7 @@ export const starterPlan: StarterPlan = {
   originalPrice: 899,
   approxDailyPrice: 13,
   trialDays: 14,
-  cta: 'Start Your 14-Day Free Trial',
+  cta: 'Start Your Free Store',
   to: '/onboarding',
   highlights: [
     '0% MithraDirect sales commission*',
@@ -58,13 +58,13 @@ export const starterFeatureGroups: StarterFeatureGroup[] = [
     id: 'channels',
     title: 'Share and take orders',
     copy: 'Help customers find your store through the channels they already use.',
-    features: ['WhatsApp ordering and order notifications', 'Share your store on Instagram and Facebook'],
+    features: ['WhatsApp ordering from your store', 'Share your store on Instagram and Facebook'],
   },
   {
     id: 'catalog',
     title: 'Manage products and orders',
     copy: 'Keep your catalogue, pricing, and order information organized.',
-    features: ['Product catalogue and SKU pricing', 'Product availability and images', 'Order management in one place'],
+    features: ['Product catalogue and size pricing', 'Show or hide sizes and product photos', 'See incoming orders in one place'],
   },
   {
     id: 'insights',

@@ -37,14 +37,24 @@ import { isStoreClosedForSubscription } from '@/modules/storefront/lib/store-sub
 import { canShopAsCustomer } from '@/app/router/role-home'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
 import { LoadingStatus } from '@/shared/components/LoadingStatus'
+import { Seo } from '@/shared/seo/Seo'
+import { notFoundMetadata } from '@/shared/seo/metadata'
+import { seoFromStore } from '@/shared/seo/store-seo'
 
 const SEARCH_DEBOUNCE_MS = 250
 
 export function StoreDetailPage() {
   const { storeId = 'r1' } = useParams()
   const { store, loading, error, availability, reload, wrapperRef } = useStorePage(storeId, { network: 'cache-first' })
+  const search = typeof window === 'undefined' ? '' : window.location.search
 
   return (
+    <>
+      {store ? (
+        <Seo document={seoFromStore(store, { search, storeId })} />
+      ) : !loading ? (
+        <Seo document={{ ...notFoundMetadata(), title: 'Store not found | MithraDirect' }} />
+      ) : null}
     <StorePageStates
       storeId={storeId}
       onRetry={reload}
@@ -66,6 +76,7 @@ export function StoreDetailPage() {
         <StoreHome store={store} />
       ) : null}
     </StorePageStates>
+    </>
   )
 }
 
