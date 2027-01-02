@@ -1,6 +1,10 @@
-import { BuildingIcon, CheckCircle2Icon, CircleAlertIcon, ClockIcon, DatabaseIcon, InfoIcon, StoreIcon, UserXIcon } from 'lucide-react'
+import { BuildingIcon, CheckCircle2Icon, ClockIcon, DatabaseIcon, StoreIcon, UserXIcon } from 'lucide-react'
 import { Button } from '@/shared/components/ui'
 import type { OnboardingAccess } from '../../lib/onboarding-access'
+import { Hint } from './StepPrimitives'
+
+/** The 36px small button, with its hit area extended past 44px. */
+const smallButtonHitArea = 'relative before:absolute before:inset-x-0 before:-inset-y-1.5'
 
 type AccessNoticeProps = {
   access: OnboardingAccess
@@ -18,10 +22,11 @@ function Shell({
   children: React.ReactNode
 }) {
   return (
-    <div className="mx-auto max-w-lg rounded-xl border border-[var(--ob-line)] bg-[var(--ob-canvas)] p-6">
+    <div className="mx-auto max-w-lg rounded-xl border border-[var(--ob-line)] bg-[var(--ob-sheet)] p-6 shadow-[0_1px_2px_rgba(16,36,29,0.05)]">
       <div className="flex gap-3.5">
-        <span className="mt-0.5 shrink-0 text-[var(--ob-ink-soft)]" aria-hidden="true">{icon}</span>
-        <div className="space-y-2.5">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--ob-canvas)] text-[var(--ob-ink-soft)]" aria-hidden="true">{icon}</span>
+        {/* The top padding centres a one-line title on the 40px icon tile. */}
+        <div className="min-w-0 space-y-2.5 pt-1.5">
           <h3 className="font-display text-lg font-semibold tracking-[-0.02em] text-[var(--ob-ink)]">{title}</h3>
           {children}
         </div>
@@ -44,7 +49,7 @@ export function AccessNotice({ access, onSelectVendor, onSignOut }: AccessNotice
           The number you verified is registered, but it does not have vendor access. Sign in with a
           vendor number to continue setting up a store.
         </p>
-        <Button variant="outline" size="sm" onClick={onSignOut}>Start over</Button>
+        <Button variant="outline" size="sm" className={smallButtonHitArea} onClick={onSignOut}>Start over</Button>
       </Shell>
     )
   }
@@ -60,7 +65,7 @@ export function AccessNotice({ access, onSelectVendor, onSignOut }: AccessNotice
           Everything you have entered stays saved in this browser as long as you stay signed in.
           Please contact MithraDirect support to have your store created, then return here.
         </p>
-        <Button variant="outline" size="sm" onClick={onSignOut}>Start over</Button>
+        <Button variant="outline" size="sm" className={smallButtonHitArea} onClick={onSignOut}>Start over</Button>
       </Shell>
     )
   }
@@ -113,22 +118,15 @@ export function StepNotice({
   /** Neutral information, amber restrictions/cautions, or red failures. */
   tone?: 'info' | 'warning' | 'error'
 }) {
-  const Icon = tone === 'info' ? InfoIcon : CircleAlertIcon
   return (
-    <div
+    <Hint
       role={tone === 'error' ? 'alert' : 'status'}
-      className={tone === 'info'
-        ? 'flex gap-2.5 rounded-lg border-l-2 border-l-[var(--ob-line)] bg-[var(--ob-canvas)] py-2.5 pr-3 pl-3 text-sm leading-5'
-        : tone === 'error'
-          ? 'flex gap-2.5 rounded-lg border-l-2 border-l-destructive bg-destructive/10 py-2.5 pr-3 pl-3 text-sm leading-5'
-          : 'flex gap-2.5 rounded-lg border-l-2 border-l-amber-500 bg-amber-50 py-2.5 pr-3 pl-3 text-sm leading-5 dark:bg-amber-950/35'}
+      tone={tone === 'info' ? 'neutral' : tone}
+      // A notice is the step's state rather than an aside, so its neutral text is full ink.
+      className={tone === 'info' ? 'text-[var(--ob-ink)]' : undefined}
     >
-      <Icon
-        className={tone === 'info' ? 'mt-0.5 size-4 shrink-0 text-[var(--ob-ink-soft)]' : tone === 'error' ? 'mt-0.5 size-4 shrink-0 text-destructive' : 'mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300'}
-        aria-hidden="true"
-      />
-      <p className={tone === 'info' ? 'text-[var(--ob-ink)]' : tone === 'error' ? 'text-destructive' : 'text-amber-900 dark:text-amber-100'}>{message}</p>
-    </div>
+      <p>{message}</p>
+    </Hint>
   )
 }
 
@@ -149,28 +147,32 @@ export function OnboardingStatus({
         label: 'Demo mode',
         detail: 'Changes stay in this browser.',
         Icon: DatabaseIcon,
-        iconClassName: 'text-amber-700 dark:text-amber-300',
+        pillClassName: 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200',
       }
     : approved
       ? {
           label: 'Approved',
           detail: 'You can add to your catalog, edit sizes and update store details.',
           Icon: CheckCircle2Icon,
-          iconClassName: 'text-[var(--ob-brand)]',
+          pillClassName: 'bg-[var(--ob-brand-soft)] text-[var(--ob-brand-ink)]',
         }
       : {
           label: 'Under review',
           detail: 'You can still add categories and products.',
           Icon: ClockIcon,
-          iconClassName: 'text-[var(--ob-brand)]',
+          pillClassName: 'bg-[var(--ob-brand-soft)] text-[var(--ob-brand-ink)]',
         }
 
-  const { Icon, iconClassName } = status
+  const { Icon, pillClassName } = status
 
   return (
-    <div role="status" className="flex w-full items-center gap-2 py-2 text-xs leading-5 text-[var(--ob-ink-soft)]">
-      <Icon className={`size-3.5 shrink-0 ${iconClassName}`} aria-hidden="true" />
-      <p><span className="font-semibold text-[var(--ob-ink)]">{status.label}</span><span aria-hidden="true"> · </span>{status.detail}</p>
+    // Top-aligned, so the pill stays with the first line when the detail wraps on a phone.
+    <div role="status" className="flex w-full items-start gap-2 py-1 text-xs leading-5 text-[var(--ob-ink-soft)]">
+      <span className={`inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 font-semibold ${pillClassName}`}>
+        <Icon className="size-3 shrink-0" aria-hidden="true" />
+        <span>{status.label}</span>
+      </span>
+      <p className="min-w-0">{status.detail}</p>
     </div>
   )
 }

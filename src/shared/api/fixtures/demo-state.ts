@@ -222,15 +222,18 @@ export function addDemoSize(
   })
 }
 
-export function addDemoCategory(catalog: DemoCatalog, category: { id: number; name: string; image_path: string | null }) {
+export function addDemoCategory(
+  catalog: DemoCatalog,
+  category: { id: number; name: string; icon?: string | null; image_path: string | null },
+) {
   catalog.categories.push({
-    id: catalog.nextId++, ref_id: category.id, name: category.name, image_path: category.image_path,
+    id: catalog.nextId++, ref_id: category.id, name: category.name, icon: category.icon, image_path: category.image_path,
   })
 }
 
 export function addDemoProduct(
   catalog: DemoCatalog,
-  product: { id: number; name: string; category_id: number; measurement_id: number },
+  product: { id: number; name: string; category_id: number; measurement_id: number; image_path: string | null },
 ): Row {
   const row = {
     id: catalog.nextId++,
@@ -238,6 +241,7 @@ export function addDemoProduct(
     name: product.name,
     category_id: product.category_id,
     measurement_id: product.measurement_id,
+    image_path: product.image_path,
   }
   catalog.products.push(row)
   return row

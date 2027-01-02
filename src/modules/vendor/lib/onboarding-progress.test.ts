@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { createEmptyOnboardingDraft, createEmptyRuntimeState } from '../data/onboarding-defaults'
+import { ONBOARDING_THEME_PRESETS as THEME_PRESETS, storefrontPatchForPreset } from '../data/onboarding-theme-presets'
 import type { OnboardingStep } from '../types/onboarding'
 import {
+  canDiscardStep9,
+  changedStep9Labels,
   checkoutWriteInput,
   completedBefore,
+  formatStep9Labels,
   draftMatchesBaseline,
   pendingEditIssues,
   pendingSteps,
@@ -155,5 +159,96 @@ describe('checkoutWriteInput', () => {
   it('is unknown until the other step’s saved values are', () => {
     expect(checkoutWriteInput(7, pending, typed, { 7: saved[7] })).toBeNull()
     expect(checkoutWriteInput(8, pending, typed, { 8: saved[8] })).toBeNull()
+  })
+})
+
+const step9State = (patch: {
+  storefront?: Partial<typeof draft.storefront>
+  runtime?: Partial<typeof runtime>
+  businessName?: string
+  baseline?: boolean
+  editedSteps?: OnboardingStep[]
+  fieldEdits?: Record<string, { at: number; saved?: unknown }>
+} = {}) => ({
+  draft: {
+    ...draft,
+    business: { ...draft.business, businessName: patch.businessName ?? draft.business.businessName },
+    storefront: { ...draft.storefront, ...patch.storefront },
+  },
+  runtime: { ...runtime, ...patch.runtime },
+  editedSteps: patch.editedSteps ?? [],
+  fieldEdits: patch.fieldEdits ?? {},
+  savedBaselines: patch.baseline === false ? {} : { 9: stepSnapshot(9, draft, runtime) },
+})
+const file = () => new File(['x'], 'logo.png', { type: 'image/png' })
+
+describe('Step 9 in the Step 10 checklist', () => {
+  it('never blocks submission with unsaved Step 9 edits, while Steps 3-8 still do', () => {
+    expect(pendingEditIssues([7, 9]).map((item) => item.step)).toEqual([7])
+  })
+})
+
+describe('changedStep9Labels', () => {
+  it('names nothing while Step 9 matches its saved values', () => {
+    expect(changedStep9Labels(step9State())).toEqual([])
+  })
+
+  it('names each changed setting once, in a fixed order', () => {
+    expect(changedStep9Labels(step9State({
+      businessName: 'New name',
+      storefront: { storeName: 'New name', buttonShape: 'PILL', fontFamily: 'Poppins', themePreset: null, welcomeMessage: 'Hi', announcementBar: 'Sale' },
+      runtime: { orderWhatsapp: '9000000001' },
+    }))).toEqual(['Store name', 'Order WhatsApp', 'Font', 'Button shape', 'Messages'])
+  })
+
+  it('names a picked theme rather than the colors and font that came with it', () => {
+    const other = THEME_PRESETS.find((preset) => preset.id !== draft.storefront.themePreset)!
+    const picked = storefrontPatchForPreset(other)
+    expect(changedStep9Labels(step9State({ storefront: picked }))).toEqual(['Theme'])
+    expect(changedStep9Labels(step9State({ storefront: { ...picked, fontFamily: 'Nunito' } }))).toEqual(['Theme', 'Font'])
+  })
+
+  it('names chosen images', () => {
+    expect(changedStep9Labels(step9State({ runtime: { logoFile: file(), bannerFile: file() } }))).toEqual(['Logo', 'Banner'])
+  })
+
+  it('uses the recorded edits when no saved values are known', () => {
+    expect(changedStep9Labels(step9State({
+      baseline: false, editedSteps: [9], runtime: { logoFile: file() },
+      fieldEdits: { 'storefront.cardStyle': { at: 1 }, 'delivery.shipping': { at: 1 } },
+    }))).toEqual(['Card style', 'Logo'])
+  })
+
+  it('shortens a long list', () => {
+    expect(formatStep9Labels(['Font', 'Button shape'])).toBe('Font, Button shape')
+    expect(formatStep9Labels(['A', 'B', 'C', 'D', 'E'])).toBe('A, B, C +2 more')
+  })
+})
+
+describe('canDiscardStep9', () => {
+  const font = { fontFamily: 'Poppins' as const }
+
+  it('is false with nothing pending', () => {
+    expect(canDiscardStep9(step9State())).toBe(false)
+  })
+
+  it('is true against known saved values', () => {
+    expect(canDiscardStep9(step9State({ storefront: font }))).toBe(true)
+  })
+
+  it('is true without saved values when only images are pending, or every edit records its saved value', () => {
+    expect(canDiscardStep9(step9State({ baseline: false, runtime: { logoFile: file() } }))).toBe(true)
+    expect(canDiscardStep9(step9State({
+      baseline: false, editedSteps: [9], storefront: font, fieldEdits: { 'storefront.fontFamily': { at: 1, saved: 'Inter' } },
+    }))).toBe(true)
+  })
+
+  it('is false when a change cannot be restored without guessing', () => {
+    const edited = { baseline: false, editedSteps: [9] as OnboardingStep[], storefront: font }
+    expect(canDiscardStep9(step9State(edited))).toBe(false)
+    expect(canDiscardStep9(step9State({ ...edited, fieldEdits: { 'storefront.fontFamily': { at: 1 } } }))).toBe(false)
+    expect(canDiscardStep9(step9State({
+      ...edited, runtime: { orderWhatsapp: '9000000001' }, fieldEdits: { 'storefront.fontFamily': { at: 1, saved: 'Inter' } },
+    }))).toBe(false)
   })
 })

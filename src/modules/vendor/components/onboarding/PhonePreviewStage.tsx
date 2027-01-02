@@ -1,10 +1,8 @@
-import { useDeferredValue, useMemo } from 'react'
-import { StoreIcon } from 'lucide-react'
+import { useDeferredValue } from 'react'
 import { cn } from '@/lib/utils'
-import { phonePreviewAccountParts, type PhonePreviewAccountParts } from '../../lib/phone-preview-catalog'
-import { selectCatalogSource, useOnboardingStore } from '../../store/onboarding-store'
+import type { PhonePreviewAccountParts } from '../../lib/phone-preview-catalog'
+import { useOnboardingStore } from '../../store/onboarding-store'
 import { StorefrontPreview } from './StorefrontPreview'
-import { PreviewStats } from './PreviewStats'
 
 function LivePreviewPane({ accountParts }: { accountParts: PhonePreviewAccountParts }) {
   const draft = useOnboardingStore((state) => state.draft)
@@ -15,15 +13,7 @@ function LivePreviewPane({ accountParts }: { accountParts: PhonePreviewAccountPa
 }
 
 /** The bay where the shop takes shape: the storefront as a customer will see it. */
-export function PhonePreviewStage({ className, id, labelledBy }: { className?: string; id?: string; labelledBy?: string }) {
-  const catalogSource = useOnboardingStore(selectCatalogSource)
-  const catalogPreview = useOnboardingStore((state) => state.catalogPreview)
-  const loadedSteps = useOnboardingStore((state) => state.loadedSteps)
-  const editedSteps = useOnboardingStore((state) => state.editedSteps)
-  const accountParts = useMemo(
-    () => phonePreviewAccountParts({ catalogSource, catalogPreview, loadedSteps, editedSteps }),
-    [catalogSource, catalogPreview, loadedSteps, editedSteps],
-  )
+export function PhonePreviewStage({ accountParts, className, id, labelledBy }: { accountParts: PhonePreviewAccountParts; className?: string; id?: string; labelledBy?: string }) {
   return (
     <aside
       id={id}
@@ -32,12 +22,10 @@ export function PhonePreviewStage({ className, id, labelledBy }: { className?: s
       className={cn('onboarding-preview-stage relative min-h-0', className)}
       aria-label={labelledBy ? undefined : 'Storefront preview'}
     >
-      <div className="flex w-[var(--phone-w)] shrink-0 items-center justify-center gap-2 text-[var(--ob-ink-soft)]">
-        <StoreIcon className="size-3.5" aria-hidden="true" />
-        <span className="ob-eyebrow">Live preview</span>
+      <div className="flex w-[var(--phone-w)] shrink-0 justify-center">
+        <span className="ob-eyebrow leading-4 text-[var(--ob-ink-soft)]">Storefront preview</span>
       </div>
       <LivePreviewPane accountParts={accountParts} />
-      <PreviewStats className="shrink-0" accountParts={accountParts} />
     </aside>
   )
 }

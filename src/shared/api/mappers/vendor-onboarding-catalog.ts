@@ -25,6 +25,7 @@ export type VendorCategoryRef = {
   vendorCategoryId: number
   platformCategoryId: number
   name: string
+  icon?: string | null
   imageUrl: string | null
 }
 
@@ -33,6 +34,8 @@ export type VendorProductRef = {
   platformProductId: number
   platformCategoryId: number
   name: string
+  icon?: string | null
+  imageUrl?: string | null
   measurementId: number | null
 }
 
@@ -160,6 +163,7 @@ export function mapVendorCategories(payload: unknown): VendorCategoryRef[] {
     vendorCategoryId: requiredId(item.id),
     platformCategoryId: requiredId(item.ref_id),
     name: lenientString(item.name) ?? '',
+    icon: lenientString(item.icon),
     imageUrl: lenientString(item.image_path),
   }))
 }
@@ -170,6 +174,8 @@ export function mapVendorProducts(payload: unknown): VendorProductRef[] {
     platformProductId: requiredId(item.ref_id),
     platformCategoryId: requiredId(item.category_id),
     name: lenientString(item.name) ?? '',
+    icon: lenientString(item.icon),
+    imageUrl: lenientString(item.image_path),
     measurementId: lenientInteger(item.measurement_id),
   }))
 }

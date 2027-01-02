@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   BanknoteIcon,
   LandmarkIcon,
@@ -18,8 +18,6 @@ import { useSavedCatalog } from '../../hooks/use-saved-catalog'
 import { stepCatalog } from '../../lib/onboarding-saved-catalog'
 import { useOnboardingFeedback } from './onboarding-feedback'
 import {
-  selectProjectedSkuTotal,
-  selectSkuLimit,
   selectSkuLimitReached,
   selectStoreIsApproved,
   selectStoreIsSubmitted,
@@ -45,9 +43,10 @@ import {
   unitsForMeasurement,
   type MeasurementCatalog,
 } from '../../lib/onboarding-measurement'
+import { StepNotice } from './AccessNotice'
 import { useSetupCopy } from './setup-copy'
 import { UpiQrInput } from './UpiQrInput'
-import { CategoryPanel, FieldError, Hint, StepSection } from './StepPrimitives'
+import { brandOutline, CategoryPanel, FieldError, Hint, StepSection, stepInputClass } from './StepPrimitives'
 
 const WEEKDAYS: Array<{ value: Weekday; label: string }> = [
   { value: 'MONDAY', label: 'Mon' },
@@ -65,14 +64,19 @@ const PAYMENT_LABELS: Record<KnownPaymentType, { title: string; description: str
   CASH_ON_DELIVERY: { title: 'Cash on Delivery', description: 'Customer pays when the order arrives.' },
 }
 
-function PaymentMethodIcon({ type }: { type: PaymentType }) {
+function PaymentMethodIcon({ type, enabled }: { type: PaymentType; enabled: boolean }) {
   const Icon = type === 'PRE_PAID'
     ? SmartphoneIcon
     : type === 'ONLINE'
       ? LandmarkIcon
       : BanknoteIcon
   return (
-    <span className="grid size-9 shrink-0 place-items-center text-primary">
+    <span className={cn(
+      'grid size-9 shrink-0 place-items-center rounded-lg border transition-colors motion-reduce:transition-none',
+      enabled
+        ? 'border-[color-mix(in_srgb,var(--ob-brand)_30%,var(--ob-line))] bg-[var(--ob-brand-soft)] text-[var(--ob-brand-ink)]'
+        : 'border-[var(--ob-line)] bg-[var(--ob-canvas)] text-[var(--ob-ink-soft)]',
+    )}>
       <Icon className="size-5" aria-hidden="true" />
     </span>
   )
@@ -151,15 +155,16 @@ function SkuStatusSwitch({
       disabled={disabled}
       onClick={() => onChange?.(!active)}
       className={cn(
-        'relative h-7 w-12 shrink-0 rounded-full transition-colors max-[30rem]:h-6 max-[30rem]:w-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ob-brand-soft)] disabled:cursor-not-allowed',
-        active ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-700',
+        'relative h-7 w-12 shrink-0 rounded-full transition-colors before:absolute before:inset-x-0 before:-inset-y-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ob-brand)] focus-visible:outline-solid disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none @max-[34rem]:h-6 @max-[34rem]:w-10 @max-[34rem]:before:-inset-y-2.5',
+        // The off track is a neutral that still clears 3:1 against the sheet in both themes.
+        active ? 'bg-[var(--ob-brand)]' : 'bg-[color-mix(in_srgb,var(--ob-ink-soft)_75%,var(--ob-sheet))]',
         changed && 'ring-4 ring-[var(--ob-brand-soft)]',
       )}
     >
       <span
         aria-hidden="true"
         className={cn(
-          'absolute top-1 size-5 rounded-full bg-white max-[30rem]:size-4 shadow-sm transition-[left,right] dark:bg-slate-100',
+          'absolute top-1 size-5 rounded-full bg-white shadow-sm transition-[left,right] motion-reduce:transition-none @max-[34rem]:size-4',
           active ? 'right-1' : 'left-1',
         )}
       />
@@ -195,7 +200,7 @@ function SkuRemoveButton({
         aria-label="Undo changes"
         title="Undo changes"
         onClick={onUndo}
-        className="grid size-9 shrink-0 place-items-center rounded-lg text-[var(--ob-brand)] transition-colors hover:bg-[var(--ob-brand-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ob-brand)] max-[30rem]:w-7"
+        className="relative grid size-9 h-8 shrink-0 place-items-center rounded-lg text-[var(--ob-brand-ink)] transition-colors before:absolute before:inset-x-0 before:-inset-y-1.5 hover:bg-[var(--ob-brand-soft)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ob-brand)] focus-visible:outline-solid motion-reduce:transition-none @max-[34rem]:w-7"
       >
         <RotateCcwIcon className="size-4" strokeWidth={2.2} aria-hidden="true" />
       </button>
@@ -209,10 +214,10 @@ function SkuRemoveButton({
       disabled={disabled || inert}
       onClick={onClick}
       className={cn(
-        'grid size-9 shrink-0 place-items-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ob-brand)] disabled:cursor-not-allowed max-[30rem]:w-7',
-        active && !disabled
-          ? 'text-red-500 hover:text-red-600 dark:hover:text-red-300'
-          : 'text-slate-400 dark:text-slate-500',
+        'relative grid size-9 h-8 shrink-0 place-items-center rounded-lg transition-colors before:absolute before:inset-x-0 before:-inset-y-1.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ob-brand)] focus-visible:outline-solid disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none @max-[34rem]:w-7',
+        active && !disabled && !inert
+          ? 'text-destructive/80 hover:bg-destructive/10 hover:text-destructive'
+          : 'text-[var(--ob-ink-soft)]',
         inert && 'pointer-events-none opacity-40',
       )}
     >
@@ -224,16 +229,35 @@ function SkuRemoveButton({
 /**
  * The six columns every size row shares: quantity, unit, MRP, discounted price, status,
  * remove. The last two cells carry fixed widths so the header row and every size row
- * line up even though each is its own grid.
+ * line up even though each is its own grid. The widths follow the form's container, not the
+ * viewport, as Managed Setup's panel is narrower than the window. Unit keeps room for long
+ * units ("Time Slot"). Too narrow for one line, a size takes two: quantity and unit, then the
+ * prices, switch and remove. Each use starts its second line at the MRP cell, so the DOM and
+ * tab order stay as they read. There the header row gives way to a label above each field.
  */
 const SKU_ROW_GRID =
-  'grid grid-cols-[minmax(3.4rem,.7fr)_minmax(3.6rem,.7fr)_minmax(4rem,.9fr)_minmax(4rem,.9fr)_auto_auto] items-center gap-1.5 max-[30rem]:grid-cols-[minmax(2.5rem,.8fr)_minmax(3rem,.9fr)_minmax(2.9rem,1fr)_minmax(2.9rem,1fr)_auto_auto] max-[30rem]:gap-1'
+  'grid grid-cols-[minmax(4.5rem,.7fr)_minmax(5.25rem,.8fr)_minmax(4rem,.9fr)_minmax(4rem,.9fr)_auto_auto] items-center gap-1.5 @max-[34rem]:grid-cols-[minmax(0,.9fr)_minmax(4.75rem,1.1fr)_minmax(0,1fr)_minmax(0,1.1fr)_auto_auto] @max-[34rem]:gap-[3px] @max-[21rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto]'
 
+/** `fieldShell`, sized for a size row. Hover never repaints an invalid field's red border. */
 const skuFieldClass =
-  'h-9 w-full min-w-0 rounded-lg border border-[var(--ob-line)] bg-[var(--ob-sheet)] px-2 text-[0.8rem] text-[var(--ob-ink)] outline-none transition-[border-color,box-shadow] placeholder:text-[var(--ob-pending)] focus:border-[var(--ob-brand)] focus:ring-2 focus:ring-[var(--ob-brand-soft)] aria-invalid:border-destructive max-[30rem]:px-1.5 max-[30rem]:text-xs'
+  'h-8 w-full min-w-0 rounded-lg border border-[var(--ob-line)] bg-[var(--ob-sheet)] px-2 text-[0.8rem] text-[var(--ob-ink)] caret-[var(--ob-brand)] shadow-[0_1px_2px_rgba(16,36,29,0.05)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--ob-ink-soft)] enabled:not-focus:not-aria-invalid:hover:border-[color-mix(in_srgb,var(--ob-brand)_38%,var(--ob-line))] focus:border-[var(--ob-brand)] focus:ring-3 focus:ring-[var(--ob-brand-soft)] aria-invalid:border-destructive motion-reduce:transition-none @max-[34rem]:px-[3px] @max-[21rem]:px-2 @max-[34rem]:text-xs'
 
-/** Phone widths hide the number spinners; the inputs are too narrow to spare their width. */
-const skuNumberClass = cn(skuFieldClass, 'max-[30rem]:[appearance:textfield] max-[30rem]:[&::-webkit-inner-spin-button]:appearance-none max-[30rem]:[&::-webkit-outer-spin-button]:appearance-none')
+/**
+ * Phones hide the number spinners. One-line rows in a narrow form also hide the placeholders,
+ * which would clip ("Discounted ₹"); the header row names every column. Two-line rows have the
+ * room, so theirs show.
+ */
+const skuNumberClass = cn(skuFieldClass, 'ob-numeric text-ellipsis @max-[34rem]:[appearance:textfield] @max-[36rem]:placeholder:text-transparent @max-[21rem]:placeholder:text-[0.6875rem] @max-[21rem]:placeholder:text-[var(--ob-ink-soft)] @max-[34rem]:[&::-webkit-inner-spin-button]:m-0 @max-[34rem]:[&::-webkit-inner-spin-button]:appearance-none @max-[34rem]:[&::-webkit-outer-spin-button]:m-0 @max-[34rem]:[&::-webkit-outer-spin-button]:appearance-none')
+
+/**
+ * The unit picker with compact chrome of its own, so short units are not clipped. The chevron
+ * is two gradient strokes so it follows the theme's ink, and as a background image it sits
+ * alongside the changed-field fill rather than replacing it.
+ */
+const skuSelectClass = cn(
+  skuFieldClass,
+  'cursor-pointer appearance-none pr-5 bg-[image:linear-gradient(45deg,transparent_calc(50%-0.7px),var(--ob-ink-soft)_calc(50%-0.7px),var(--ob-ink-soft)_calc(50%+0.7px),transparent_calc(50%+0.7px)),linear-gradient(135deg,transparent_calc(50%-0.7px),var(--ob-ink-soft)_calc(50%-0.7px),var(--ob-ink-soft)_calc(50%+0.7px),transparent_calc(50%+0.7px))] bg-[length:4px_4px] bg-[position:right_8px_center,right_4px_center] bg-no-repeat @max-[34rem]:pr-3 @max-[34rem]:pl-1 @max-[34rem]:bg-[position:right_6px_center,right_2px_center]',
+)
 
 /** The fields of a size row, in column order. Each error renders directly below its own input. */
 const SKU_FIELDS = [
@@ -254,13 +278,34 @@ const skuChangedClass = 'border-[var(--ob-brand)]/45 bg-[var(--ob-brand-soft)]'
 
 function SkuHeaderRow() {
   return (
-    <div aria-hidden="true" className={cn(SKU_ROW_GRID, 'mb-1.5 items-end px-0.5 text-[0.7rem] leading-tight text-[var(--ob-ink-soft)]')}>
+    // No side padding, so these columns measure exactly like the rows below. Two-line rows
+    // label their own fields (`SkuCellLabel`) instead.
+    <div aria-hidden="true" className={cn(SKU_ROW_GRID, 'mb-1 items-end text-[0.7rem] leading-tight font-medium text-[var(--ob-ink-soft)] @max-[34rem]:text-[0.65rem] @max-[34rem]:tracking-[-0.01em] @max-[21rem]:hidden')}>
       <span>Qty</span>
       <span>Unit</span>
       <span>MRP</span>
       <span>Discounted price</span>
-      <span className="w-12 text-center max-[30rem]:w-10">On</span>
-      <span className="w-9 max-[30rem]:w-7" />
+      <span className="w-12 text-center @max-[34rem]:w-10">On</span>
+      <span className="w-9 @max-[34rem]:w-7" />
+    </div>
+  )
+}
+
+/** A field's column name, shown above it only where a size takes two lines. */
+function SkuCellLabel({ children, className }: { children: string; className?: string }) {
+  return (
+    <span aria-hidden="true" className={cn('hidden text-[0.6875rem] leading-4 font-medium whitespace-nowrap text-[var(--ob-ink-soft)] @max-[21rem]:block', className)}>
+      {children}
+    </span>
+  )
+}
+
+/** The status switch's cell: input height, so it stays level with the inputs when an error grows a column. */
+function SkuSwitchCell({ children }: { children: ReactNode }) {
+  return (
+    <div>
+      <SkuCellLabel className="text-center">On</SkuCellLabel>
+      <div className="flex h-8 items-center">{children}</div>
     </div>
   )
 }
@@ -272,12 +317,23 @@ function SkuHeaderRow() {
  */
 function SkuReadOnlyRow({ sku, heading }: { sku: DraftSku; heading: string }) {
   return (
-    <div className={cn(SKU_ROW_GRID, 'min-h-9 px-0.5 text-[0.8rem] text-[var(--ob-ink)]', !sku.active && 'opacity-55')}>
-      <span className="col-span-2 truncate font-semibold">{`${sku.quantity ?? '—'} ${sku.unit}`}</span>
-      {/* The header row is hidden from assistive tech, so each price names itself. */}
-      <span className="truncate"><span className="sr-only">MRP </span><span>{formatSkuPrice(sku.listPrice)}</span></span>
-      <span className="truncate"><span className="sr-only">Discounted price </span><span>{formatSkuPrice(sku.salePrice)}</span></span>
-      <SkuStatusSwitch heading={heading} active={sku.active} disabled />
+    <div className={cn(SKU_ROW_GRID, 'ob-numeric min-h-8 text-[0.8rem] text-[var(--ob-ink)] @max-[34rem]:text-xs @max-[21rem]:items-start @max-[21rem]:[&>:nth-child(2)]:col-start-1 @max-[21rem]:[&>:last-child]:mt-4', !sku.active && 'opacity-55')}>
+      <div className="col-span-2 min-w-0">
+        <div className="grid grid-cols-2 gap-[3px]"><SkuCellLabel>Qty</SkuCellLabel><SkuCellLabel>Unit</SkuCellLabel></div>
+        <span className="block truncate font-semibold @max-[21rem]:leading-8">{`${sku.quantity ?? '—'} ${sku.unit}`}</span>
+      </div>
+      {/* The column names are hidden from assistive tech, so each price names itself. */}
+      <div className="min-w-0">
+        <SkuCellLabel>MRP</SkuCellLabel>
+        <span className="block truncate @max-[21rem]:leading-8"><span className="sr-only">MRP </span><span>{formatSkuPrice(sku.listPrice)}</span></span>
+      </div>
+      <div className="min-w-0">
+        <SkuCellLabel>Discounted price</SkuCellLabel>
+        <span className="block truncate @max-[21rem]:leading-8"><span className="sr-only">Discounted price </span><span>{formatSkuPrice(sku.salePrice)}</span></span>
+      </div>
+      <SkuSwitchCell>
+        <SkuStatusSwitch heading={heading} active={sku.active} disabled />
+      </SkuSwitchCell>
       <SkuRemoveButton heading={heading} active={sku.active} disabled />
     </div>
   )
@@ -300,8 +356,6 @@ export function SkuStep({ issues, markMissing = false }: {
   const updateDraft = useContextOnboardingStore((state) => state.updateDraft)
   const measurementCatalog = useContextOnboardingStore((state) => state.measurementCatalog)
   const productMeasurementCatalog = useContextOnboardingStore((state) => state.productMeasurementCatalog)
-  const skuLimit = useContextOnboardingStore(selectSkuLimit)
-  const projectedSkus = useContextOnboardingStore(selectProjectedSkuTotal)
   const skuLimitReached = useContextOnboardingStore(selectSkuLimitReached)
   const storeIsSubmitted = useContextOnboardingStore(selectStoreIsSubmitted)
   const storeIsApproved = useContextOnboardingStore(selectStoreIsApproved)
@@ -488,7 +542,7 @@ export function SkuStep({ issues, markMissing = false }: {
     const fieldError = (key: (typeof SKU_FIELDS)[number]['key']) => {
       const message = issueFor(key)
       return message ? (
-        <p id={`${inputId(key)}-error`} className="mt-1 text-xs font-medium break-words text-destructive max-[30rem]:text-[0.65rem] max-[30rem]:leading-tight max-[30rem]:wrap-normal">{message}</p>
+        <p id={`${inputId(key)}-error`} className="mt-1 text-xs font-medium break-words text-destructive @max-[34rem]:text-[0.65rem] @max-[34rem]:leading-tight @max-[34rem]:wrap-normal">{message}</p>
       ) : null
     }
     return (
@@ -505,8 +559,9 @@ export function SkuStep({ issues, markMissing = false }: {
         aria-label={extra ? `${groupLabel}, not saved` : edited ? `${groupLabel}, unsaved changes` : groupLabel}
         aria-describedby={rowIssue ? `${rowId}-error` : undefined}
       >
-        <div className={cn(SKU_ROW_GRID, 'items-start', !sku.active && 'opacity-55')}>
+        <div className={cn(SKU_ROW_GRID, 'items-start @max-[21rem]:[&>:nth-child(3)]:col-start-1 @max-[21rem]:[&>:last-child]:mt-4', !sku.active && 'opacity-55')}>
           <div className="min-w-0">
+            <SkuCellLabel>Qty</SkuCellLabel>
             <input
               {...fieldA11y('quantity')}
               type="number"
@@ -521,11 +576,12 @@ export function SkuStep({ issues, markMissing = false }: {
             {fieldError('quantity')}
           </div>
           <div className="min-w-0">
+            <SkuCellLabel>Unit</SkuCellLabel>
             <select
               {...fieldA11y('unit')}
               value={sku.unit}
               onChange={(event) => updateSku(sku.id, { unit: event.target.value })}
-              className={cn(skuFieldClass, 'pr-1', changed('unit') && skuChangedClass)}
+              className={cn(skuSelectClass, changed('unit') && skuChangedClass)}
             >
               {(units.length || !sku.unit ? units : [sku.unit]).map((unit) => (
                 <option key={unit} value={unit}>{unit}</option>
@@ -534,6 +590,7 @@ export function SkuStep({ issues, markMissing = false }: {
             {fieldError('unit')}
           </div>
           <div className="min-w-0">
+            <SkuCellLabel>MRP</SkuCellLabel>
             <input
               {...fieldA11y('list-price')}
               type="number"
@@ -548,6 +605,7 @@ export function SkuStep({ issues, markMissing = false }: {
             {fieldError('list-price')}
           </div>
           <div className="min-w-0">
+            <SkuCellLabel>Discounted price</SkuCellLabel>
             <input
               {...fieldA11y('sale-price')}
               type="number"
@@ -561,15 +619,14 @@ export function SkuStep({ issues, markMissing = false }: {
             />
             {fieldError('sale-price')}
           </div>
-          {/* Input height, so the switch and cross stay level with the inputs when an error grows a column. */}
-          <div className="flex h-9 items-center">
+          <SkuSwitchCell>
             <SkuStatusSwitch
               heading={heading}
               active={sku.active}
               changed={changed('active')}
               onChange={(active) => active || !lastActiveSize(sku) ? updateSku(sku.id, { active }) : refuseLastActive(sku)}
             />
-          </div>
+          </SkuSwitchCell>
           <SkuRemoveButton
             heading={heading}
             active={sku.active}
@@ -607,8 +664,12 @@ export function SkuStep({ issues, markMissing = false }: {
         aria-labelledby={`sku-product-${product.id}`}
         data-attention={attention || undefined}
         className={cn(
-          'overflow-x-auto rounded-xl border bg-[var(--ob-canvas)] p-3 max-[30rem]:p-2',
-          attention ? 'border-[var(--md-warning)]' : 'border-[var(--ob-line)]',
+          'min-w-0',
+          // Products are ruled sections, not boxes inside the panel. Only missing work is boxed,
+          // inset from the panel so the two amber borders do not read as one double line.
+          attention
+            ? 'rounded-lg border border-[var(--md-warning)] px-2.5 py-2.5'
+            : 'border-t border-[var(--ob-line-soft)] pt-3 first:border-t-0 first:pt-0 [[data-attention]+&]:border-t-0 [[data-attention]+&]:pt-0',
         )}
       >
         <div className="mb-2 flex items-start justify-between gap-3">
@@ -617,8 +678,13 @@ export function SkuStep({ issues, markMissing = false }: {
               <h4 id={`sku-product-${product.id}`} className="truncate font-display text-sm font-semibold text-[var(--ob-ink)]">{product.name}</h4>
               {attention ? <Badge tone="warning">Needs a size</Badge> : null}
             </div>
-            <p className="mt-0.5 text-[0.7rem] leading-4 text-[var(--ob-ink-soft)]">
-              {measurementSummary.measurement ? `${measurementSummary.measurement} · ${unitSummary}` : 'Measurement unavailable'}
+            <p className="mt-0.5 text-xs leading-4 text-balance text-[var(--ob-ink-soft)]">
+              {measurementSummary.measurement ? (
+                <>
+                  <span className="font-medium text-[var(--ob-ink)]">{measurementSummary.measurement}</span>
+                  {` ·\u00a0${unitSummary}`}
+                </>
+              ) : 'Measurement unavailable'}
             </p>
           </div>
           <Button
@@ -631,14 +697,14 @@ export function SkuStep({ issues, markMissing = false }: {
               if (skuLimitReached) return
               updateDraft((current) => ({ ...current, skus: [...current.skus, makeSku(product, current.skus, measurementCatalog)] }), 6)
             }}
-            className="shrink-0 px-2 font-medium text-[var(--ob-brand)] hover:bg-[var(--ob-brand-soft)] hover:text-[var(--ob-brand)]"
+            className="relative shrink-0 px-2 font-semibold text-[var(--ob-brand-ink)] before:absolute before:inset-x-0 before:-inset-y-1 hover:bg-[var(--ob-brand-soft)] hover:text-[var(--ob-brand-ink)] motion-reduce:transition-none dark:hover:bg-[var(--ob-brand-soft)]"
           >
             + Size
           </Button>
         </div>
         <FieldError issues={issues} field={`product-${product.id}`} />
         <SkuHeaderRow />
-        <div className="space-y-2">
+        <div className="space-y-2 @max-[21rem]:space-y-3.5">
           {productSkus.map((sku, index) => renderSkuRow(product, sku, index, productSkus, expectedMeasurement))}
         </div>
       </div>
@@ -664,13 +730,11 @@ export function SkuStep({ issues, markMissing = false }: {
 
   return (
     <div className="space-y-5">
-      {/* Step-wide size issues (the plan limit, a failed save) have no single input, so the
-          usage line carries them and is the focus target for field `skus`. */}
-      <div id="skus" aria-describedby={issues.some((item) => item.field === 'skus') ? 'skus-error' : undefined}>
-        <p className={cn('text-sm', skuLimitReached ? 'font-medium text-amber-800 dark:text-amber-200' : 'text-[var(--ob-ink-soft)]')}>
-          {projectedSkus} of {skuLimit} sizes used
-          {skuLimitReached ? <> · {copy.sizeLimitReached}</> : null}
-        </p>
+      {/* Step-wide size issues (a failed save) have no single input, so this area carries them,
+          with the plan limit, and is the focus target for field `skus`. With neither to show it
+          takes no room. */}
+      <div id="skus" className="space-y-2 empty:hidden" aria-describedby={issues.some((item) => item.field === 'skus') ? 'skus-error' : undefined}>
+        {skuLimitReached ? <StepNotice message={copy.sizeLimitReached} /> : null}
         <FieldError issues={issues} field="skus" />
       </div>
       <div>
@@ -692,7 +756,7 @@ export function SkuStep({ issues, markMissing = false }: {
                 attention={needSize > 0}
               >
                 {count ? (
-                  <div className="space-y-3">{group.products.map(renderProduct)}</div>
+                  <div className="space-y-4">{group.products.map(renderProduct)}</div>
                 ) : (
                   <p className="text-xs text-[var(--ob-ink-soft)]">No products in this category.</p>
                 )}
@@ -725,15 +789,16 @@ function RadioCard({
 }) {
   return (
     <label className={cn(
-      'relative block cursor-pointer overflow-hidden rounded-xl border p-3 outline-none transition-[border-color,background-color] focus-within:ring-3 focus-within:ring-[var(--ob-brand-soft)]',
+      // Focus is an offset outline, so it never reads as chosen.
+      'relative block h-full cursor-pointer rounded-xl border p-3.5 shadow-[0_1px_2px_rgba(16,36,29,0.04)] transition-[border-color,background-color] duration-150 has-focus-visible:outline-2 has-focus-visible:outline-solid has-focus-visible:outline-offset-2 has-focus-visible:outline-[var(--ob-brand)] motion-reduce:transition-none',
       checked
         ? 'border-[var(--ob-brand)] bg-[var(--ob-brand-soft)]'
-        : 'border-[var(--ob-line)] bg-[var(--ob-sheet)] hover:border-[var(--ob-brand)]/45 hover:bg-[var(--ob-brand-soft)]/40',
+        : 'border-[var(--ob-line)] bg-[var(--ob-sheet)] hover:border-[color-mix(in_srgb,var(--ob-brand)_50%,var(--ob-line))] hover:bg-[var(--ob-brand-soft)]/40',
     )}>
       <span className="flex items-start gap-3">
-        <input type="radio" name={name} value={value} checked={checked} onChange={onChange} className="mt-1" />
-        <span>
-          <strong className="block text-sm text-[var(--ob-ink)]">{title}</strong>
+        <input type="radio" name={name} value={value} checked={checked} onChange={onChange} className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[var(--ob-brand)] outline-none" />
+        <span className="min-w-0">
+          <strong className={cn('block text-sm leading-5 text-[var(--ob-ink)]', checked && 'text-[var(--md-green-800)] dark:text-[var(--ob-ink)]')}>{title}</strong>
           <span className="mt-1 block text-xs leading-5 text-[var(--ob-ink-soft)]">{description}</span>
         </span>
       </span>
@@ -802,18 +867,18 @@ export function DeliveryStep({ issues }: { issues: ValidationIssue[] }) {
                 <RadioCard key={value} name="schedule" value={value} checked={delivery.schedulingStrategy === value} title={title} description={description} onChange={() => updateDelivery((current) => ({ ...current, schedulingStrategy: value }))} />
               ))}
             </div>
-            <div className="mt-3 rounded-lg bg-[var(--ob-canvas)] p-4">
+            <div className="mt-3 rounded-xl border border-[var(--ob-line)] bg-[var(--ob-canvas)]/70 p-4">
               {delivery.schedulingStrategy === 'FIXED_WINDOW' ? (
                 <div id="fixed-window" aria-describedby={describedBy('fixed-window')} className="grid gap-3 @min-[32rem]:grid-cols-2">
-                  <Input label="Minimum delivery days" type="number" min="0" value={delivery.fixedWindow.minDeliveryDays} onChange={(event) => updateDelivery((current) => ({ ...current, fixedWindow: { ...current.fixedWindow, minDeliveryDays: Number(event.target.value) } }))} />
-                  <Input label="Maximum delivery days" type="number" min="1" value={delivery.fixedWindow.maxDeliveryDays} onChange={(event) => updateDelivery((current) => ({ ...current, fixedWindow: { ...current.fixedWindow, maxDeliveryDays: Number(event.target.value) } }))} />
+                  <Input className={cn(stepInputClass, 'ob-numeric')} label="Minimum delivery days" type="number" min="0" value={delivery.fixedWindow.minDeliveryDays} onChange={(event) => updateDelivery((current) => ({ ...current, fixedWindow: { ...current.fixedWindow, minDeliveryDays: Number(event.target.value) } }))} />
+                  <Input className={cn(stepInputClass, 'ob-numeric')} label="Maximum delivery days" type="number" min="1" value={delivery.fixedWindow.maxDeliveryDays} onChange={(event) => updateDelivery((current) => ({ ...current, fixedWindow: { ...current.fixedWindow, maxDeliveryDays: Number(event.target.value) } }))} />
                 </div>
               ) : null}
               {delivery.schedulingStrategy === 'CUSTOMER_SELECT_DATE' ? (
                 <div id="customer-date-range" aria-describedby={describedBy('customer-date-range')} className="grid gap-3 @min-[38rem]:grid-cols-3">
-                  <Input label="Minimum advance days" type="number" min="0" value={delivery.customerSelectDate.minAdvanceBookingDays} onChange={(event) => updateDelivery((current) => ({ ...current, customerSelectDate: { ...current.customerSelectDate, minAdvanceBookingDays: Number(event.target.value) } }))} />
-                  <Input label="Maximum advance days" type="number" min="1" value={delivery.customerSelectDate.maxAdvanceBookingDays} onChange={(event) => updateDelivery((current) => ({ ...current, customerSelectDate: { ...current.customerSelectDate, maxAdvanceBookingDays: Number(event.target.value) } }))} />
-                  <Input id="customer-cutoff" error={issueMessage('customer-cutoff')} label="Daily cutoff" type="time" value={delivery.customerSelectDate.cutoffTime} onChange={(event) => updateDelivery((current) => ({ ...current, customerSelectDate: { ...current.customerSelectDate, cutoffTime: event.target.value } }))} />
+                  <Input className={cn(stepInputClass, 'ob-numeric')} label="Minimum advance days" type="number" min="0" value={delivery.customerSelectDate.minAdvanceBookingDays} onChange={(event) => updateDelivery((current) => ({ ...current, customerSelectDate: { ...current.customerSelectDate, minAdvanceBookingDays: Number(event.target.value) } }))} />
+                  <Input className={cn(stepInputClass, 'ob-numeric')} label="Maximum advance days" type="number" min="1" value={delivery.customerSelectDate.maxAdvanceBookingDays} onChange={(event) => updateDelivery((current) => ({ ...current, customerSelectDate: { ...current.customerSelectDate, maxAdvanceBookingDays: Number(event.target.value) } }))} />
+                  <Input className={cn(stepInputClass, 'ob-numeric')} id="customer-cutoff" error={issueMessage('customer-cutoff')} label="Daily cutoff" type="time" value={delivery.customerSelectDate.cutoffTime} onChange={(event) => updateDelivery((current) => ({ ...current, customerSelectDate: { ...current.customerSelectDate, cutoffTime: event.target.value } }))} />
                 </div>
               ) : null}
               {delivery.schedulingStrategy === 'PREDEFINED_DAYS' ? (
@@ -821,23 +886,29 @@ export function DeliveryStep({ issues }: { issues: ValidationIssue[] }) {
                   <div id="predefined-days" aria-describedby={describedBy('predefined-days')} className="flex flex-wrap gap-2">
                     {WEEKDAYS.map((day) => {
                       const selected = delivery.predefinedDays.days.includes(day.value)
-                      return <button key={day.value} type="button" aria-pressed={selected} onClick={() => updateDelivery((current) => ({ ...current, predefinedDays: { ...current.predefinedDays, days: selected ? current.predefinedDays.days.filter((value) => value !== day.value) : [...current.predefinedDays.days, day.value] } }))} className={cn('rounded-full border px-3 py-1.5 text-sm font-medium', selected ? 'border-primary bg-primary text-primary-foreground' : 'bg-card')}>{day.label}</button>
+                      return <button key={day.value} type="button" aria-pressed={selected} onClick={() => updateDelivery((current) => ({ ...current, predefinedDays: { ...current.predefinedDays, days: selected ? current.predefinedDays.days.filter((value) => value !== day.value) : [...current.predefinedDays.days, day.value] } }))} className={cn(
+                        'min-h-10 min-w-12 cursor-pointer rounded-full border px-3.5 text-sm font-medium outline-none transition-colors focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--ob-brand)] motion-reduce:transition-none',
+                        // Green 700, not --ob-brand: white text on the lighter green is under 4.5:1.
+                        selected
+                          ? 'border-[var(--md-green-700)] bg-[var(--md-green-700)] text-white'
+                          : 'border-[var(--ob-line)] bg-[var(--ob-sheet)] text-[var(--ob-ink)] hover:border-[color-mix(in_srgb,var(--ob-brand)_45%,var(--ob-line))] hover:bg-[var(--ob-brand-soft)]/50',
+                      )}>{day.label}</button>
                     })}
                   </div>
-                  <div className="mt-3 max-w-xs"><Input id="max-orders" error={issueMessage('max-orders')} label="Maximum orders per day" type="number" min="1" value={delivery.predefinedDays.maxOrdersPerDay} onChange={(event) => updateDelivery((current) => ({ ...current, predefinedDays: { ...current.predefinedDays, maxOrdersPerDay: Number(event.target.value) } }))} /></div>
+                  <div className="mt-3 max-w-xs"><Input className={cn(stepInputClass, 'ob-numeric')} id="max-orders" error={issueMessage('max-orders')} label="Maximum orders per day" type="number" min="1" value={delivery.predefinedDays.maxOrdersPerDay} onChange={(event) => updateDelivery((current) => ({ ...current, predefinedDays: { ...current.predefinedDays, maxOrdersPerDay: Number(event.target.value) } }))} /></div>
                 </div>
               ) : null}
               {delivery.schedulingStrategy === 'INSTANT' ? (
                 <div id="prep-range" aria-describedby={describedBy('prep-range')} className="grid gap-3 @min-[32rem]:grid-cols-2">
-                  <Input label="Minimum prep minutes" type="number" min="1" value={delivery.instant.minPrepTimeMinutes} onChange={(event) => updateDelivery((current) => ({ ...current, instant: { ...current.instant, minPrepTimeMinutes: Number(event.target.value) } }))} />
-                  <Input label="Maximum prep minutes" type="number" min="1" value={delivery.instant.maxPrepTimeMinutes} onChange={(event) => updateDelivery((current) => ({ ...current, instant: { ...current.instant, maxPrepTimeMinutes: Number(event.target.value) } }))} />
-                  <Input id="operating-until" error={issueMessage('operating-until')} label="Operating until" type="time" value={delivery.instant.operatingUntil} onChange={(event) => updateDelivery((current) => ({ ...current, instant: { ...current.instant, operatingUntil: event.target.value } }))} />
-                  <Input id="order-cutoff" error={issueMessage('order-cutoff')} label="Order cutoff" type="time" value={delivery.instant.orderCutoffTime} onChange={(event) => updateDelivery((current) => ({ ...current, instant: { ...current.instant, orderCutoffTime: event.target.value } }))} />
+                  <Input className={cn(stepInputClass, 'ob-numeric')} label="Minimum prep minutes" type="number" min="1" value={delivery.instant.minPrepTimeMinutes} onChange={(event) => updateDelivery((current) => ({ ...current, instant: { ...current.instant, minPrepTimeMinutes: Number(event.target.value) } }))} />
+                  <Input className={cn(stepInputClass, 'ob-numeric')} label="Maximum prep minutes" type="number" min="1" value={delivery.instant.maxPrepTimeMinutes} onChange={(event) => updateDelivery((current) => ({ ...current, instant: { ...current.instant, maxPrepTimeMinutes: Number(event.target.value) } }))} />
+                  <Input className={cn(stepInputClass, 'ob-numeric')} id="operating-until" error={issueMessage('operating-until')} label="Operating until" type="time" value={delivery.instant.operatingUntil} onChange={(event) => updateDelivery((current) => ({ ...current, instant: { ...current.instant, operatingUntil: event.target.value } }))} />
+                  <Input className={cn(stepInputClass, 'ob-numeric')} id="order-cutoff" error={issueMessage('order-cutoff')} label="Order cutoff" type="time" value={delivery.instant.orderCutoffTime} onChange={(event) => updateDelivery((current) => ({ ...current, instant: { ...current.instant, orderCutoffTime: event.target.value } }))} />
                 </div>
               ) : null}
               {/* Inputs with their own id carry their message; these range and day-group issues
                   describe the container above, which takes focus for them. */}
-              {issues.filter((item) => (SCHEDULE_GROUP_FIELDS as readonly string[]).includes(item.field)).map((item) => <p key={`${item.field}-${item.message}`} id={`${item.field}-error`} className="mt-2 text-xs text-destructive">{item.message}</p>)}
+              {issues.filter((item) => (SCHEDULE_GROUP_FIELDS as readonly string[]).includes(item.field)).map((item) => <p key={`${item.field}-${item.message}`} id={`${item.field}-error`} className="mt-2 text-xs font-medium text-destructive">{item.message}</p>)}
             </div>
           </StepSection>
 
@@ -848,13 +919,13 @@ export function DeliveryStep({ issues }: { issues: ValidationIssue[] }) {
               <RadioCard name="shipping" value="CALCULATED_AFTER_ORDER" checked={delivery.shippingStrategy === 'CALCULATED_AFTER_ORDER'} title="Calculated after order" description="No upfront charge — you review the order value and delivery address, then inform the customer." onChange={() => updateDelivery((current) => ({ ...current, shippingStrategy: 'CALCULATED_AFTER_ORDER' }))} />
             </div>
             {delivery.shippingStrategy === 'CALCULATED_AFTER_ORDER' ? (
-              <p className="mt-3 text-sm text-[var(--ob-ink-soft)]">
+              <p className="mt-3 rounded-xl border border-[var(--ob-line)] bg-[var(--ob-canvas)]/70 px-3.5 py-3 text-sm leading-6 text-[var(--ob-ink-soft)]">
                 Customers will see: “Delivery charges will be calculated based on your order value and delivery address, and will be shared after you place the order.”
               </p>
             ) : (
               <div className="mt-3 grid gap-3 @min-[32rem]:grid-cols-2">
-                <Input id="shipping-charge" label="Delivery charge (₹)" type="number" min="0" step="0.01" value={delivery.shipping.charge} error={issues.find((item) => item.field === 'shipping-charge')?.message} onChange={(event) => updateDelivery((current) => ({ ...current, shipping: { ...current.shipping, charge: Number(event.target.value) } }))} />
-                {delivery.shippingStrategy === 'ORDER_AMOUNT_THRESHOLD' ? <Input id="free-threshold" label="Free delivery above (₹)" type="number" min="0" step="0.01" value={delivery.shipping.freeDeliveryThreshold} error={issues.find((item) => item.field === 'free-threshold')?.message} onChange={(event) => updateDelivery((current) => ({ ...current, shipping: { ...current.shipping, freeDeliveryThreshold: Number(event.target.value) } }))} /> : null}
+                <Input className={cn(stepInputClass, 'ob-numeric')} id="shipping-charge" label="Delivery charge (₹)" type="number" min="0" step="0.01" value={delivery.shipping.charge} error={issues.find((item) => item.field === 'shipping-charge')?.message} onChange={(event) => updateDelivery((current) => ({ ...current, shipping: { ...current.shipping, charge: Number(event.target.value) } }))} />
+                {delivery.shippingStrategy === 'ORDER_AMOUNT_THRESHOLD' ? <Input className={cn(stepInputClass, 'ob-numeric')} id="free-threshold" label="Free delivery above (₹)" type="number" min="0" step="0.01" value={delivery.shipping.freeDeliveryThreshold} error={issues.find((item) => item.field === 'free-threshold')?.message} onChange={(event) => updateDelivery((current) => ({ ...current, shipping: { ...current.shipping, freeDeliveryThreshold: Number(event.target.value) } }))} /> : null}
               </div>
             )}
           </StepSection>
@@ -863,14 +934,14 @@ export function DeliveryStep({ issues }: { issues: ValidationIssue[] }) {
             id="delivery-slots"
             title="Delivery slots"
             description="Optional delivery windows."
-            aside={<Button variant="outline" size="sm" onClick={addSlot}><PlusIcon /> Add slot</Button>}
+            aside={<Button variant="outline" size="sm" className={cn(brandOutline, 'h-10')} onClick={addSlot}><PlusIcon className="size-4" /> Add slot</Button>}
           >
             <div className="space-y-2">
               {delivery.slots.map((slot) => (
-                <div key={slot.id} id={`slot-${slot.id}`} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2 rounded-lg bg-[var(--ob-canvas)] p-3">
-                  <Input label="Starts" type="time" value={slot.startTime} onChange={(event) => updateDelivery((current) => ({ ...current, slots: current.slots.map((item) => item.id === slot.id ? { ...item, startTime: event.target.value } : item) }))} />
-                  <Input label="Ends" type="time" value={slot.endTime} onChange={(event) => updateDelivery((current) => ({ ...current, slots: current.slots.map((item) => item.id === slot.id ? { ...item, endTime: event.target.value } : item) }))} />
-                  <Button variant="ghost" size="sm" aria-label="Remove delivery slot" onClick={() => updateDelivery((current) => ({ ...current, slots: current.slots.filter((item) => item.id !== slot.id) }))}><Trash2Icon /></Button>
+                <div key={slot.id} id={`slot-${slot.id}`} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 @max-[24rem]:grid-cols-[minmax(0,1fr)_auto] rounded-xl border border-[var(--ob-line)] bg-[var(--ob-canvas)]/70 p-3">
+                  <Input className={cn(stepInputClass, 'ob-numeric')} label="Starts" type="time" value={slot.startTime} onChange={(event) => updateDelivery((current) => ({ ...current, slots: current.slots.map((item) => item.id === slot.id ? { ...item, startTime: event.target.value } : item) }))} />
+                  <div className="min-w-0 @max-[24rem]:col-start-1"><Input className={cn(stepInputClass, 'ob-numeric')} label="Ends" type="time" value={slot.endTime} onChange={(event) => updateDelivery((current) => ({ ...current, slots: current.slots.map((item) => item.id === slot.id ? { ...item, endTime: event.target.value } : item) }))} /></div>
+                  <Button variant="ghost" size="sm" className="size-11 px-0 text-[var(--ob-ink-soft)] hover:bg-destructive/10 hover:text-destructive motion-reduce:transition-none dark:hover:bg-destructive/20" aria-label="Remove delivery slot" onClick={() => updateDelivery((current) => ({ ...current, slots: current.slots.filter((item) => item.id !== slot.id) }))}><Trash2Icon className="size-4" aria-hidden="true" /></Button>
                   <div className="col-span-full"><FieldError issues={issues} field={`slot-${slot.id}`} /></div>
                 </div>
               ))}
@@ -879,15 +950,15 @@ export function DeliveryStep({ issues }: { issues: ValidationIssue[] }) {
           </StepSection>
         </>
       ) : (
-        <div className="mt-6">
+        <div className="mt-7">
           <Hint>Home-delivery scheduling and shipping charges are hidden because this store currently offers pickup only.</Hint>
         </div>
       )}
 
       <StepSection id="consent" title="Order consent" description="Optional customer message.">
         <div id="consent" aria-describedby={describedBy('consent')} className="grid gap-3 @min-[32rem]:grid-cols-2">
-          <Input label="Consent title (optional)" value={delivery.consentTitle} onChange={(event) => updateDelivery((current) => ({ ...current, consentTitle: event.target.value }))} />
-          <Input label="Consent message (optional)" value={delivery.consentText} onChange={(event) => updateDelivery((current) => ({ ...current, consentText: event.target.value }))} />
+          <Input className={stepInputClass} label="Consent title (optional)" value={delivery.consentTitle} onChange={(event) => updateDelivery((current) => ({ ...current, consentTitle: event.target.value }))} />
+          <Input className={stepInputClass} label="Consent message (optional)" value={delivery.consentText} onChange={(event) => updateDelivery((current) => ({ ...current, consentText: event.target.value }))} />
           <div className="@min-[32rem]:col-span-2"><FieldError issues={issues} field="consent" /></div>
         </div>
       </StepSection>
@@ -951,28 +1022,34 @@ export function PaymentStep({ issues, vendorId = null, savesReachStore = false }
           const label = PAYMENT_LABELS[payment.type as KnownPaymentType]
           return (
             <section key={payment.type} className={cn(
-              'rounded-xl border p-4 transition-[border-color,background-color]',
-              payment.enabled
-                ? 'border-[var(--ob-brand)] bg-[var(--ob-brand-soft)]'
-                : 'border-[var(--ob-line)] bg-[var(--ob-sheet)]',
+              // The card stays white so the UPI fields and QR read on calm ground.
+              'rounded-xl border bg-[var(--ob-sheet)] p-4 shadow-[0_1px_2px_rgba(16,36,29,0.04)] transition-[border-color] motion-reduce:transition-none',
+              payment.enabled ? 'border-[var(--ob-brand)]' : 'border-[var(--ob-line)]',
             )}>
-              <div className="flex items-start justify-between gap-4">
-                <label className="flex min-w-0 cursor-pointer items-start gap-3">
-                  <input type="checkbox" checked={payment.enabled} onChange={(event) => toggle(payment.type, event.target.checked)} className="mt-2.5" />
-                  <PaymentMethodIcon type={payment.type} />
-                  <span className="pt-0.5">
+              <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                <label className="flex min-w-0 flex-[1_1_13rem] cursor-pointer items-start gap-3">
+                  <input type="checkbox" checked={payment.enabled} onChange={(event) => toggle(payment.type, event.target.checked)} className="mt-2.5 size-4 shrink-0 cursor-pointer accent-[var(--ob-brand)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--ob-brand)]" />
+                  <PaymentMethodIcon type={payment.type} enabled={payment.enabled} />
+                  <span className="min-w-0 pt-0.5">
                     <strong className="block text-sm text-[var(--ob-ink)]">{label.title}</strong>
                     <span className="mt-1 block text-xs leading-5 text-[var(--ob-ink-soft)]">{label.description}</span>
                   </span>
                 </label>
-                <label className={cn('flex shrink-0 items-center gap-2 text-xs font-medium', !payment.enabled && 'opacity-50')}>
-                  <input type="radio" name="default-payment" aria-describedby={paymentDefaultError ? 'payment-default-error' : undefined} checked={payment.isDefault} disabled={!payment.enabled} onChange={() => setDefault(payment.type)} /> Default
+                <label className={cn(
+                  'ml-auto inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors has-focus-visible:outline-2 has-focus-visible:outline-solid has-focus-visible:outline-offset-2 has-focus-visible:outline-[var(--ob-brand)] motion-reduce:transition-none',
+                  payment.isDefault
+                    ? 'border-[color-mix(in_srgb,var(--ob-brand)_40%,var(--ob-line))] bg-[var(--ob-brand-soft)] text-[var(--ob-brand-ink)]'
+                    : 'border-[var(--ob-line)] bg-[var(--ob-sheet)] text-[var(--ob-ink)]',
+                  payment.enabled ? 'cursor-pointer hover:border-[color-mix(in_srgb,var(--ob-brand)_50%,var(--ob-line))]' : 'cursor-not-allowed opacity-50',
+                )}>
+                  <input type="radio" name="default-payment" aria-describedby={paymentDefaultError ? 'payment-default-error' : undefined} checked={payment.isDefault} disabled={!payment.enabled} onChange={() => setDefault(payment.type)} className="accent-[var(--ob-brand)] outline-none enabled:cursor-pointer" /> Default
                 </label>
               </div>
 
               {payment.enabled && payment.type === 'PRE_PAID' ? (
                 <div className="mt-4 grid gap-3 border-t border-[var(--ob-line)] pt-4 @min-[32rem]:grid-cols-2">
                   <Input
+                    className={stepInputClass}
                     id="upi-id"
                     label="UPI ID"
                     value={runtime.paymentDetails.upiId}
@@ -984,6 +1061,7 @@ export function PaymentStep({ issues, vendorId = null, savesReachStore = false }
                     spellCheck={false}
                   />
                   <Input
+                    className={stepInputClass}
                     id="upi-account-holder-name"
                     label="Account holder name"
                     value={runtime.paymentDetails.upiAccountHolderName}

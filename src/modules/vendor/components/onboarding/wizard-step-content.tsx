@@ -10,6 +10,7 @@ import { OtpStep, PhoneStep } from './IdentitySteps'
 import { DeliveryStep, PaymentStep, SkuStep } from './OperationsSteps'
 import { StorefrontStep } from './StoreSteps'
 import { ReviewStep } from './ReviewStep'
+import { UnsavedStoreStrip } from './UnsavedStoreNotice'
 import type { RequestConfirmation } from './StepPrimitives'
 import { type AccountLoadView, submittedStepIsReadOnly } from './wizard-helpers'
 import type { AccountEntry } from './wizard-account-entry'
@@ -105,7 +106,7 @@ export function WizardStepContent({
             </div>
           ) : null}
           <fieldset
-            disabled={(currentStep === 9 && busy) || (currentStep !== 3 && submittedStepIsReadOnly(currentStep, storeIsSubmitted, storeIsApproved))}
+            disabled={((currentStep === 9 || currentStep === 10) && busy) || (currentStep !== 3 && submittedStepIsReadOnly(currentStep, storeIsSubmitted, storeIsApproved))}
             className="min-w-0 border-0 p-0"
           >
           {stepState === 'loaded' ? <>
@@ -121,6 +122,7 @@ export function WizardStepContent({
             {currentStep === 6 && catalogUnlocked ? <SkuStep issues={issues} markMissing={attentionSteps.includes(6)} /> : null}
             {currentStep === 7 && catalogUnlocked ? <DeliveryStep issues={issues} /> : null}
             {currentStep === 8 && catalogUnlocked ? <PaymentStep issues={issues} vendorId={access.state === 'ready' ? access.vendorId : null} savesReachStore={writesReachAccount(catalogSource)} /> : null}
+            {currentStep === 9 && catalogUnlocked && !submittedStepIsReadOnly(9, storeIsSubmitted, storeIsApproved) ? <UnsavedStoreStrip /> : null}
             {currentStep === 9 && catalogUnlocked ? <StorefrontStep issues={issues} savesInPlace={stepSavesInPlace} imageStates={writesReachAccount(catalogSource) ? { logo: loadView.resources.logo, banner: loadView.resources.banner } : undefined} onRetryImage={submittedStepIsReadOnly(9, storeIsSubmitted, storeIsApproved) ? undefined : (kind) => entryRef.current?.retryImage(kind)} /> : null}
             {currentStep === 10 && catalogUnlocked ? <ReviewStep issues={issues} onGoToStep={onGoToStep} submitsToAccount={submitsToAccount} /> : null}
           </> : null}

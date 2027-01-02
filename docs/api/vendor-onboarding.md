@@ -234,8 +234,10 @@ the persisted edited set.
 
 Going back to an earlier step remembers where the vendor was (`returnStep`, in memory only, never
 for a submitted store); browsing other earlier steps keeps it, and reaching it or any later step
-forgets it. While it is set the primary action reads **Save changes**, and a successful save lands
-on that step instead of the next one; first-time steps keep **Continue**. Catalog Steps 4-6 depend
+forgets it. While it is set the primary action reads **Save changes** if the step has something to
+write, and a successful save lands on that step instead of the next one. With nothing to write (and
+no missing-work mark) it reads **Continue** and only moves one step on; first-time steps keep
+**Continue**. Catalog Steps 4-6 depend
 on each other (every chosen category needs a product, every product a valid size that is switched
 on), so a save stops first at a done Step 5 or 6 that its save leaves with missing work, keeping the
 remembered step: 9 → 4 (add a category) → 5 → 6 → 9 (`lib/onboarding-catalog-dependencies.ts`).
@@ -259,10 +261,17 @@ step keeps unsaved input without saving it. A save writes only the current step:
 account already counts as done that matches a known baseline makes no request. Steps 7 and 8 share
 one full checkout write, so it carries the other step's baseline, never its pending edits, which
 stay pending and are not marked saved; if that baseline is unknown, the save reads the checkout
-first. A failed save forgets the step's baseline, so the next attempt writes. Submission lists each
-pending step on Step 10 ("Save or undo your changes to …", linking to it) with the readiness items,
-leaving out a step that already has a more specific item (so "Add a size for …" stands alone), and
-is blocked until none remain.
+first. A failed save forgets the step's baseline, so the next attempt writes; a failed Step 9 write
+also leaves that step unsaved, so a change held only in memory is not lost. Submission lists each
+pending Step 3-8 on Step 10 ("Save or undo your changes to …", linking to it) with the readiness
+items, leaving out a step that already has a more specific item (so "Add a size for …" stands alone),
+and is blocked until none remain.
+
+**Step 9 never blocks submission by being unsaved** (its validation errors still do). Step 10 names
+what changed, and Submit for review saves Step 9 (images, then the storefront PUT) before go-live;
+if that fails, go-live is not called. A sample setup's private preview counts Step 9 as saved. Step 9
+and Step 10 offer **Discard** only while every pending change can be restored from known saved values
+(`canDiscardStep9`). Managed Setup keeps its own save bar and Discard.
 
 On opening, Step 4 also reads the flat category catalog, and Step 5 its default
 (first saved) category panel's first product page, alongside the step's account reads, into the reference

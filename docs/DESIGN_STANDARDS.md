@@ -31,8 +31,9 @@ design reference.
 - Keep messages concise and regular weight: amber cautions, red errors, green success.
 - Show only the latest toast. Warnings/successes last 3 seconds; errors last 5 seconds. Hover/focus
   pauses dismissal; close and swipe remain available. Clear on step changes and wizard exit.
-- Wizard toasts sit just above its footer so Continue and upload retry stay reachable; from 1400px
-  wide they sit in the corner, clear of the footer's buttons.
+- Wizard toasts sit just above its footer and the setup summary bar, so Continue and upload retry
+  stay reachable; from 1400px wide they sit in the corner, above the bar and clear of the footer's
+  buttons.
 - Show each error once. A message tied to one field (Steps 1, 2 and 6-9, including image selection
   errors) is inline only, with first-error focus/scroll. A missing choice on Steps 3-5 (business
   type, category, product) is a toast only, with no inline message or scroll; the exception is a
@@ -44,7 +45,7 @@ design reference.
   on its stepper dot, after submission too (under review, Step 5 only), once that step's own
   account reads have landed; an unsaved pick never marks another step. The marker is an amber
   (`--md-warning`) ring and a small amber "!" badge in the corner the submitted-store "+" badge
-  uses (the current step shows only the badge, keeping its own ring). The bar adds no text; the dot's accessible name and title say "needs attention",
+  uses (the current step shows only the badge, keeping its own glow). The bar adds no text; the dot's accessible name and title say "needs attention",
   and the step stays reachable. Inside the step the missing item is marked in place, with no banner:
   a category without a product gets an amber outline and "Needs a product", a product without a
   valid size an amber outline and a warning "Needs a size" badge, and the first such group opens.

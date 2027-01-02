@@ -1,4 +1,5 @@
 import { createEmptyRuntimeState } from '../data/onboarding-defaults'
+import { ONBOARDING_THEME_PRESETS, storefrontPatchForPreset } from '../data/onboarding-theme-presets'
 import type {
   OnboardingRuntimeState,
   OnboardingStep,
@@ -126,26 +127,104 @@ export function pendingSteps(state: PendingState): AccountStep[] {
   })
 }
 
-const PENDING_SUBJECT: Record<AccountStep, string> = {
+const PENDING_SUBJECT: Record<Exclude<AccountStep, 9>, string> = {
   3: 'business type',
   4: 'categories',
   5: 'products',
   6: 'sizes and prices',
   7: 'delivery',
   8: 'payments',
-  9: 'store details',
 }
 
 /**
- * Submission waits until every step's input is saved or undone. A step that already has a
- * more specific item in `listed` (such as "Add a size for …") gets no generic line as well.
+ * Submission waits until the input of Steps 3-8 is saved or undone. Step 9 never waits:
+ * submitting saves it first. A step that already has a more specific item in `listed` (such as
+ * "Add a size for …") gets no generic line as well.
  */
 export function pendingEditIssues(steps: readonly AccountStep[], listed: readonly ValidationIssue[] = []): ValidationIssue[] {
-  return steps.filter((step) => !listed.some((item) => item.step === step)).map((step) => ({
+  const blocking = steps.filter((step): step is Exclude<AccountStep, 9> => step !== 9)
+  return blocking.filter((step) => !listed.some((item) => item.step === step)).map((step) => ({
     step,
     field: `pending-step-${step}`,
     message: `Save or undo your changes to ${PENDING_SUBJECT[step]}.`,
   }))
+}
+
+type Step9State = PendingState & { fieldEdits: Partial<Record<string, { saved?: unknown }>> }
+
+/** Step 9's draft fields, keyed as `fieldEdits` keys them, and what the vendor calls each. */
+const STEP9_LABELS: readonly (readonly [string, string])[] = [
+  ['businessName', 'Store name'],
+  ['storefront.storeName', 'Store name'],
+  ['storefront.tagline', 'Tagline'],
+  ['storefront.businessLocation', 'Location'],
+  ['orderWhatsapp', 'Order WhatsApp'],
+  ['supportWhatsapp', 'Support WhatsApp'],
+  ['storefront.instagram', 'Instagram'],
+  ['storefront.themePreset', 'Theme'],
+  ['storefront.primaryColor', 'Colors'],
+  ['storefront.accentColor', 'Colors'],
+  ['storefront.backgroundColor', 'Colors'],
+  ['storefront.textColor', 'Colors'],
+  ['storefront.fontFamily', 'Font'],
+  ['storefront.buttonShape', 'Button shape'],
+  ['storefront.cardStyle', 'Card style'],
+  ['storefront.welcomeMessage', 'Messages'],
+  ['storefront.announcementBar', 'Messages'],
+  ['storefront.heroBadges', 'Hero badges'],
+  ['storefront.trustStrip', 'Trust strip'],
+]
+
+function step9Value(snapshot: StepSnapshots[9], key: string): unknown {
+  return key.startsWith('storefront.')
+    ? (snapshot.storefront as unknown as Record<string, unknown>)[key.slice('storefront.'.length)]
+    : (snapshot as unknown as Record<string, unknown>)[key]
+}
+
+/**
+ * What differs on Step 9, as the vendor would name it. Against the saved values when known,
+ * else from the recorded unsaved fields. A picked theme stands for the colors and font it set.
+ */
+export function changedStep9Labels(state: Step9State): string[] {
+  const current = stepSnapshot(9, state.draft, state.runtime)
+  const saved = state.savedBaselines[9]
+  const changed = STEP9_LABELS.map(([key]) => key).filter((key) => saved
+    ? JSON.stringify(step9Value(saved, key)) !== JSON.stringify(step9Value(current, key))
+    : key in state.fieldEdits)
+    // Picking a color or font of one's own clears the theme, which is not a theme change.
+    .filter((key) => key !== 'storefront.themePreset' || current.storefront.themePreset !== null)
+  const preset = changed.includes('storefront.themePreset')
+    ? ONBOARDING_THEME_PRESETS.find((item) => item.id === current.storefront.themePreset)
+    : undefined
+  const bundled: Record<string, unknown> = preset ? storefrontPatchForPreset(preset) : {}
+  const labels = STEP9_LABELS.filter(([key]) => {
+    if (!changed.includes(key)) return false
+    const field = key.slice('storefront.'.length)
+    // A color or font picked over the theme is still its own change.
+    return field === 'themePreset' || !(field in bundled) || bundled[field] !== step9Value(current, key)
+  }).map(([, label]) => label)
+  if (state.runtime.logoFile) labels.push('Logo')
+  if (state.runtime.bannerFile) labels.push('Banner')
+  return [...new Set(labels)]
+}
+
+export function formatStep9Labels(labels: readonly string[]): string {
+  const shown = labels.slice(0, 3).join(', ')
+  return labels.length > 3 ? `${shown} +${labels.length - 3} more` : shown
+}
+
+/**
+ * Whether every pending Step 9 change can be put back without guessing: the saved values are
+ * known, only chosen images are pending, or each edited field records the value it started
+ * from. WhatsApp numbers record none, so a typed one needs the saved values.
+ */
+export function canDiscardStep9(state: Step9State): boolean {
+  if (!pendingSteps(state).includes(9)) return false
+  if (state.savedBaselines[9] || !state.editedSteps.includes(9)) return true
+  const edits = Object.entries(state.fieldEdits)
+    .filter(([field]) => field === 'businessName' || field.startsWith('storefront.'))
+  return edits.length > 0 && edits.every(([, edit]) => edit !== undefined && 'saved' in edit)
+    && !state.runtime.orderWhatsapp && !state.runtime.supportWhatsapp
 }
 
 /**

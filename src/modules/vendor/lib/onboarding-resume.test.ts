@@ -396,6 +396,46 @@ describe('the appliers over a whole account', () => {
   })
 })
 
+describe('the account’s catalog artwork', () => {
+  const icon = 'https://cdn.example.test/vendor/icon.svg'
+  const imageUrl = 'https://cdn.example.test/vendor/image.jpg'
+  const options = { edited: new Set<OnboardingStep>(), submitted: false }
+
+  it('carries a category’s icon and image into the draft, or null', () => {
+    const { categories } = applyCategories(createEmptyOnboardingDraft(), [
+      { ...CATEGORIES[0], icon, imageUrl },
+      { ...CATEGORIES[0], vendorCategoryId: 502, platformCategoryId: 11 },
+    ], options)
+    expect(categories[0]).toMatchObject({ id: 10, icon, imageUrl })
+    expect(categories[1]).toMatchObject({ id: 11, icon: null, imageUrl: null })
+  })
+
+  it('carries a product’s icon and image into the draft, or null', () => {
+    const { products } = applyProducts(createEmptyOnboardingDraft(), [
+      { ...PRODUCTS[0], icon, imageUrl },
+      { ...PRODUCTS[0], vendorProductId: 901, platformProductId: 32 },
+    ], options)
+    expect(products[0]).toMatchObject({ id: 31, icon, imageUrl })
+    expect(products[1]).toMatchObject({ id: 32, icon: null, imageUrl: null })
+  })
+
+  it('stays readable as a stored draft', () => {
+    let draft = applyCategories(createEmptyOnboardingDraft(), [{ ...CATEGORIES[0], icon, imageUrl }], options)
+    draft = applyProducts(draft, [{ ...PRODUCTS[0], icon, imageUrl }], options)
+    const stored = parsePersistedEnvelope({
+      version: ONBOARDING_DRAFT_VERSION,
+      ownerId: '91',
+      revision: 1,
+      updatedAt: '2026-08-28T00:00:00.000Z',
+      furthestVisitedStep: 6,
+      draft: toPersistedDraft(draft),
+      previewSnapshot: null,
+    })
+    expect(stored?.draft.categories).toEqual(draft.categories)
+    expect(stored?.draft.products).toEqual(draft.products)
+  })
+})
+
 describe('a resumed draft is submittable', () => {
   it('raises no readiness issues once Step 9 branding is confirmed', () => {
     // The end-to-end guard: everything the account gave back has to survive the wizard's

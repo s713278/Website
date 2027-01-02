@@ -15,8 +15,8 @@ describe('phonePreviewAccountParts', () => {
     expect(phonePreviewAccountParts({ catalogSource: 'account', catalogPreview: summary, loadedSteps: [3, 7], editedSteps: [] })).toEqual({
       categories: [{ id: 10, name: 'Juices' }],
       products: [
-        { id: 31, name: 'Mango Juice', imageUrl: null, price: 60 },
-        { id: 32, name: 'Lime Soda', imageUrl: 'https://cdn.test/lime.jpg', price: undefined },
+        { id: 31, name: 'Mango Juice', categoryId: 10, imageUrl: null, price: 60 },
+        { id: 32, name: 'Lime Soda', categoryId: 10, imageUrl: 'https://cdn.test/lime.jpg', price: undefined },
       ],
       sizes: 4,
     })

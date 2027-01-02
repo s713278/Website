@@ -14,6 +14,7 @@ import { stepLoadState } from '../../lib/onboarding-resume'
 import { stepErrorField, writesReachAccount } from '../../lib/onboarding-sync'
 import { catalogDependencyGaps, stepsNeedingAttention } from '../../lib/onboarding-catalog-dependencies'
 import { savedCatalog } from '../../lib/onboarding-saved-catalog'
+import { phonePreviewAccountParts } from '../../lib/phone-preview-catalog'
 import {
   continueWithCatalogPolicy,
   selectCatalogPolicy,
@@ -28,13 +29,14 @@ import { OnboardingStatus } from './AccessNotice'
 import { ConfirmDialog, type ConfirmDialogState } from '@/shared/components/ConfirmDialog'
 import { OnboardingStepper } from './OnboardingStepper'
 import type { RequestConfirmation } from './StepPrimitives'
-import { waitsForFirstList, NO_ISSUES, savesInPlace } from './wizard-helpers'
+import { waitsForFirstList, NO_ISSUES, savedAndUnchanged, savesInPlace } from './wizard-helpers'
 import { useAccountEntry } from './wizard-account-entry'
 import { useWizardIssues } from './wizard-issues'
 import { useWizardRequest } from './wizard-request'
 import { createIdentityActions } from './wizard-identity'
 import { createCatalogContinue } from './wizard-save'
 import { PhonePreviewStage } from './PhonePreviewStage'
+import { OnboardingSummaryBar } from './OnboardingSummaryBar'
 import { WizardStepHeader } from './wizard-step-header'
 import { WizardStepContent } from './wizard-step-content'
 
@@ -45,6 +47,11 @@ const EMPTY_CONFIRM: ConfirmDialogState = {
   confirmLabel: 'Continue',
   onConfirm: () => undefined,
 }
+
+// The narrow-window view switch: 36px segments whose `before:` takes the target to 44px.
+const MOBILE_TAB = 'relative flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold text-[var(--ob-ink-soft)] transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-1 hover:text-[var(--ob-ink)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ob-brand)] focus-visible:outline-solid motion-reduce:transition-none'
+// Dark needs its own fill: the sheet is all but invisible against the track there.
+const MOBILE_TAB_ACTIVE = 'bg-[var(--ob-sheet)] text-[var(--ob-ink)] shadow-[0_1px_2px_rgba(16,36,29,0.05)] dark:bg-white/10'
 
 export function OnboardingWizard() {
   return <OnboardingFeedbackProvider><OnboardingWizardContent /></OnboardingFeedbackProvider>
@@ -70,6 +77,9 @@ function OnboardingWizardContent() {
   const recordCreatedEntry = useOnboardingStore((state) => state.recordCreatedEntry)
   const recordSavedBaselines = useOnboardingStore((state) => state.recordSavedBaselines)
   const returnStep = useOnboardingStore((state) => state.returnStep)
+  const settleStep9Changes = useOnboardingStore((state) => state.settleStep9Changes)
+  const markStep9Unsaved = useOnboardingStore((state) => state.markStep9Unsaved)
+  const nothingToSave = useOnboardingStore((state) => savedAndUnchanged(state, state.draft.currentStep))
   // Done catalog steps whose saved catalog has missing work, as a string so the wizard
   // re-renders only when that set changes, not on every keystroke. Unsaved picks never count,
   // and a step is marked only once its own reads are in: an unread list is unknown, not empty.
@@ -92,6 +102,15 @@ function OnboardingWizardContent() {
   // retires a "Changes saved." confirmation once the vendor edits again.
   const currentStepEdited = useOnboardingStore((state) => state.editedSteps.includes(state.draft.currentStep))
   const categoryLimit = useOnboardingStore(selectCategoryLimit)
+  // One reading of the account's catalog summary for both phone previews and the summary bar,
+  // so their counts cannot disagree.
+  const catalogPreview = useOnboardingStore((state) => state.catalogPreview)
+  const loadedSteps = useOnboardingStore((state) => state.loadedSteps)
+  const editedSteps = useOnboardingStore((state) => state.editedSteps)
+  const accountParts = useMemo(
+    () => phonePreviewAccountParts({ catalogSource, catalogPreview, loadedSteps, editedSteps }),
+    [catalogSource, catalogPreview, loadedSteps, editedSteps],
+  )
   const adoptVerifiedSession = useOnboardingStore((state) => state.adoptVerifiedSession)
   const revokeVerifiedSession = useOnboardingStore((state) => state.revokeVerifiedSession)
 
@@ -225,7 +244,7 @@ function OnboardingWizardContent() {
   const handleCatalogContinue = createCatalogContinue({
     access, storeIsSubmitted, storeIsApproved, entryRef, savedStepRef, setContextError, wizardRequest, showIssues,
     requestConfirmation, navigateToStep, feedback, completeStep, completePrototype, setStoreSubmission,
-    recordAssignment, recordCreatedEntry, recordSavedBaselines,
+    recordAssignment, recordCreatedEntry, recordSavedBaselines, settleStep9Changes, markStep9Unsaved, attentionSteps,
   })
 
   const handleContinue = async () => {
@@ -308,8 +327,10 @@ function OnboardingWizardContent() {
       // A submitted store only writes on the additive catalog steps; everywhere else
       // Continue is pure navigation, so the label must not promise a save.
       : storeIsSubmitted ? (isAdditiveCatalogStep(currentStep, storeIsApproved) ? 'Save and continue' : 'Continue')
-        // Revisiting an earlier step: saving returns to where the vendor came from.
-        : returnStep !== null && currentStep < returnStep ? 'Save changes'
+        // Revisiting an earlier step: saving returns to where the vendor came from, and
+        // with nothing to save the action only moves on.
+        : returnStep !== null && currentStep < returnStep
+          ? (nothingToSave && !attentionSteps.includes(currentStep) ? 'Continue' : 'Save changes')
         : currentStep === 9 ? 'Review readiness'
           // Live submits for administrator review; demo/sample only saves a private preview.
           : currentStep === 10 ? (step10SubmitsToAccount ? 'Submit for review' : 'Save private preview')
@@ -349,71 +370,87 @@ function OnboardingWizardContent() {
   }
 
   return (
-    <div className="onboarding-shell h-full min-h-0 overflow-hidden marketing-gutter text-[var(--ob-ink)] [contain:paint]">
-      <div className="ob-grid marketing-measure w-full">
-        <div className="flex min-h-0 min-w-0 flex-col">
-          <div className="grid shrink-0 grid-cols-2 gap-1 py-2 min-[900px]:hidden" role="tablist" aria-label="Onboarding view">
-            <button id="onboarding-form-tab" type="button" role="tab" tabIndex={mobileView === 'form' ? 0 : -1} aria-controls="onboarding-form-panel" aria-selected={mobileView === 'form'} onClick={() => setMobileView('form')} onKeyDown={(event) => { if (event.key === 'ArrowRight') { event.preventDefault(); moveMobileTab('preview') } }} className={cn('rounded-lg px-3 py-2 text-sm font-semibold text-[var(--ob-ink-soft)] outline-none transition-colors focus-visible:ring-3 focus-visible:ring-[var(--ob-brand-soft)]', mobileView === 'form' && 'bg-[var(--ob-sheet)] text-[var(--ob-ink)] shadow-sm')}>Set up</button>
-            <button id="onboarding-preview-tab" type="button" role="tab" tabIndex={mobileView === 'preview' ? 0 : -1} aria-controls="onboarding-preview-panel" aria-selected={mobileView === 'preview'} onClick={() => setMobileView('preview')} onKeyDown={(event) => { if (event.key === 'ArrowLeft') { event.preventDefault(); moveMobileTab('form') } }} className={cn('flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[var(--ob-ink-soft)] outline-none transition-colors focus-visible:ring-3 focus-visible:ring-[var(--ob-brand-soft)]', mobileView === 'preview' && 'bg-[var(--ob-sheet)] text-[var(--ob-ink)] shadow-sm')}><EyeIcon className="size-4" /> Your shop</button>
-          </div>
+    <div className="onboarding-shell flex h-full min-h-0 flex-col overflow-hidden text-[var(--ob-ink)] [contain:paint]">
+      <div className="min-h-0 flex-1 overflow-hidden px-[var(--ob-gutter)]">
+        <div className="ob-grid mx-auto w-full max-w-[var(--ob-measure)]">
+          <div className="flex min-h-0 min-w-0 flex-col">
+            <div className="my-1.5 grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-[var(--ob-line)] bg-[var(--ob-canvas)] p-1 min-[900px]:hidden" role="tablist" aria-label="Onboarding view">
+              <button id="onboarding-form-tab" type="button" role="tab" tabIndex={mobileView === 'form' ? 0 : -1} aria-controls="onboarding-form-panel" aria-selected={mobileView === 'form'} onClick={() => setMobileView('form')} onKeyDown={(event) => { if (event.key === 'ArrowRight') { event.preventDefault(); moveMobileTab('preview') } }} className={cn(MOBILE_TAB, mobileView === 'form' && MOBILE_TAB_ACTIVE)}>Set up</button>
+              <button id="onboarding-preview-tab" type="button" role="tab" tabIndex={mobileView === 'preview' ? 0 : -1} aria-controls="onboarding-preview-panel" aria-selected={mobileView === 'preview'} onClick={() => setMobileView('preview')} onKeyDown={(event) => { if (event.key === 'ArrowLeft') { event.preventDefault(); moveMobileTab('form') } }} className={cn(MOBILE_TAB, mobileView === 'preview' && MOBILE_TAB_ACTIVE)}><EyeIcon className={cn('size-4', mobileView === 'preview' && 'text-[var(--ob-brand-ink)]')} /> Your shop</button>
+            </div>
 
-          <div className="min-h-0 flex-1">
-            <main id="onboarding-form-panel" role="tabpanel" aria-labelledby="onboarding-form-tab" className={cn('h-full min-h-0 min-w-0', mobileView === 'preview' ? 'hidden min-[900px]:block' : 'block')}>
-              <section className="flex h-full min-h-0 flex-col">
-                {/* The stepper, status and footer reserve the form's scrollbar gutter, so all
-                    four rows share one right edge. */}
-                <div className="shrink-0 overflow-hidden [scrollbar-gutter:stable]">
-                  <OnboardingStepper {...stepperProps} onNavigate={navigateToStep} />
-                  {currentStep >= 3 && currentStep < 10 && (!liveApi || storeIsSubmitted) ? (
+            <div className="min-h-0 flex-1">
+              <main id="onboarding-form-panel" role="tabpanel" aria-labelledby="onboarding-form-tab" className={cn('h-full min-h-0 min-w-0', mobileView === 'preview' ? 'hidden min-[900px]:block' : 'block')}>
+                <section className="flex h-full min-h-0 flex-col">
+                  {/* The stepper, status and footer reserve the form's scrollbar gutter, so all
+                      four rows share one right edge. The 8px overhang is room for the stepper's glow. */}
+                  <div className="-mx-2 shrink-0 overflow-hidden px-2 [scrollbar-gutter:stable]">
+                    {/* One hairline closes the navigation chrome, with or without a status row. */}
                     <div className="border-b border-[var(--ob-line)]">
-                      <OnboardingStatus demo={!liveApi} submitted={storeIsSubmitted} approved={storeIsApproved} />
+                      <OnboardingStepper {...stepperProps} onNavigate={navigateToStep} />
+                      {currentStep >= 3 && currentStep < 10 && (!liveApi || storeIsSubmitted) ? (
+                        <OnboardingStatus demo={!liveApi} submitted={storeIsSubmitted} approved={storeIsApproved} />
+                      ) : null}
                     </div>
-                  ) : null}
-                </div>
+                  </div>
 
-                <div ref={formScrollRef} id="onboarding-form-scroll" className="@container/onboarding-form -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-4 pb-8 [scrollbar-gutter:stable] min-[900px]:pt-5">
-                  <div className="w-full">
-                    <WizardStepHeader identityStep={identityStep} headingRef={headingRef} stepMeta={stepMeta} stepDescription={stepDescription} currentStep={currentStep} busy={busy} onChangePhone={changeOtpPhone} storeIsSubmitted={storeIsSubmitted} catalogPolicy={catalogPolicy} catalogSource={catalogSource} requestSampleCatalog={requestSampleCatalog} requestLiveCatalog={requestLiveCatalog} catalogUnlocked={catalogUnlocked} confirmStartOver={confirmStartOver} />
+                  <div ref={formScrollRef} id="onboarding-form-scroll" className="@container/onboarding-form -mx-1 min-h-0 flex-1 scroll-pb-6 overflow-y-auto overscroll-contain px-1 pt-2.5 pb-8 [scrollbar-gutter:stable] min-[900px]:pt-3">
+                    <div className="w-full">
+                      <WizardStepHeader identityStep={identityStep} headingRef={headingRef} stepMeta={stepMeta} stepDescription={stepDescription} currentStep={currentStep} busy={busy} onChangePhone={changeOtpPhone} storeIsSubmitted={storeIsSubmitted} catalogPolicy={catalogPolicy} catalogSource={catalogSource} requestSampleCatalog={requestSampleCatalog} requestLiveCatalog={requestLiveCatalog} catalogUnlocked={catalogUnlocked} confirmStartOver={confirmStartOver} />
 
-                    <div>
-                      {persistenceStatus === 'unavailable' ? <p role="status" className="mt-3 text-xs font-medium text-amber-700 dark:text-amber-300">Browser recovery unavailable. This session continues in memory.</p> : null}
+                      <div>
+                        {persistenceStatus === 'unavailable' ? <p role="status" className="mt-3 text-xs font-medium text-amber-700 dark:text-amber-300">Browser recovery unavailable. This session continues in memory.</p> : null}
 
-                      {/* Keyed on the step so each one arrives rather than swapping in place. */}
-                      <div key={currentStep} className="ob-step-enter mt-6">
-                        <WizardStepContent
-                          currentStep={currentStep} identitySettled={identitySettled} issues={issues} inlineIssues={inlineIssues} busy={busy} statusMessage={statusMessage}
-                          onContinue={() => void handleContinue()} onResend={resendOtp} catalogUnlocked={catalogUnlocked} storeIsSubmitted={storeIsSubmitted} storeIsApproved={storeIsApproved}
-                          contextError={contextError} access={access} onSelectVendor={selectVendor} onSignOut={confirmStartOver} stepState={stepState} catalogSource={catalogSource}
-                          loadView={loadView} entryRef={entryRef} catalogPolicy={catalogPolicy} onUseSample={sampleCatalogFallback} confirm={requestConfirmation}
-                          attentionSteps={attentionSteps} stepSavesInPlace={stepSavesInPlace} onGoToStep={navigateToStep} submitsToAccount={step10SubmitsToAccount}
-                        />
+                        {/* Keyed on the step so each one arrives rather than swapping in place. */}
+                        <div key={currentStep} className="ob-step-enter mt-3.5">
+                          <WizardStepContent
+                            currentStep={currentStep} identitySettled={identitySettled} issues={issues} inlineIssues={inlineIssues} busy={busy} statusMessage={statusMessage}
+                            onContinue={() => void handleContinue()} onResend={resendOtp} catalogUnlocked={catalogUnlocked} storeIsSubmitted={storeIsSubmitted} storeIsApproved={storeIsApproved}
+                            contextError={contextError} access={access} onSelectVendor={selectVendor} onSignOut={confirmStartOver} stepState={stepState} catalogSource={catalogSource}
+                            loadView={loadView} entryRef={entryRef} catalogPolicy={catalogPolicy} onUseSample={sampleCatalogFallback} confirm={requestConfirmation}
+                            attentionSteps={attentionSteps} stepSavesInPlace={stepSavesInPlace} onGoToStep={navigateToStep} submitsToAccount={step10SubmitsToAccount}
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
 
-                {currentStep >= 3 ? <div className="-mx-1 shrink-0 overflow-hidden px-1 [scrollbar-gutter:stable]">
-                  <div className="flex w-full flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-[var(--ob-line)] py-3">
-                    {saveNote ? (
-                      <p className="flex min-w-0 basis-full items-center gap-1.5 text-xs leading-5 text-[var(--ob-ink-soft)] sm:mr-auto sm:basis-0 sm:grow">
-                        <InfoIcon className="size-3.5 shrink-0 text-[var(--ob-brand)]" aria-hidden="true" />
-                        <span>{saveNote}</span>
-                      </p>
-                    ) : null}
-                    <div className="flex items-center gap-2">
-                      {currentStep > firstNavigableStep ? <Button variant="ghost" disabled={busy} onClick={goBack}><ArrowLeftIcon /> Back</Button> : null}
-                      {!(currentStep === 10 && setupNeedsNoFurtherAction) && !(currentStep >= 3 && !catalogUnlocked) && !(currentStep <= 2 && identitySettled) ? <Button className="h-11 px-6 sm:min-w-48" disabled={stepState !== 'loaded'} pending={busy} onClick={() => void handleContinue()}>{continueLabel}{!busy ? <ArrowRightIcon /> : null}</Button> : null}
+                  {/* Content fades out above the footer rule. It takes no height, and reserving the
+                      gutter keeps it off the form's scrollbar. */}
+                  {currentStep >= 3 ? <div aria-hidden="true" className="pointer-events-none relative z-20 -mx-1 -mt-5 h-5 shrink-0 overflow-hidden [scrollbar-gutter:stable]">
+                    <div className="h-full bg-linear-to-t from-[var(--ob-canvas-base)] to-transparent" />
+                  </div> : null}
+
+                  {currentStep >= 3 ? <div className="-mx-1 shrink-0 overflow-hidden px-1 [scrollbar-gutter:stable]">
+                    <div className="flex w-full flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-[var(--ob-line)] py-2.5">
+                      {saveNote ? (
+                        <p className="flex min-w-0 basis-full items-start gap-1.5 text-xs leading-5 text-pretty text-[var(--ob-ink-soft)] sm:mr-auto sm:basis-0 sm:grow">
+                          <InfoIcon className="mt-[3px] size-3.5 shrink-0 text-[var(--ob-brand-ink)]" aria-hidden="true" />
+                          <span>{saveNote}</span>
+                        </p>
+                      ) : null}
+                      <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
+                        {currentStep > firstNavigableStep ? <Button variant="outline" className="border-[var(--ob-line)] bg-[var(--ob-sheet)] text-[var(--ob-ink-soft)] duration-150 hover:border-[var(--ob-brand)]/40 hover:bg-[var(--ob-sheet)] hover:text-[var(--ob-ink)] focus-visible:border-[var(--ob-line)] focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ob-brand)] focus-visible:outline-solid motion-reduce:transition-none dark:border-[var(--ob-line)] dark:bg-[var(--ob-sheet)] dark:hover:bg-[var(--ob-sheet)]" disabled={busy} onClick={goBack}><ArrowLeftIcon /> Back</Button> : null}
+                        {!(currentStep === 10 && setupNeedsNoFurtherAction) && !(currentStep >= 3 && !catalogUnlocked) && !(currentStep <= 2 && identitySettled) ? <Button className="h-11 px-4 sm:min-w-48 sm:px-6" disabled={stepState !== 'loaded'} pending={busy} onClick={() => void handleContinue()}>{continueLabel}{!busy ? <ArrowRightIcon /> : null}</Button> : null}
+                      </div>
                     </div>
-                  </div>
-                </div> : null}
-              </section>
-            </main>
-            <PhonePreviewStage id="onboarding-preview-panel" labelledBy="onboarding-preview-tab" className={cn('h-full min-[900px]:hidden', mobileView === 'form' ? 'hidden' : 'flex')} />
+                  </div> : null}
+                </section>
+              </main>
+              <PhonePreviewStage accountParts={accountParts} id="onboarding-preview-panel" labelledBy="onboarding-preview-tab" className={cn('h-full min-[900px]:hidden', mobileView === 'form' ? 'hidden' : 'flex')} />
+            </div>
           </div>
-        </div>
 
-        <PhonePreviewStage className="ob-bay hidden h-full min-[900px]:flex" />
+          {/* The stage's side padding hangs outside its track, so the phone can fill the track.
+              Everything aligns to the end: a short window makes the phone narrower than the track,
+              and its right edge must stay on the workspace's. When the stage scrolls, the negative
+              margin (content width less track) gives back what a classic scrollbar takes; the wider
+              right padding is room for both. */}
+          <PhonePreviewStage accountParts={accountParts} className="-mr-7 -ml-4 hidden h-full items-end justify-center-safe pr-7 *:mr-[calc(100%-var(--ob-preview-track))] min-[900px]:flex" />
+        </div>
       </div>
+
+      <OnboardingSummaryBar accountParts={accountParts} />
 
       <ConfirmDialog {...confirmState} onOpenChange={(open) => setConfirmState((current) => ({ ...current, open }))} />
     </div>

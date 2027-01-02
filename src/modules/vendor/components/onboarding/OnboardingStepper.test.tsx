@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import type { OnboardingStep } from '../../types/onboarding'
 import { OnboardingStepper } from './OnboardingStepper'
 
@@ -13,6 +13,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   if (scrollTo) Object.defineProperty(HTMLElement.prototype, 'scrollTo', scrollTo)
   else delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo
 })
@@ -72,5 +74,62 @@ describe('the Needs attention marker', () => {
 
     expect(stepButton(4).getAttribute('aria-label')).toMatch(/You can still add here/)
     expect(stepButton(4).querySelector('[data-attention-badge]')).toBeNull()
+  })
+})
+
+describe('scrolling the stepper row', () => {
+  const preferReducedMotion = (reduce: boolean) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: reduce && query === '(prefers-reduced-motion: reduce)' }))
+  const scrolls = () => vi.mocked(HTMLElement.prototype.scrollTo)
+
+  // jsdom has neither layout nor `:focus-visible`, so a test states where the focused step sits in
+  // a 400px row and whether the focus came from the keyboard.
+  function focusStep(step: number, { left, keyboard }: { left: number; keyboard: boolean }) {
+    const button = stepButton(step)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return (button.contains(this) ? { left, right: left + 28, width: 28 } : { left: 0, right: 400, width: 400 }) as DOMRect
+    })
+    const matches = button.matches.bind(button)
+    vi.spyOn(button, 'matches').mockImplementation((selector) => (selector === ':focus-visible' ? keyboard : matches(selector)))
+    scrolls().mockClear()
+    act(() => button.focus())
+  }
+
+  it.each([
+    [false, 'smooth'],
+    [true, 'auto'],
+  ])('centres the current step, with reduced motion %s scrolling %s', (reduce, behavior) => {
+    preferReducedMotion(reduce)
+    renderStepper()
+
+    expect(scrolls()).toHaveBeenLastCalledWith(expect.objectContaining({ behavior }))
+  })
+
+  it.each([
+    ['before', -50, -1],
+    ['past', 420, 1],
+  ])('brings a keyboard-focused step %s the edge of the row into view', (_side, left, direction) => {
+    preferReducedMotion(true)
+    renderStepper()
+    focusStep(4, { left, keyboard: true })
+
+    expect(scrolls()).toHaveBeenCalledTimes(1)
+    const [options] = scrolls().mock.calls[0] as unknown as [ScrollToOptions]
+    expect(Math.sign(options.left ?? 0)).toBe(direction)
+    expect(options.behavior).toBe('auto')
+  })
+
+  it('leaves the row still for a keyboard-focused step already in view', () => {
+    renderStepper()
+    focusStep(4, { left: 200, keyboard: true })
+
+    expect(scrolls()).not.toHaveBeenCalled()
+  })
+
+  it('leaves the row still under a pointer click', () => {
+    renderStepper()
+    focusStep(4, { left: -50, keyboard: false })
+
+    expect(scrolls()).not.toHaveBeenCalled()
   })
 })

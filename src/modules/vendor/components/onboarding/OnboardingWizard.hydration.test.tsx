@@ -62,8 +62,9 @@ describe('onboarding account hydration and size permissions', () => {
   it('keeps a completed pending vendor unable to create sizes', async () => {
     renderAccount('PENDING')
     const add = await openSizes()
-    expect(screen.getByText('Under review')).toBeTruthy()
-    expect(screen.getByText('You can still add categories and products.')).toBeTruthy()
+    // The status row above the form; the summary bar names the same state at the foot.
+    const status = screen.getByText('You can still add categories and products.').closest<HTMLElement>('[role="status"]')!
+    expect(within(status).getByText('Under review')).toBeTruthy()
     expect(screen.getByText('Sizes and prices unlock after approval.')).toBeTruthy()
     expect(screen.queryByText('Your store is with us for review.')).toBeNull()
     expect(add.matches(':disabled')).toBe(true)
@@ -228,8 +229,9 @@ describe('onboarding account hydration and size permissions', () => {
     const activeSwitch = within(card).getByRole('switch', { name: '1 L status: inactive' })
     const removeButton = within(card).getByRole('button', { name: 'Remove 1 L' })
     expect(activeSwitch.getAttribute('aria-checked')).toBe('false')
-    expect(activeSwitch.className).toContain('bg-slate-300')
-    expect(removeButton.className).toContain('text-slate-400')
+    expect(activeSwitch.className).toContain('bg-[color-mix(in_srgb,var(--ob-ink-soft)_75%,var(--ob-sheet))]')
+    expect(removeButton.className).toContain('text-[var(--ob-ink-soft)]')
+    expect(removeButton.className).not.toContain('destructive')
     expect(removeButton.matches(':disabled')).toBe(true)
   })
 
@@ -247,7 +249,8 @@ describe('onboarding account hydration and size permissions', () => {
     expect(removeButton.matches(':disabled')).toBe(false)
     expect(removeButton.className).toContain('size-9')
     expect(removeButton.className).not.toContain('pointer-events-none')
-    expect(removeButton.className).not.toMatch(/\bbg-/)
+    // No fill at rest; only the hover wash.
+    expect(removeButton.className.split(/\s+/).filter((name) => name.startsWith('bg-'))).toEqual([])
 
     fireEvent.click(activeSwitch)
     expect(activeSwitch.getAttribute('aria-checked')).toBe('false')
@@ -263,8 +266,8 @@ describe('onboarding account hydration and size permissions', () => {
   it('counts backend usage omitted from the size list against the plan limit', async () => {
     renderAccount('APPROVED', 11, 2, 2)
     const add = await openSizes()
-    expect(screen.getByText('Approved')).toBeTruthy()
-    expect(screen.getByText('You can add to your catalog, edit sizes and update store details.')).toBeTruthy()
+    const status = screen.getByText('You can add to your catalog, edit sizes and update store details.').closest<HTMLElement>('[role="status"]')!
+    expect(within(status).getByText('Approved')).toBeTruthy()
     expect(add.matches(':disabled')).toBe(true)
   })
 
@@ -496,7 +499,9 @@ describe('saved progress belongs to the account', () => {
     await currentStepIs(9)
     fireEvent.click(screen.getByRole('button', { name: /^Step 7,/ }))
     await currentStepIs(7)
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await currentStepIs(8)
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await currentStepIs(9)
     expect(save).not.toHaveBeenCalled()
   })
@@ -660,6 +665,9 @@ describe('per-step account reads', () => {
   })
 
   describe('Step 4’s first category list', () => {
+    /** The step's own controls; the live preview repeats the category names as filters. */
+    const form = () => within(document.getElementById('onboarding-form-panel')!)
+
     const category = (id: number, name: string) => ({ id, businessTypeId: 7, name, description: null, icon: null, imageUrl: null, displayOrder: id })
     const listed = { ...EMPTY_PAGE, pageSize: ONBOARDING_CONFIG.categoryReadSize, totalPages: 1, totalElements: 1, items: [category(11, 'Smoothies')] }
 
@@ -689,8 +697,8 @@ describe('per-step account reads', () => {
       expect(document.querySelector('[data-slot="skeleton"]')).toBeNull()
 
       await act(async () => list.resolve(listed))
-      expect(await screen.findByRole('button', { name: /Juices/ })).toBeTruthy()
-      expect(screen.getByRole('button', { name: /Smoothies/ })).toBeTruthy()
+      expect(await form().findByRole('button', { name: /Juices/ })).toBeTruthy()
+      expect(form().getByRole('button', { name: /Smoothies/ })).toBeTruthy()
       expect(stepSpinner()).toBeNull()
       expect(screen.queryByRole('status', { name: 'Loading categories' })).toBeNull()
       expect(screen.getByLabelText('Search category')).toBeTruthy()
@@ -709,14 +717,14 @@ describe('per-step account reads', () => {
       expect(await screen.findByText('Something went wrong')).toBeTruthy()
       expect(screen.queryByText('Categories are down')).toBeNull()
       expect(stepSpinner()).toBeNull()
-      expect(continueDisabled('Save changes')).toBe(false)
-      expect(screen.queryByRole('button', { name: /Smoothies/ })).toBeNull()
+      expect(continueDisabled('Continue')).toBe(false)
+      expect(form().queryByRole('button', { name: /Smoothies/ })).toBeNull()
       // The step's read failed and cached nothing, so the step read the page itself.
       expect(getCategories).toHaveBeenCalledTimes(2)
 
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-      expect(await screen.findByRole('button', { name: /Smoothies/ })).toBeTruthy()
-      expect(screen.getByRole('button', { name: /Juices/ })).toBeTruthy()
+      expect(await form().findByRole('button', { name: /Smoothies/ })).toBeTruthy()
+      expect(form().getByRole('button', { name: /Juices/ })).toBeTruthy()
       expect(screen.queryByText('Something went wrong')).toBeNull()
       expect(getCategories).toHaveBeenCalledTimes(3)
     })
@@ -843,7 +851,7 @@ describe('per-step account reads', () => {
       expect(panel().getByText('Something went wrong')).toBeTruthy()
       expect(screen.queryByText('Products are down')).toBeNull()
       expect(stepSpinner()).toBeNull()
-      expect(continueDisabled('Save changes')).toBe(false)
+      expect(continueDisabled('Continue')).toBe(false)
       expect(screen.queryByRole('button', { name: /Test Juice/ })).toBeNull()
       expect(screen.queryByLabelText('Search in Juices')).toBeNull()
       // The step's read failed and cached nothing, so the panel read the page itself.
@@ -887,10 +895,14 @@ describe('per-step account reads', () => {
 
     expect(await screen.findByRole('heading', { name: 'Put this on your counter' })).toBeTruthy()
     const stage = document.querySelector<HTMLElement>('.onboarding-preview-stage:not([role])')!
-    const count = (label: string) => within(stage).getByText(label).previousElementSibling?.textContent
-    expect(count('Categories')).toBe('1')
-    expect(count('Products')).toBe('1')
-    expect(count('Sizes')).toBe('4')
+    const summary = screen.getByRole('contentinfo', { name: 'Setup summary' })
+    const count = (label: string) => within(summary).getByText(label).nextElementSibling?.textContent
+    expect(count('Categories')).toBe('1 Selected')
+    expect(count('Products')).toBe('1 Added')
+    expect(count('Sizes')).toBe('4 Configured')
+    for (const preview of document.querySelectorAll<HTMLElement>('.onboarding-preview-stage')) {
+      for (const label of ['Categories', 'Products', 'Sizes']) expect(within(preview).queryByText(label)).toBeNull()
+    }
     expect(within(stage).getByText('Fresh Juices')).toBeTruthy()
     expect(within(stage).getByText('Mango Juice')).toBeTruthy()
     expect(within(stage).getByText('₹60')).toBeTruthy()
@@ -978,7 +990,7 @@ describe('per-step account reads', () => {
     expect(useOnboardingStore.getState().draft.products.map((product) => product.id)).toEqual([31])
     expect(useOnboardingStore.getState().draft.currentStep).toBe(4)
     expect(stepSpinner()).toBeNull()
-    expect(continueDisabled('Save changes')).toBe(false)
+    expect(continueDisabled('Continue')).toBe(false)
   })
 
   it('drops a read that lands after the wizard has gone', async () => {
@@ -1024,8 +1036,8 @@ describe('per-step account reads', () => {
 
     await waitFor(() => expect(useOnboardingStore.getState().draft.skus.map((sku) => sku.id)).toEqual(['sku-4001']))
     expect(useOnboardingStore.getState().editedSteps).not.toContain(6)
-    await waitFor(() => expect(continueDisabled('Save changes')).toBe(false))
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(continueDisabled('Continue')).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await screen.findByRole('button', { name: /Step 7,.*You are here/ })
     expect(vendorOnboardingService.deleteSku).not.toHaveBeenCalled()
   })
@@ -1212,7 +1224,7 @@ describe('catalog saves reuse this visit’s account reads', () => {
     renderAccount('PENDING', step + 1)
     await goToStep(step)
     await waitFor(() => expect(stepSpinner()).toBeNull())
-    await waitFor(() => expect(continueDisabled('Save changes')).toBe(false))
+    await waitFor(() => expect(continueDisabled('Continue')).toBe(false))
   }
   const addCategory = () => act(() => useOnboardingStore.getState().updateDraft((draft) => ({
     ...draft, categories: [...draft.categories, smoothies],

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEmptyOnboardingDraft, createEmptyRuntimeState } from '../data/onboarding-defaults'
 import { ONBOARDING_CONFIG, type CatalogSource, type OnboardingStep } from '../types/onboarding'
+import { pendingSteps, stepSnapshot } from '../lib/onboarding-progress'
 import { PENDING_ID_BASE } from '../lib/onboarding-pending-id'
 import { onboardingDraftAdapter } from '../lib/onboarding-adapter'
 import { useAuthStore } from '@/shared/auth/store/auth-store'
@@ -1153,5 +1154,66 @@ describe('a memory setup store', () => {
 
     expect(useOnboardingStore.getState().draft.categories).toEqual([])
     expect(store.getState().draft.categories).toEqual([category])
+  })
+})
+
+describe('Step 9 discard and settle', () => {
+  const file = () => new File(['x'], 'image.png', { type: 'image/png' })
+
+  function storeWith(runtime: Partial<ReturnType<typeof createEmptyRuntimeState>>) {
+    const store = createOnboardingStore('memory')
+    store.setState({ runtime: { ...createEmptyRuntimeState(), ...runtime } })
+    return store
+  }
+
+  it('drops a chosen image, revoking only the unsaved address, and restores the saved one', () => {
+    const revoke = vi.fn()
+    vi.stubGlobal('URL', { revokeObjectURL: revoke })
+    const store = storeWith({ savedBannerUrl: 'blob:saved', bannerFile: file(), bannerUrl: 'blob:chosen' })
+
+    store.getState().discardStep9Changes()
+
+    expect(store.getState().runtime).toMatchObject({ bannerFile: null, bannerUrl: 'blob:saved' })
+    expect(revoke.mock.calls).toEqual([['blob:chosen']])
+    vi.unstubAllGlobals()
+  })
+
+  it('restores the saved store details and WhatsApp numbers, and counts nothing as edited', () => {
+    const store = storeWith({})
+    const { draft, runtime } = store.getState()
+    store.getState().recordSavedBaselines({ 9: stepSnapshot(9, draft, runtime) })
+    store.getState().updateDraft((current) => ({
+      ...current, storefront: { ...current.storefront, tagline: 'Fresh daily' },
+    }), 9)
+    store.getState().updateRuntime({ orderWhatsapp: '9000000001' }, 9)
+
+    store.getState().discardStep9Changes()
+
+    expect(store.getState().draft.storefront).toEqual(draft.storefront)
+    expect(store.getState().runtime.orderWhatsapp).toBe(runtime.orderWhatsapp)
+    expect(store.getState().editedSteps).toEqual([])
+    expect(store.getState().fieldEdits).toEqual({})
+  })
+
+  it('keeps everything when the saved values are unknown', () => {
+    const store = storeWith({})
+    store.getState().updateDraft((current) => ({
+      ...current, storefront: { ...current.storefront, tagline: 'Fresh daily' },
+    }), 9)
+    store.setState({ fieldEdits: {} })
+
+    store.getState().discardStep9Changes()
+
+    expect(store.getState().draft.storefront.tagline).toBe('Fresh daily')
+    expect(store.getState().editedSteps).toEqual([9])
+  })
+
+  it('counts chosen images as saved when settled, keeping their preview address', () => {
+    const store = storeWith({ logoFile: file(), logoUrl: 'blob:chosen' })
+
+    store.getState().settleStep9Changes()
+
+    expect(store.getState().runtime).toMatchObject({ logoFile: null, logoUrl: 'blob:chosen', savedLogoUrl: 'blob:chosen' })
+    expect(pendingSteps(store.getState())).toEqual([])
   })
 })

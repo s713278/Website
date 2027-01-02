@@ -1,5 +1,5 @@
-import { returnStepAfterMove } from '../lib/onboarding-progress'
-import { editedStepsOf, releaseHeld, withoutSteps } from '../lib/onboarding-draft-merge'
+import { canDiscardStep9, returnStepAfterMove, stepSnapshot, type StepSnapshots } from '../lib/onboarding-progress'
+import { editedStepsOf, releaseHeld, stepFields, withoutSteps, withSavedValues } from '../lib/onboarding-draft-merge'
 import type { OnboardingRuntimeState, OnboardingStep } from '../types/onboarding'
 import { constrainVisitedStep, invalidateDraft } from './onboarding-store-draft'
 import type { ImageKind, OnboardingStore } from './onboarding-store-types'
@@ -101,6 +101,54 @@ export function recordUploadedImageState(
     ...saved,
     ...(isLogo ? { logoFile: null, logoUrl: url } : { bannerFile: null, bannerUrl: url }),
   } }
+}
+
+function withoutStep9Edits(state: OnboardingStore): Partial<OnboardingStore> {
+  return {
+    editedSteps: state.editedSteps.filter((step) => step !== 9),
+    fieldEdits: withoutSteps(state.fieldEdits, [9]),
+    heldEdits: releaseHeld(state.heldEdits, { steps: [9] }),
+  }
+}
+
+export function discardStep9State(state: OnboardingStore): Partial<OnboardingStore> {
+  if (!canDiscardStep9(state)) return {}
+  const saved = state.savedBaselines[9]
+  const draft = saved
+    ? { ...state.draft, business: { ...state.draft.business, businessName: saved.businessName }, storefront: saved.storefront }
+    : withSavedValues(state.draft, state.fieldEdits, stepFields(9))!
+  const { runtime } = state
+  for (const [url, savedUrl] of [[runtime.logoUrl, runtime.savedLogoUrl], [runtime.bannerUrl, runtime.savedBannerUrl]]) {
+    if (url?.startsWith('blob:') && url !== savedUrl) URL.revokeObjectURL(url)
+  }
+  return {
+    ...withoutStep9Edits(state),
+    draft,
+    runtime: {
+      ...runtime,
+      ...(saved ? { orderWhatsapp: saved.orderWhatsapp, supportWhatsapp: saved.supportWhatsapp } : {}),
+      logoFile: null,
+      logoUrl: runtime.savedLogoUrl,
+      bannerFile: null,
+      bannerUrl: runtime.savedBannerUrl,
+    },
+  }
+}
+
+export function settleStep9State(state: OnboardingStore, sent?: StepSnapshots[9]): Partial<OnboardingStore> {
+  const { runtime } = state
+  return {
+    ...withoutStep9Edits(state),
+    savedBaselines: { ...state.savedBaselines, 9: sent ?? stepSnapshot(9, state.draft, runtime) },
+    // A live save has already recorded its uploads, so no file is left here.
+    runtime: {
+      ...runtime,
+      logoFile: null,
+      savedLogoUrl: runtime.logoFile ? runtime.logoUrl : runtime.savedLogoUrl,
+      bannerFile: null,
+      savedBannerUrl: runtime.bannerFile ? runtime.bannerUrl : runtime.savedBannerUrl,
+    },
+  }
 }
 
 export function completeStepState(

@@ -121,6 +121,31 @@ Verified on QA on 29 December 2026 with an `ADMIN` token against a test store.
   categories. The field appears to count the store's categories rather than the file's; **unconfirmed**.
   The result panel shows the counts as returned.
 
+### Category and product artwork on vendor reads
+
+Checked on QA, 2027-01-01, one vendor (2 categories, 3 products):
+
+- `GET /v1/vendors/{vendor_id}/categories` items: `id`, `ref_id`, `name`, `icon`, `image_path`.
+  `icon` was a URL on both. `image_path` was empty on one and the literal text `string` on the
+  other (bad test data).
+- `GET /v1/vendors/{vendor_id}/products` items: `id`, `ref_id`, `category_id`, `category_name`,
+  `name`, `measurement_id`, `has_photo`, `features_count`, `has_price`, `image_path`. **No `icon`.**
+  The two products with a photo carried a URL into the platform catalog's images; the product with
+  none, here or on the platform, omitted `image_path`.
+- `GET /v1/vendors/{vendor_id}/context` carried no `catalog_preview`.
+
+**Unconfirmed:** what `image_path` holds once a vendor uploads their own photo, and whether the
+customer storefront falls back to the platform photo.
+
+**Current frontend:** the setup preview shows photos only, as the customer storefront does. A saved
+product without one takes it, for display only, from its category's platform page once loaded.
+Step 5 takes a saved product's icon from the same page, so an icon-only saved product past page 1
+shows the fallback until the user loads its page, until the backend adds `icon` to
+`GET /v1/vendors/{vendor_id}/products`.
+
+**Needed:** `icon` on that read, and confirmation that `image_path` is the effective photo (vendor
+image, else platform image).
+
 ### Backend request: account catalog summary for the phone preview
 
 **Required addition, not a shipped contract:** add `catalog_preview` inside the response envelope's

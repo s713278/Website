@@ -362,7 +362,7 @@ describe('Continue on an unchanged catalog step', () => {
     const skuReads = skus.mock.calls.length
 
     // Revisiting a saved step: saving returns to Step 7, where the vendor came from.
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await screen.findByRole('button', { name: /Step 7,.*You are here/ })
 
     expect(products.mock.calls.length).toBe(productReads)
@@ -390,7 +390,7 @@ describe('Continue on unchanged checkout settings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^Step 7,/ }))
     await screen.findByRole('button', { name: /Step 7,.*You are here/ })
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await screen.findByRole('button', { name: /Step 8,.*You are here/ })
     expect(save).toHaveBeenCalledTimes(1)
 
@@ -641,7 +641,7 @@ describe('what a save clears from the shared account cache', () => {
     renderAccount('APPROVED', 7)
     fireEvent.click(await screen.findByRole('button', { name: /^Step 4,/ }))
     await screen.findByRole('button', { name: /Step 4,.*You are here/ })
-    await waitFor(() => expect(continueDisabled('Save changes')).toBe(false))
+    await waitFor(() => expect(continueDisabled('Continue')).toBe(false))
     act(() => useOnboardingStore.getState().updateDraft((draft) => ({
       ...draft,
       categories: [...draft.categories, { id: 11, name: 'Smoothies', businessTypeId: 7, description: null, imageUrl: null, displayOrder: 2 }],
@@ -731,12 +731,11 @@ describe('step messages', () => {
     expect(screen.queryByText('Saved now, but shown here only after approval.')).toBeNull()
   })
 
-  it('carries the size limit on the usage line rather than a separate notice', async () => {
+  it('states the size limit once, with no usage count', async () => {
     renderAccount('APPROVED', 11, 1, 1)
     await openSizes()
-    const usage = screen.getByText(/1 of 1 sizes used/)
-    expect(usage.textContent).toContain('You’ve reached your plan’s limit, counting sizes already saved to your store.')
-    expect(screen.queryByText(/You've reached your plan's limit of 1 sizes/)).toBeNull()
+    expect(screen.getAllByText('You’ve reached your plan’s limit, counting sizes already saved to your store.')).toHaveLength(1)
+    expect(screen.queryByText(/sizes used/)).toBeNull()
   })
 
   it('keeps step guidance in the description instead of a notice', async () => {
@@ -868,5 +867,119 @@ describe('catalog rules after submission', () => {
 
     await screen.findByRole('button', { name: /Step 7,.*You are here/ })
     expect(document.body.textContent).not.toContain('Add a size for Test Tea.')
+  })
+})
+
+describe('unsaved store details on Step 10', () => {
+  const restyle = () => act(() => useOnboardingStore.getState().updateDraft((draft) => ({
+    ...draft, storefront: { ...draft.storefront, themePreset: null, fontFamily: 'Poppins', buttonShape: 'PILL' },
+  }), 9))
+  const submit = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Submit for review' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog.textContent).toContain('unsaved store details will be saved first')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Submit for review' }))
+  }
+  async function openReview() {
+    seedReadyAccount('Test Road')
+    renderAccount('APPROVED', 10)
+    await screen.findByRole('button', { name: /Step 10,.*You are here/ })
+    await waitFor(() => expect(cachedResources()).toEqual(ALL_RESOURCES))
+  }
+
+  it('names the changes without blocking, and Discard puts them back', async () => {
+    await openReview()
+    const before = useOnboardingStore.getState().draft.storefront
+    restyle()
+
+    expect(screen.getByRole('heading', { name: 'Your store is ready' })).toBeTruthy()
+    expect(screen.getByText('Store changes will be saved when you submit: Font, Button shape.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+
+    expect(useOnboardingStore.getState().draft.storefront).toEqual(before)
+    expect(screen.queryByText(/Store changes will be saved/)).toBeNull()
+  })
+
+  it('still blocks on invalid store details, with no notice', async () => {
+    await openReview()
+    act(() => useOnboardingStore.getState().updateDraft((draft) => ({
+      ...draft, storefront: { ...draft.storefront, storeName: 'ab' },
+    }), 9))
+
+    expect(document.getElementById('readiness-issues')).not.toBeNull()
+    expect(screen.queryByText(/Store changes will be saved/)).toBeNull()
+  })
+
+  it('saves them before going live', async () => {
+    const save = vi.spyOn(vendorOnboardingService, 'saveStorefront').mockResolvedValue(undefined)
+    const goLive = vi.spyOn(vendorOnboardingService, 'goLive').mockResolvedValue(undefined)
+    await openReview()
+    restyle()
+    await submit()
+
+    await waitFor(() => expect(goLive).toHaveBeenCalledTimes(1))
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0][1].theme).toMatchObject({ fontFamily: 'Poppins', buttonShape: 'PILL' })
+    expect(save.mock.invocationCallOrder[0]).toBeLessThan(goLive.mock.invocationCallOrder[0])
+    expect(useOnboardingStore.getState().editedSteps).not.toContain(9)
+  })
+
+  it('does not go live when that save fails, and sends it again on retry', async () => {
+    const save = vi.spyOn(vendorOnboardingService, 'saveStorefront')
+      .mockRejectedValueOnce(new Error('Could not save the store')).mockResolvedValue(undefined)
+    const goLive = vi.spyOn(vendorOnboardingService, 'goLive').mockResolvedValue(undefined)
+    await openReview()
+    // A WhatsApp number lives in runtime alone, so nothing persisted marks it unsaved.
+    act(() => useOnboardingStore.getState().updateRuntime({ supportWhatsapp: '9000000001' }, 9))
+    await submit()
+
+    expect((await screen.findAllByText('Could not save the store')).length).toBeGreaterThan(0)
+    expect(goLive).not.toHaveBeenCalled()
+
+    await waitFor(() => expect(continueDisabled('Submit for review')).toBe(false))
+    await submit()
+    await waitFor(() => expect(goLive).toHaveBeenCalledTimes(1))
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('the primary action on a revisited step', () => {
+  it('reads Continue until something changes, and then writes nothing on the way forward', async () => {
+    const save = vi.spyOn(vendorOnboardingService, 'saveStorefront').mockResolvedValue(undefined)
+    seedReadyAccount('Test Road')
+    renderAccount('APPROVED', 10)
+    await screen.findByRole('button', { name: /Step 10,.*You are here/ })
+    await waitFor(() => expect(cachedResources()).toEqual(ALL_RESOURCES))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit store' }))
+    await screen.findByRole('button', { name: /Step 9,.*You are here/ })
+    await waitFor(() => expect(continueDisabled('Continue')).toBe(false))
+    expect(screen.queryByText(/Unsaved changes/)).toBeNull()
+
+    act(() => useOnboardingStore.getState().updateDraft((draft) => ({
+      ...draft, storefront: { ...draft.storefront, themePreset: null, fontFamily: 'Poppins' },
+    }), 9))
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy()
+    expect(screen.getByText('Unsaved changes: Font')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByRole('button', { name: /Step 10,.*You are here/ })
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('advances one step, not back to where the vendor came from', async () => {
+    seedReadyAccount('Test Road')
+    renderAccount('APPROVED', 10)
+    await screen.findByRole('button', { name: /Step 10,.*You are here/ })
+    await waitFor(() => expect(cachedResources()).toEqual(ALL_RESOURCES))
+
+    fireEvent.click(screen.getByRole('button', { name: /^Step 3,/ }))
+    await screen.findByRole('button', { name: /Step 3,.*You are here/ })
+    await waitFor(() => expect(continueDisabled('Continue')).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await screen.findByRole('button', { name: /Step 4,.*You are here/ })
+    expect(vendorOnboardingService.saveBusinessType).not.toHaveBeenCalled()
   })
 })

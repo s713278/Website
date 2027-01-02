@@ -4,7 +4,7 @@ import type { CatalogSource, OnboardingStep } from '../types/onboarding'
 /** The parts of the phone preview the account summary shows instead of the draft. */
 export type PhonePreviewAccountParts = {
   categories?: { id: number; name: string }[]
-  products?: { id: number; name: string; imageUrl: string | null; price?: number }[]
+  products?: { id: number; name: string; categoryId: number | null; imageUrl: string | null; price?: number }[]
   sizes?: number
 }
 
@@ -27,7 +27,7 @@ export function phonePreviewAccountParts(state: {
   return {
     ...(unread(4) ? { categories: summary.categories } : {}),
     ...(unread(5)
-      ? { products: summary.products.map(({ id, name, imageUrl, price }) => ({ id, name, imageUrl, price: price ?? undefined })) }
+      ? { products: summary.products.map((product) => ({ ...product, price: product.price ?? undefined })) }
       : {}),
     ...(unread(6) ? { sizes: summary.activeSkuCount } : {}),
   }
