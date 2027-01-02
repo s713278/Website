@@ -1365,3 +1365,236 @@ describe('catalog steps on a provided setup store', () => {
     expect(useOnboardingStore.getState().draft.products).toEqual([])
   })
 })
+
+describe('authoring refuses a name the catalog already holds', () => {
+  const page = { pageNumber: 0, pageSize: 12, totalPages: 1, lastPage: true }
+  // An authored card scrolls itself into view, which jsdom cannot do.
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    // Room for a third category, so the form stays open after two.
+    useOnboardingStore.getState().setCategoryLimit(3)
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    useOnboardingStore.getState().setCategoryLimit(null)
+  })
+  const category = (id: number, name: string) => ({
+    id, businessTypeId: 81, name, description: null, icon: null, imageUrl: null, displayOrder: id,
+  })
+
+  function author(placeholder: string, button: string, name: string, scope: HTMLElement = document.body) {
+    fireEvent.change(within(scope).getByPlaceholderText(placeholder), { target: { value: name } })
+    fireEvent.click(within(scope).getByRole('button', { name: button }))
+  }
+  const authorCategory = (name: string) => author('Category name', 'Add Category', name)
+  const categoryError = () => document.getElementById('authored-category-name-error')?.textContent
+  const categoryNames = () => useOnboardingStore.getState().draft.categories.map((item) => item.name)
+
+  async function renderCategories(selected: ReturnType<typeof category>[] = []) {
+    const listed = [category(8101, 'Home Pickles'), category(8102, 'Dairy')]
+    vi.spyOn(vendorOnboardingService, 'getCategories').mockResolvedValue({ ...page, items: listed, totalElements: 2 })
+    setCatalogDraft(81, selected)
+    render(<CategoryStep issues={[]} confirm={() => undefined} />)
+    await screen.findByRole('button', { name: /Home Pickles/ })
+  }
+
+  it('refuses a platform category whatever its case or spacing', async () => {
+    await renderCategories()
+
+    authorCategory('  home    PICKLES ')
+
+    expect(categoryError()).toBe('“Home Pickles” already exists. Select it from the list above.')
+    expect(screen.getByPlaceholderText('Category name').getAttribute('aria-invalid')).toBe('true')
+    expect(useOnboardingStore.getState().draft.categories).toEqual([])
+  })
+
+  it('refuses a category already selected or authored, and tidies a new name', async () => {
+    await renderCategories([category(8102, 'Dairy')])
+
+    authorCategory('dairy')
+    expect(categoryError()).toBe('“Dairy” is already selected.')
+
+    authorCategory('  Homemade    Jams ')
+    expect(categoryNames()).toEqual(['Dairy', 'Homemade Jams'])
+
+    authorCategory('homemade jams')
+    expect(categoryError()).toBe('“Homemade Jams” is already selected.')
+    expect(categoryNames()).toEqual(['Dairy', 'Homemade Jams'])
+  })
+
+  const productPanel = (categoryId: number) => document.getElementById(`category-products-${categoryId}`) as HTMLElement
+  const productError = (categoryId: number) => document.getElementById(`authored-product-name-error-${categoryId}`)?.textContent
+  const products = () => useOnboardingStore.getState().draft.products.map((item) => [item.categoryId, item.name])
+
+  async function renderProducts() {
+    vi.spyOn(vendorOnboardingService, 'getProductsByCategory').mockImplementation(async (categoryId) => {
+      const items = categoryId === 810
+        ? [{ id: 8201, name: 'Cow Milk', description: null, icon: null, imageUrl: null, measurementId: null, measurementName: 'COUNT' }]
+        : []
+      return { ...page, items, totalElements: items.length }
+    })
+    setCatalogDraft(82, [category(810, 'Milk'), category(811, 'Bakery')])
+    render(<ProductStep issues={[]} confirm={() => undefined} />)
+    await screen.findByRole('button', { name: /Cow Milk/ })
+  }
+
+  const authorProduct = (categoryId: number, name: string) =>
+    author('Product name', 'Add Product', name, productPanel(categoryId))
+
+  it('refuses a product listed in the same category, even measured differently', async () => {
+    await renderProducts()
+    fireEvent.change(within(productPanel(810)).getByLabelText('How it is measured'), { target: { value: '2' } })
+
+    authorProduct(810, ' cow   MILK ')
+
+    expect(productError(810)).toBe('“Cow Milk” already exists in this category. Select it from the list above.')
+    expect(products()).toEqual([])
+  })
+
+  it('refuses a second pending product in one category but allows the name in another', async () => {
+    await renderProducts()
+
+    authorProduct(810, 'Fresh  Paneer')
+    await within(productPanel(810)).findByRole('button', { name: 'Fresh Paneer' })
+    authorProduct(810, 'fresh paneer')
+    expect(productError(810)).toBe('“Fresh Paneer” is already added in this category.')
+
+    act(() => {
+      const details = productPanel(811) as HTMLDetailsElement
+      details.open = true
+      fireEvent(details, new Event('toggle'))
+    })
+    await within(productPanel(811)).findByPlaceholderText('Product name')
+    authorProduct(811, 'Fresh Paneer')
+
+    expect(products()).toEqual([[810, 'Fresh Paneer'], [811, 'Fresh Paneer']])
+  })
+
+  const ten = Array.from({ length: 10 }, (_, index) => index + 1)
+  const searchBox = (label: string) => screen.getByLabelText(label) as HTMLInputElement
+
+  /** Submits as Enter would, from the field that holds focus. */
+  function submitByKeyboard(placeholder: string, name: string) {
+    const input = screen.getByPlaceholderText(placeholder) as HTMLInputElement
+    input.focus()
+    fireEvent.change(input, { target: { value: name } })
+    fireEvent.submit(input.form as HTMLFormElement)
+    return input
+  }
+
+  it('searches for a listed category hidden past the first tiles, without picking it', async () => {
+    vi.spyOn(vendorOnboardingService, 'getCategories').mockResolvedValue({
+      ...page, items: ten.map((n) => category(8300 + n, `Category ${n}`)), totalElements: 10,
+    })
+    setCatalogDraft(83, [])
+    render(<CategoryStep issues={[]} confirm={() => undefined} />)
+    await screen.findByRole('button', { name: /Category 1$/ })
+    fireEvent.change(searchBox('Search category'), { target: { value: 'zzz' } })
+    expect(screen.queryByRole('button', { name: /Category 8/ })).toBeNull()
+
+    const input = submitByKeyboard('Category name', ' category   8 ')
+
+    expect(searchBox('Search category').value).toBe('Category 8')
+    expect(screen.getByRole('button', { name: /Category 8/ }).getAttribute('aria-pressed')).toBe('false')
+    expect(useOnboardingStore.getState().draft.categories).toEqual([])
+    expect(input.value).toBe(' category   8 ')
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(input)
+  })
+
+  it('keeps the category search when the name is already selected', async () => {
+    await renderCategories([category(8102, 'Dairy')])
+    fireEvent.change(searchBox('Search category'), { target: { value: 'pick' } })
+
+    authorCategory('Dairy')
+
+    expect(categoryError()).toBe('“Dairy” is already selected.')
+    expect(searchBox('Search category').value).toBe('pick')
+  })
+
+  it('searches the panel for a listed product hidden past the first tiles, without picking it', async () => {
+    vi.spyOn(vendorOnboardingService, 'getProductsByCategory').mockResolvedValue({
+      ...page,
+      items: ten.map((n) => ({
+        id: 8400 + n, name: `Item ${n}`, description: null, icon: null, imageUrl: null, measurementId: null, measurementName: 'COUNT',
+      })),
+      totalElements: 10,
+    })
+    setCatalogDraft(84, [category(840, 'Milk')])
+    render(<ProductStep issues={[]} confirm={() => undefined} />)
+    await screen.findByRole('button', { name: /Item 2/ })
+    expect(screen.queryByRole('button', { name: /Item 8/ })).toBeNull()
+
+    const input = submitByKeyboard('Product name', 'item 8')
+
+    expect(searchBox('Search in Milk').value).toBe('Item 8')
+    expect(screen.getByRole('button', { name: /Item 8/ }).getAttribute('aria-pressed')).toBe('false')
+    expect(products()).toEqual([])
+    expect(input.value).toBe('item 8')
+    expect(document.activeElement).toBe(input)
+  })
+
+  it('keeps the panel search when the product is already added', async () => {
+    await renderProducts()
+    fireEvent.click(screen.getByRole('button', { name: /Cow Milk/ }))
+    fireEvent.change(searchBox('Search in Milk'), { target: { value: 'zzz' } })
+
+    authorProduct(810, 'cow milk')
+
+    expect(productError(810)).toBe('“Cow Milk” is already added in this category.')
+    expect(searchBox('Search in Milk').value).toBe('zzz')
+  })
+
+  /** Eight names that hold “milk” ahead of the one that is exactly it: more than one set of tiles. */
+  const milks = [...Array.from({ length: 8 }, (_, index) => `Oat Milk ${index + 1}`), 'Milk']
+  const firstTile = (within_: string) => document.querySelector(`${within_} button[aria-pressed]`)
+  const listedProduct = (id: number, name: string) => ({
+    id, name, description: null, icon: null, imageUrl: null, measurementId: null, measurementName: 'COUNT',
+  })
+
+  it('lists the exact category first when many names contain it', async () => {
+    vi.spyOn(vendorOnboardingService, 'getCategories').mockResolvedValue({
+      ...page, items: milks.map((name, index) => category(8501 + index, name)), totalElements: 9,
+    })
+    setCatalogDraft(85, [])
+    render(<CategoryStep issues={[]} confirm={() => undefined} />)
+    await screen.findByRole('button', { name: /Oat Milk 1/ })
+
+    authorCategory('milk')
+
+    expect(searchBox('Search category').value).toBe('Milk')
+    expect(firstTile('#categories')?.textContent).toBe('Milk')
+  })
+
+  it('lists the exact product first when many names contain it', async () => {
+    vi.spyOn(vendorOnboardingService, 'getProductsByCategory').mockResolvedValue({
+      ...page, items: milks.map((name, index) => listedProduct(8601 + index, name)), totalElements: 9,
+    })
+    setCatalogDraft(86, [category(860, 'Dairy')])
+    render(<ProductStep issues={[]} confirm={() => undefined} />)
+    await screen.findByRole('button', { name: /Oat Milk 1/ })
+
+    fireEvent.change(searchBox('Search in Dairy'), { target: { value: ' MILK ' } })
+
+    expect(firstTile('#category-products-860')?.textContent).toMatch(/^Milk/)
+  })
+
+  it('moves focus to an exact match that a Show more press brings from a later page', async () => {
+    vi.spyOn(vendorOnboardingService, 'getProductsByCategory')
+      .mockResolvedValueOnce({ items: [listedProduct(8701, 'Cow Milk')], pageNumber: 0, pageSize: 6, totalElements: 2, totalPages: 2, lastPage: false })
+      .mockResolvedValueOnce({ items: [listedProduct(8702, 'Milk')], pageNumber: 1, pageSize: 6, totalElements: 2, totalPages: 2, lastPage: true })
+    setCatalogDraft(87, [category(870, 'Dairy')])
+    render(<ProductStep issues={[]} confirm={() => undefined} />)
+    await screen.findByRole('button', { name: /Cow Milk/ })
+    fireEvent.change(searchBox('Search in Dairy'), { target: { value: 'milk' } })
+
+    const button = screen.getByRole('button', { name: 'Show more products' })
+    button.focus()
+    fireEvent.click(button)
+
+    const exact = await screen.findByRole('button', { name: /^Milk/ })
+    expect(firstTile('#category-products-870')).toBe(exact)
+    await waitFor(() => expect(document.activeElement).toBe(exact))
+  })
+})

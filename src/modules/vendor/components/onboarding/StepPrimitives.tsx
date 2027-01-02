@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type Ref, type ToggleEvent } from 'react'
-import { CheckIcon, ChevronRightIcon } from 'lucide-react'
+import { CheckIcon, ChevronRightIcon, CircleAlertIcon, InfoIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/shared/components/ui'
@@ -63,8 +63,8 @@ export function StepSection({
 }) {
   const headingId = id ? `${id}-heading` : undefined
   return (
-    <section aria-labelledby={headingId} className={cn('mt-6 border-t border-[var(--ob-line)] pt-6 first:mt-0 first:border-t-0 first:pt-0', className)}>
-      <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+    <section aria-labelledby={headingId} className={cn('mt-7 border-t border-[var(--ob-line)] pt-6 first:mt-0 first:border-t-0 first:pt-0', className)}>
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <h3 id={headingId} className="font-display text-[0.9375rem] leading-5 font-semibold tracking-[-0.01em] text-[var(--ob-ink)]">
             {title}
@@ -78,33 +78,54 @@ export function StepSection({
   )
 }
 
+const hintTones = {
+  neutral: {
+    Icon: InfoIcon,
+    shell: 'border-[var(--ob-line)] bg-[var(--ob-canvas)] text-[var(--ob-ink-soft)]',
+    icon: 'text-[var(--ob-ink-soft)]',
+  },
+  brand: {
+    Icon: InfoIcon,
+    shell: 'border-[color-mix(in_srgb,var(--ob-brand)_30%,var(--ob-line))] bg-[var(--ob-brand-soft)] text-[var(--ob-ink)]',
+    icon: 'text-[var(--ob-brand-ink)]',
+  },
+  warning: {
+    Icon: CircleAlertIcon,
+    shell: 'border-[color-mix(in_srgb,var(--md-warning)_35%,var(--ob-line))] bg-amber-50 text-amber-900 dark:bg-amber-950/35 dark:text-amber-100',
+    icon: 'text-amber-700 dark:text-amber-300',
+  },
+  // `text-destructive` on a red tint is under 4.5:1, so the words take a deeper red.
+  error: {
+    Icon: CircleAlertIcon,
+    shell: 'border-destructive/30 bg-destructive/5 text-red-800 dark:bg-destructive/15 dark:text-red-200',
+    icon: 'text-destructive dark:text-red-300',
+  },
+}
+
 /**
- * A short aside that is not an error: what a field is for, what happens next, what
- * demo mode is doing. Kept to one visual form with a tone, so a vendor learns to read
- * these once instead of per step.
+ * A short aside: what a field is for, what happens next, what demo mode is doing. Kept to
+ * one visual form with a tone, so a vendor learns to read these once instead of per step.
+ * `StepNotice` is this with a live-region role.
  */
 export function Hint({
   tone = 'neutral',
   icon,
+  role,
   children,
   className,
 }: {
-  tone?: 'neutral' | 'brand' | 'warning'
+  tone?: keyof typeof hintTones
   icon?: ReactNode
+  role?: 'status' | 'alert'
   children: ReactNode
   className?: string
 }) {
+  const { Icon, shell, icon: iconTone } = hintTones[tone]
   return (
-    <div
-      className={cn(
-        'flex gap-2.5 rounded-lg border-l-2 py-2.5 pr-3 pl-3 text-sm leading-5',
-        tone === 'neutral' && 'border-l-[var(--ob-line)] bg-[var(--ob-canvas)] text-[var(--ob-ink-soft)]',
-        tone === 'brand' && 'border-l-[var(--ob-brand)] bg-[var(--ob-brand-soft)] text-[var(--ob-ink)]',
-        tone === 'warning' && 'border-l-amber-500 bg-amber-50 text-amber-950 dark:bg-amber-950/35 dark:text-amber-100',
-        className,
-      )}
-    >
-      {icon ? <span className="mt-0.5 shrink-0" aria-hidden="true">{icon}</span> : null}
+    <div role={role} className={cn('flex gap-2.5 rounded-lg border px-3 py-2.5 text-sm leading-5', shell, className)}>
+      <span className={cn('mt-0.5 shrink-0 [&>svg]:size-4', iconTone)} aria-hidden="true">
+        {icon ?? <Icon />}
+      </span>
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   )
@@ -112,7 +133,8 @@ export function Hint({
 
 /**
  * A category's collapsible panel, after the design reference's `.ob-cat-panel`: a left chevron
- * disc, the name and a short status line, and a count pill, with a thin brand outline while open.
+ * disc, the name and a short status line, and a count pill, with a brand border and soft lift
+ * while open.
  * Steps 5 and 6 share it so the two catalog steps read as one place.
  *
  * Deliberately still a `<details>`: the wizard's `focusField` reopens a collapsed group by
@@ -155,24 +177,24 @@ export function CategoryPanel({
       onToggle={onToggle}
       data-attention={attention || undefined}
       className={cn(
-        'group overflow-hidden rounded-2xl border bg-[var(--ob-sheet)] shadow-xs transition-[border-color,box-shadow] motion-reduce:transition-none',
+        'group overflow-hidden rounded-xl border bg-[var(--ob-sheet)] shadow-[0_1px_2px_rgba(16,36,29,0.04)] transition-[border-color,box-shadow] duration-200 motion-reduce:transition-none',
         attention
           ? 'border-[color-mix(in_srgb,var(--md-warning)_60%,var(--ob-line))] shadow-[0_0_0_1px_color-mix(in_srgb,var(--md-warning)_22%,transparent)]'
-          : 'border-[var(--ob-line)] open:border-[color-mix(in_srgb,var(--ob-brand)_35%,var(--ob-line))] open:shadow-[0_0_0_1px_color-mix(in_srgb,var(--ob-brand)_18%,transparent)]',
+          : 'border-[var(--ob-line)] open:border-[color-mix(in_srgb,var(--ob-brand)_45%,var(--ob-line))] open:shadow-[0_2px_8px_rgba(16,36,29,0.06)]',
       )}
     >
-      <summary className="grid cursor-pointer list-none grid-cols-[auto_1fr_auto] items-center gap-2.5 px-3.5 py-3 outline-none transition-colors hover:bg-[var(--ob-brand-soft)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ob-brand)] motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+      <summary className="grid cursor-pointer list-none rounded-[inherit] group-open:rounded-b-none grid-cols-[auto_1fr_auto] items-center gap-2.5 px-3.5 py-3 outline-none transition-colors hover:bg-[var(--ob-canvas)]/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ob-brand)] motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
         <span
           aria-hidden="true"
-          className="inline-flex size-[1.35rem] shrink-0 items-center justify-center rounded-full bg-[var(--ob-brand-soft)] text-[var(--ob-brand)] transition-transform group-open:rotate-90 group-open:bg-[var(--ob-brand)] group-open:text-white motion-reduce:transition-none"
+          className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-[var(--ob-canvas)] text-[var(--ob-ink-soft)] transition-[rotate,background-color,color] group-open:rotate-90 group-open:bg-[var(--ob-brand-soft)] group-open:text-[var(--ob-brand-ink)] motion-reduce:transition-none"
         >
           <ChevronRightIcon className="size-3.5" strokeWidth={2.6} />
         </span>
         <div className="min-w-0">
           <h3 className="truncate font-display text-[0.9375rem] font-semibold tracking-[-0.01em] text-[var(--ob-ink)]">{name}</h3>
-          <p className={cn('mt-0.5 text-xs', attention ? 'font-medium text-amber-800 dark:text-amber-200' : 'text-[var(--ob-ink-soft)]')}>{meta}</p>
+          <p className={cn('ob-numeric mt-0.5 text-xs', attention ? 'font-medium text-amber-800 dark:text-amber-200' : 'text-[var(--ob-ink-soft)]')}>{meta}</p>
         </div>
-        <span className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-muted px-1.5 text-xs font-bold text-[var(--ob-ink-soft)] group-open:bg-[var(--ob-brand-soft)] group-open:text-[color-mix(in_srgb,var(--ob-brand)_80%,var(--ob-ink))]">
+        <span className="ob-numeric inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-[var(--ob-canvas)] px-1.5 text-xs font-bold text-[var(--ob-ink-soft)] group-open:bg-[var(--ob-brand-soft)] group-open:text-[var(--ob-brand-ink)]">
           {count}
         </span>
       </summary>
@@ -186,10 +208,17 @@ export function CategoryPanel({
 
 /** The one input shell every text field in the wizard uses. */
 export const fieldShell =
-  'h-11 w-full rounded-lg border border-[var(--ob-line)] bg-[var(--ob-sheet)] px-3 text-sm text-[var(--ob-ink)] outline-none transition-[border-color,box-shadow] placeholder:text-[var(--ob-pending)] focus:border-[var(--ob-brand)] focus:ring-3 focus:ring-[var(--ob-brand-soft)] disabled:opacity-60'
+  'h-11 w-full rounded-lg border border-[var(--ob-line)] bg-[var(--ob-sheet)] px-3 text-sm text-[var(--ob-ink)] caret-[var(--ob-brand)] shadow-[0_1px_2px_rgba(16,36,29,0.05)] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--ob-ink-soft)] enabled:not-focus:hover:border-[color-mix(in_srgb,var(--ob-brand)_38%,var(--ob-line))] focus:border-[var(--ob-brand)] focus:ring-3 focus:ring-[var(--ob-brand-soft)] disabled:opacity-60 motion-reduce:transition-none'
+
+/**
+ * `fieldShell` for the shared `Input`, whose own focus, dark and invalid classes would otherwise
+ * win on Steps 7-9; `cn`, as inside `Input`, settles the overlaps. Keeps its 16px text on
+ * phones, so iOS does not zoom on focus. Hover never repaints an invalid field's red border.
+ */
+export const stepInputClass = `${fieldShell} text-base md:text-sm focus-visible:border-[var(--ob-brand)] focus-visible:ring-[var(--ob-brand-soft)] enabled:not-focus:aria-invalid:hover:border-destructive aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-[var(--ob-sheet)] dark:aria-invalid:border-destructive`
 
 /** Two tiles a row on phones, three once the form column is tablet-wide. */
-export const choiceGrid = 'grid grid-cols-2 gap-3 @min-[30rem]:grid-cols-3 @min-[30rem]:gap-x-2'
+export const choiceGrid = 'grid grid-cols-2 gap-2.5 @min-[30rem]:grid-cols-3 @min-[30rem]:gap-3'
 
 export function ChoiceCard({
   selected,
@@ -216,7 +245,7 @@ export function ChoiceCard({
   inactive?: boolean
   id?: string
   leading?: ReactNode
-  /** Extra detail under the title, such as a product's measurement chips. */
+  /** Extra detail under the title, such as how a product is measured. */
   footer?: ReactNode
   autoFocus?: boolean
   ref?: Ref<HTMLButtonElement>
@@ -233,14 +262,17 @@ export function ChoiceCard({
       autoFocus={autoFocus}
       onClick={onClick}
       className={cn(
-        // Chosen is an emerald outline plus a mint fill, as in the design reference.
+        // Chosen is an emerald border plus a mint fill, as in the design reference.
         // Every pick control in the wizard wears the same mark so a vendor learns it once.
-        'relative flex min-h-32 w-full cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border px-3 py-4 text-center @min-[30rem]:min-h-26 @min-[30rem]:gap-2 @min-[30rem]:py-3.5 outline-none transition-[border-color,background-color,box-shadow,translate] duration-200 ease-out focus-visible:ring-3 focus-visible:ring-[var(--ob-brand-soft)] motion-reduce:transition-none',
+        // Focus is an offset outline, so it never reads as chosen.
+        'relative flex min-h-32 w-full cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border px-3 py-4 text-center shadow-[0_1px_2px_rgba(16,36,29,0.04)] @min-[30rem]:min-h-26 @min-[30rem]:gap-2 @min-[30rem]:py-3.5 outline-none transition-[border-color,background-color,box-shadow,translate] duration-200 ease-out focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--ob-brand)] motion-reduce:transition-none',
         selected
-          ? 'border-[var(--ob-brand)] bg-[var(--ob-brand-soft)] ring-3 ring-[var(--ob-brand-soft)]'
+          ? 'border-[var(--ob-brand)] bg-[var(--ob-brand-soft)]'
           : 'border-[var(--ob-line)] bg-[var(--ob-sheet)]',
         unsaved && 'border-2 border-dashed',
-        !selected && !muted && 'hover:-translate-y-0.5 hover:border-[var(--ob-brand)] motion-reduce:hover:translate-y-0',
+        !selected && !muted && 'hover:-translate-y-0.5 hover:border-[color-mix(in_srgb,var(--ob-brand)_55%,var(--ob-line))] hover:shadow-[0_6px_16px_-8px_rgba(16,36,29,0.22)] motion-reduce:hover:translate-y-0',
+        // Cards with detail under the title line their icons up; the detail sits at the foot.
+        Boolean(footer) && 'justify-start',
         muted && 'cursor-not-allowed opacity-50',
       )}
     >
@@ -264,6 +296,13 @@ export function ChoiceCard({
     </button>
   )
 }
+
+/**
+ * A secondary brand-outline action: quieter than the footer's Continue. The `dark:` pairs
+ * replace the outline button's own dark surface.
+ */
+export const brandOutline =
+  'border-[color-mix(in_srgb,var(--ob-brand)_40%,var(--ob-line))] bg-[var(--ob-sheet)] text-[var(--ob-brand-ink)] hover:border-[var(--ob-brand)] hover:bg-[var(--ob-brand-soft)] hover:text-[var(--ob-brand-ink)] dark:border-[color-mix(in_srgb,var(--ob-brand)_55%,var(--ob-line))] dark:bg-[var(--ob-sheet)] dark:hover:bg-[var(--ob-brand-soft)]'
 
 /**
  * The next-set action under a catalog grid. The first press is the vendor's; after it the
@@ -311,8 +350,7 @@ export function LoadMoreButton({ label, disabled, pressOnly = false, shownCount,
     <div className="flex justify-center pt-1">
       <Button
         variant="outline"
-        size="sm"
-        className="rounded-full border-[var(--ob-brand)]/40 px-5 text-[var(--md-green-800)] hover:border-[var(--ob-brand)] hover:bg-[var(--ob-brand-soft)] aria-disabled:pointer-events-none aria-disabled:opacity-50 dark:text-emerald-200"
+        className={cn(brandOutline, 'rounded-full px-5 aria-disabled:pointer-events-none aria-disabled:opacity-50')}
         // Not `disabled`: that would drop the focus of a vendor waiting on the next set.
         aria-disabled={disabled}
         onClick={(event) => {
@@ -330,7 +368,7 @@ export function LoadMoreButton({ label, disabled, pressOnly = false, shownCount,
 /** Placeholder tile heights, matched to the cards each catalog grid renders. */
 const loadingTileHeight = {
   choice: 'h-32 @min-[30rem]:h-26',
-  product: 'h-36 @min-[30rem]:h-32',
+  product: 'h-34 @min-[30rem]:h-30',
 }
 
 /** Below a catalog grid while its next set loads; the list's own sr-only status names the wait. */

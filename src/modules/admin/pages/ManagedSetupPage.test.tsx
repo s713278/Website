@@ -277,7 +277,7 @@ describe('Managed Setup saving', () => {
     expect((await card(/^Amla Pickle/)).getAttribute('aria-disabled')).toBe('true')
 
     goTo(/^Sizes/)
-    expect(await screen.findByText(/4 of 4 sizes used/)).toBeTruthy()
+    expect(await screen.findByText('This store has reached its plan’s limit, counting sizes already saved.')).toBeTruthy()
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Add another size to Mango Pickle' }).disabled).toBe(true)
   })
 
@@ -336,7 +336,6 @@ describe('Managed Setup saving', () => {
     await card(/^Mango Pickle/)
     goTo(/^Sizes/)
     expect((await loadedSize(mango)).getByRole('switch').getAttribute('aria-checked')).toBe('false')
-    expect(screen.getByText(/^4 of 25 sizes used/)).toBeTruthy()
     fireEvent.click(size(mango).getByRole('switch'))
     await save('sizes')
     await waitFor(async () => expect(await setup.getVendorSkus(OPEN)).toHaveLength(4))

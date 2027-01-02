@@ -13,6 +13,33 @@ const STATE_LABEL: Record<StepState, string> = {
   locked: 'Comes later',
 }
 
+// Matches the `.ob-stepper-scroll` fade (1.5rem), and the reach of a dot's focus outline.
+const FADE_PX = 24
+const OUTLINE_PX = 4
+
+function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+}
+
+/**
+ * Brings a keyboard-focused step clear of the edge fades. The browser leaves a partly visible
+ * button where it is, and a pointer click must not move the row from under the pointer.
+ */
+function revealFocusedStep(scroller: HTMLElement | null, button: HTMLElement) {
+  try {
+    if (!scroller || !button.matches(':focus-visible')) return
+  } catch {
+    return // No `:focus-visible` support (jsdom).
+  }
+  const edges = scroller.getBoundingClientRect()
+  const dot = button.getBoundingClientRect()
+  const label = button.lastElementChild?.getBoundingClientRect() ?? dot
+  const start = Math.min(dot.left - OUTLINE_PX, label.left) - edges.left - FADE_PX
+  const end = Math.max(dot.right + OUTLINE_PX, label.right) - edges.right + FADE_PX
+  const shift = start < 0 ? start : Math.max(end, 0)
+  if (shift) scroller.scrollTo({ left: scroller.scrollLeft + shift, behavior: scrollBehavior() })
+}
+
 export type StepperProps = {
   currentStep: OnboardingStep
   completedSteps: OnboardingStep[]
@@ -73,7 +100,7 @@ export function OnboardingStepper({
     const scrollerBox = scroller.getBoundingClientRect()
     const nodeBox = node.getBoundingClientRect()
     const left = nodeBox.left - scrollerBox.left + scroller.scrollLeft - scroller.clientWidth / 2 + nodeBox.width / 2
-    scroller.scrollTo({ left: Math.max(0, left), behavior: 'smooth' })
+    scroller.scrollTo({ left: Math.max(0, left), behavior: scrollBehavior() })
   }, [currentStep])
 
   // An end fades only while steps are scrolled out past it. A fade at the true first or
@@ -102,35 +129,39 @@ export function OnboardingStepper({
         ref={scrollRef}
         data-fade-before={hidden.before || undefined}
         data-fade-after={hidden.after || undefined}
-        className="ob-stepper-scroll overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="ob-stepper-scroll -mx-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {/* Dots sit at fixed width with the links between them taking the slack, so the
-            first and last dots land on the form’s edges (inset only by the current-step ring)
-            and every link is the same length. */}
-        <ol className="flex w-full min-w-max items-start px-1 pt-4 pb-8">
+            first and last dots land on the form’s edges (inset only by a focus outline) and
+            every link is the same length. The row runs 8px past the form on each side, so the
+            current step’s glow is not cut off at either end. */}
+        <ol className="flex w-full min-w-max items-start px-3 pt-3 pb-1.5">
           {ONBOARDING_STEPS.map((item, index) => {
             const state = stateOf(item.step)
             const reachable = state === 'done' || state === 'open' || state === 'current'
             // A submitted store's catalog steps stay open for additions, so they carry a
             // small marker even while every other submitted step reads as done-and-locked.
             const additive = catalogAdditiveOpen && isAdditiveCatalogStep(item.step, storeIsApproved)
-            // Only a step the vendor can open is marked; the current step keeps its own ring.
+            // Only a step the vendor can open is marked; the current step gets the badge alone.
             const attention = reachable && attentionSteps.includes(item.step)
             const previous = ONBOARDING_STEPS[index - 1]
+            // Read from completion, not the dot: a finished step being revisited is `current`,
+            // and the line must not break after it.
             const linkDone = previous
-              ? ['done', 'settled'].includes(stateOf(previous.step))
+              ? stateOf(previous.step) === 'settled' || completedSteps.includes(previous.step)
               : false
 
             return (
               <li
                 key={item.step}
-                className={cn('flex items-start', index > 0 && 'min-w-19 flex-1 sm:min-w-22')}
+                className={cn('flex items-start', index > 0 && 'min-w-[3.75rem] flex-1')}
               >
                 {index > 0 ? (
                   <span
                     aria-hidden="true"
                     className={cn(
-                      'mt-3.5 h-0.5 flex-1 rounded-full transition-colors',
+                      // 15px centres the 2px link on the 32px dot.
+                      'mt-[15px] h-0.5 flex-1 rounded-full transition-colors motion-reduce:transition-none',
                       linkDone ? 'bg-[var(--ob-brand)]' : 'bg-[var(--ob-line)]',
                     )}
                   />
@@ -144,27 +175,40 @@ export function OnboardingStepper({
                   aria-label={`Step ${item.step}, ${item.short}. ${STATE_LABEL[state]}.${attention ? ' Needs attention.' : ''}${additive ? ' You can still add here.' : ''}`}
                   title={`${item.short}: ${STATE_LABEL[state].toLowerCase()}${attention ? ', needs attention' : ''}${additive ? ', still open for additions' : ''}`}
                   onClick={() => onNavigate(item.step)}
+                  onFocus={(event) => revealFocusedStep(scrollRef.current, event.currentTarget)}
+                  // The button is as wide as its dot, so the links stay equal; the label
+                  // overflows it and `before:` widens the target to 44px. The end targets lean
+                  // inward, so they never add scroll width and switch a fade on.
                   className={cn(
-                    'group relative block size-7 shrink-0 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-[var(--ob-brand-soft)]',
-                    !reachable && 'cursor-not-allowed',
+                    'group relative flex w-8 shrink-0 flex-col gap-1.5 outline-none before:absolute before:inset-y-0',
+                    index === 0 ? 'items-start before:-right-2 before:-left-1'
+                      : index === ONBOARDING_STEPS.length - 1 ? 'items-end before:-right-1 before:-left-2'
+                        : 'items-center before:-inset-x-1.5',
+                    !reachable ? 'cursor-not-allowed' : state !== 'current' && 'cursor-pointer',
                   )}
                 >
                   <span
                     aria-hidden="true"
                     className={cn(
-                      'ob-numeric relative z-10 grid size-7 place-items-center rounded-full border-2 text-[11px] font-extrabold transition-[background-color,border-color,color,box-shadow]',
-                      state === 'done' && 'border-[var(--ob-brand)] bg-[var(--ob-brand)] text-white group-hover:bg-[var(--md-green-700)]',
-                      state === 'current' && 'border-[var(--ob-brand)] bg-[var(--ob-brand)] text-white ring-4 ring-[var(--ob-brand-soft)]',
-                      state === 'open' && 'border-[var(--ob-brand)]/40 bg-transparent text-[var(--ob-brand)] group-hover:border-[var(--ob-brand)] group-hover:bg-[var(--ob-brand-soft)]',
-                      state === 'locked' && 'border-[var(--ob-line)] bg-transparent text-[var(--ob-pending)]',
-                      state === 'settled' && 'border-[var(--ob-brand)]/50 bg-[var(--ob-brand)]/60 text-white',
+                      'ob-numeric relative z-10 grid size-8 place-items-center rounded-full border text-xs font-extrabold transition-[background-color,border-color,color,box-shadow] duration-150 motion-reduce:transition-none',
+                      // Keyboard focus is drawn on the dot, not around the whole button.
+                      'group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-[var(--ob-brand)] group-focus-visible:outline-solid',
+                      // Finished steps are solid emerald, as in design-reference/onboarding.html; the
+                      // current one adds the gradient and glow. No border there: a gradient repeats
+                      // under a transparent one.
+                      state === 'done' && 'border-[var(--ob-brand)] bg-[var(--ob-brand)] text-white group-hover:border-[var(--md-green-700)] group-hover:bg-[var(--md-green-700)]',
+                      state === 'current' && 'border-0 bg-gradient-to-br from-[var(--md-green-500)] to-[var(--md-green-700)] text-white shadow-[0_4px_12px_rgba(16,185,129,0.35)]',
+                      state === 'open' && 'border-[var(--md-green-500)] bg-[var(--ob-sheet)] text-[var(--ob-brand-ink)] group-hover:bg-[color-mix(in_srgb,var(--md-green-500)_14%,var(--ob-sheet))]',
+                      state === 'locked' && 'border-[var(--ob-line)] bg-[var(--ob-canvas)] text-[var(--ob-ink-soft)]',
+                      // Verified steps are done but closed: the same emerald as a tint, with a lock.
+                      state === 'settled' && 'border-[var(--ob-brand)]/45 bg-[color-mix(in_srgb,var(--ob-brand)_18%,var(--ob-sheet))] text-[var(--ob-brand-ink)]',
                       attention && state !== 'current' && 'ring-2 ring-[var(--md-warning)] ring-offset-2 ring-offset-[var(--ob-canvas-base)]',
                     )}
                   >
                     {state === 'done' ? (
-                      <CheckIcon className="size-3.5 stroke-[3]" />
+                      <CheckIcon className="size-4 stroke-[3]" />
                     ) : state === 'settled' ? (
-                      <LockKeyholeIcon className="size-3" />
+                      <LockKeyholeIcon className="size-3.5" />
                     ) : (
                       item.step
                     )}
@@ -188,13 +232,13 @@ export function OnboardingStepper({
                   <span
                     aria-hidden="true"
                     className={cn(
-                      // The end labels hang inward from their dots so they never pass the form's edges.
-                      'absolute top-full mt-1.5 text-[11px] leading-4 font-medium whitespace-nowrap transition-colors',
-                      index === 0 ? 'left-0' : index === ONBOARDING_STEPS.length - 1 ? 'right-0' : 'left-1/2 -translate-x-1/2',
-                      state === 'current' && 'font-semibold text-[var(--ob-brand)]',
-                      state === 'done' && 'text-[var(--ob-ink)]',
-                      (state === 'open' || state === 'settled') && 'text-[var(--ob-ink-soft)]',
-                      state === 'locked' && 'text-[var(--ob-pending)]',
+                      // The button's alignment centres it, or hangs the end labels inward from
+                      // their dots so they never pass the form's edges.
+                      'text-[0.6875rem] leading-4 whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none',
+                      state === 'current' && 'font-semibold text-[var(--ob-brand-ink)]',
+                      (state === 'done' || state === 'open') && 'font-medium text-[var(--ob-ink)] group-hover:text-[var(--ob-brand-ink)]',
+                      state === 'settled' && 'font-medium text-[var(--ob-ink-soft)]',
+                      state === 'locked' && 'font-normal text-[var(--ob-ink-soft)]',
                     )}
                   >
                     {item.short}

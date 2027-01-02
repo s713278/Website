@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Ref, type RefOb
 import {
   CheckIcon,
   DatabaseIcon,
+  PackageIcon,
   RefreshCwIcon,
   SearchIcon,
-  SparklesIcon,
   StoreIcon,
 } from 'lucide-react'
 import { useOnboardingFeedback } from './onboarding-feedback'
@@ -24,7 +24,7 @@ import { useSingleOpen } from '../../hooks/use-single-open'
 import { useSavedCatalog } from '../../hooks/use-saved-catalog'
 import { appendMissingReferenceItems, fillReferenceGaps } from '../../lib/onboarding-catalog-cache'
 import { categoriesWithoutProducts } from '../../lib/onboarding-catalog-dependencies'
-import { measurementLabel, productMeasurementSummary } from '../../lib/onboarding-measurement'
+import { measurementLabel, productMeasurementSummary, type ProductMeasurementSummary } from '../../lib/onboarding-measurement'
 import { isPendingId } from '../../lib/onboarding-pending-id'
 import { stepCatalog } from '../../lib/onboarding-saved-catalog'
 import { BUSINESS_TYPE_LOCKED_MESSAGE } from '../../lib/onboarding-resume'
@@ -40,7 +40,10 @@ import { useContextOnboardingStore } from '../../store/onboarding-store-context'
 import { ONBOARDING_CONFIG, type ValidationIssue } from '../../types/onboarding'
 import { AuthorCategoryForm, AuthorProductForm } from './CatalogAuthoring'
 import { useSetupCopy } from './setup-copy'
-import { CategoryPanel, ChoiceCard, choiceGrid, FieldError, FieldLabel, MoreTilesLoading, LoadMoreButton, type RequestConfirmation } from './StepPrimitives'
+import { CategoryPanel, ChoiceCard, choiceGrid, FieldError, FieldLabel, fieldShell, MoreTilesLoading, LoadMoreButton, type RequestConfirmation } from './StepPrimitives'
+
+const searchShell = cn(fieldShell, 'pl-9 text-ellipsis')
+const searchIcon = 'pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--ob-ink-soft)]'
 
 type CatalogStepProps = {
   issues: ValidationIssue[]
@@ -69,7 +72,7 @@ function catalogChoiceState(
  * page stays where it is. Show more reveals the next set, reading the next page only when the
  * loaded items run short; that set then shows whole once the read ends.
  */
-function useCatalogSets<T extends { id: number }>({ items, chosen, size, lastPage, loadingMore, loadMore, resetKey, matches, endFocusRef }: {
+function useCatalogSets<T extends { id: number }>({ items, chosen, size, lastPage, loadingMore, loadMore, resetKey, matches, exact, endFocusRef }: {
   items: T[]
   chosen: T[]
   size: number
@@ -79,12 +82,14 @@ function useCatalogSets<T extends { id: number }>({ items, chosen, size, lastPag
   /** A change (a new search) starts again from the first set. */
   resetKey: string
   matches: (item: T) => boolean
+  /** Listed first: what a search names exactly, so longer names cannot push it behind Show more. */
+  exact?: (item: T) => boolean
   /** Takes focus when a press reveals no card and its button leaves with the list's end. */
   endFocusRef?: RefObject<HTMLElement | null>
 }) {
   const [leading] = useState(chosen)
   const [shown, setShown] = useState({ key: resetKey, count: size })
-  const [focusAt, setFocusAt] = useState<{ key: string; index: number; hadFocus: boolean } | null>(null)
+  const [focusAt, setFocusAt] = useState<{ key: string; seen: ReadonlySet<number>; hadFocus: boolean } | null>(null)
   // A new search drops a pending press, so returning to the old one cannot focus a late card.
   if (focusAt && focusAt.key !== resetKey) setFocusAt(null)
   const chosenIds = new Set(chosen.map((item) => item.id))
@@ -93,24 +98,26 @@ function useCatalogSets<T extends { id: number }>({ items, chosen, size, lastPag
   const itemIds = new Set(items.map((item) => item.id))
   const leadingIds = new Set(leading.map((item) => item.id))
   const added = chosen.filter((item) => !itemIds.has(item.id) && !leadingIds.has(item.id)).reverse()
-  const all = appendMissingReferenceItems(appendMissingReferenceItems(added, pinned), items).filter(matches)
+  const found = appendMissingReferenceItems(appendMissingReferenceItems(added, pinned), items).filter(matches)
+  const all = exact ? [...found.filter(exact), ...found.filter((item) => !exact(item))] : found
   const count = shown.key === resetKey ? shown.count : size
   const hasMore = all.length > count || !lastPage
   /** `hadFocus`: the button held focus as it was pressed (a tap on iOS Safari never focuses it). */
   const showMore = (pressed: boolean, hadFocus = false) => {
     if (!hasMore) return
-    // The first card this press reveals; a search with nothing shown yet focuses its first match.
-    if (pressed) setFocusAt({ key: resetKey, index: Math.min(count, all.length), hadFocus })
+    // What shows now: this press reveals the first card outside it, wherever that card lands.
+    if (pressed) setFocusAt({ key: resetKey, seen: new Set(all.slice(0, count).map((item) => item.id)), hadFocus })
     setShown({ key: resetKey, count: count + size })
     if (all.length < count + size && !lastPage) loadMore()
   }
   // While the read for the next set is out, that set waits for it, so a part set never sits above the loading row.
   const shownCount = loadingMore && all.length < count && count > size ? count - size : count
-  const focusIndex = focusAt?.key === resetKey ? focusAt.index : null
-  const revealed = focusIndex !== null && Math.min(all.length, shownCount) > focusIndex
+  const pending = focusAt?.key === resetKey ? focusAt : null
+  const nextIndex = pending ? all.findIndex((item) => !pending.seen.has(item.id)) : -1
+  const revealed = nextIndex >= 0 && nextIndex < shownCount
   // A press is settled once its card shows or its read ends without one; a card that mounts
   // there later must not take focus. Without a card, focus stays on the button if it remains.
-  const settled = focusIndex !== null && (revealed || !loadingMore)
+  const settled = pending !== null && (revealed || !loadingMore)
   // Only focus the button lost as it left may move; a tap that never focused it leaves the page be.
   const hadFocus = focusAt?.hadFocus === true
   useEffect(() => {
@@ -125,7 +132,7 @@ function useCatalogSets<T extends { id: number }>({ items, chosen, size, lastPag
     hasMore,
     showMore,
     /** The first card a pending press reveals; it takes focus as it mounts. */
-    focusIndex,
+    focusIndex: revealed ? nextIndex : null,
   }
 }
 
@@ -168,7 +175,8 @@ function ReferenceThumb({
       alt=""
       loading="lazy"
       decoding="async"
-      className={cn('size-12 shrink-0 rounded-lg object-cover', className)}
+      // An outer ring: an inset one would be painted under the image.
+      className={cn('size-12 shrink-0 rounded-lg bg-[var(--ob-canvas)] object-cover ring-1 ring-[var(--ob-line)]', className)}
       onError={() => {
         if (src !== fallbackSrc) {
           setFailedSources((current) => current.includes(src) ? current : [...current, src])
@@ -200,7 +208,7 @@ function BusinessTypeIcon({ src }: { src: string | null }) {
   return (
     <span
       aria-hidden="true"
-      className="grid size-12 place-items-center rounded-xl bg-[var(--ob-brand-soft)] text-primary @min-[30rem]:size-10"
+      className="grid size-12 place-items-center rounded-xl border border-[color-mix(in_srgb,var(--ob-brand)_18%,transparent)] bg-[var(--ob-brand-soft)] text-[var(--ob-brand-ink)] @min-[30rem]:size-10"
     >
       {!icon || failed ? (
         <StoreIcon className="size-5" />
@@ -294,7 +302,7 @@ export function BusinessStep({ issues, onUseSample: offerSample, readOnly = fals
         >
           <FieldLabel htmlFor="business-search">Search business type</FieldLabel>
           <div className="relative">
-            <SearchIcon className="pointer-events-none absolute top-3.5 left-3 size-4 text-[var(--ob-ink-soft)]" />
+            <SearchIcon className={searchIcon} />
             <input
               id="business-search"
               type="search"
@@ -305,7 +313,7 @@ export function BusinessStep({ issues, onUseSample: offerSample, readOnly = fals
               aria-busy={references.searchPending || references.loading}
               enterKeyHint="search"
               autoComplete="off"
-              className="h-11 w-full rounded-lg border border-[var(--ob-line)] bg-[var(--ob-sheet)] pr-3 pl-9 text-sm outline-none focus:border-[var(--ob-brand)] focus:ring-3 focus:ring-[var(--ob-brand-soft)]"
+              className={searchShell}
             />
           </div>
         </form>
@@ -450,6 +458,7 @@ export function CategoryStep({ issues, confirm, onUseSample, requiresBusinessTyp
     loadMore: references.loadMore,
     resetKey: `${draft.catalogSource}:all:${query}`,
     matches: (item) => item.name.toLowerCase().includes(query),
+    exact: (item) => item.name.trim().toLowerCase() === query,
     // A search that runs out leaves the vendor to refine it.
     endFocusRef: searchRef,
   })
@@ -513,7 +522,7 @@ export function CategoryStep({ issues, confirm, onUseSample, requiresBusinessTyp
       <div>
         <FieldLabel htmlFor="category-search">Search category</FieldLabel>
         <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-3.5 left-3 size-4 text-[var(--ob-ink-soft)]" />
+          <SearchIcon className={searchIcon} />
           <input
             ref={searchRef}
             id="category-search"
@@ -523,7 +532,7 @@ export function CategoryStep({ issues, confirm, onUseSample, requiresBusinessTyp
             placeholder="e.g. Pickles, Meals, Cakes"
             aria-controls="categories"
             autoComplete="off"
-            className="h-11 w-full rounded-lg border border-[var(--ob-line)] bg-[var(--ob-sheet)] pr-3 pl-9 text-sm outline-none focus:border-[var(--ob-brand)] focus:ring-3 focus:ring-[var(--ob-brand-soft)]"
+            className={searchShell}
           />
         </div>
       </div>
@@ -581,6 +590,9 @@ export function CategoryStep({ issues, confirm, onUseSample, requiresBusinessTyp
       </p>
       {createControlVisible ? (
         <AuthorCategoryForm
+          selected={draft.categories}
+          listed={references.items}
+          onExistingMatch={setSearch}
           onAdded={(entry) => {
             setSearch('')
             revealAuthored(entry)
@@ -649,6 +661,7 @@ function ProductCategoryPicker({
     loadMore: references.loadMore,
     resetKey: `${draft.catalogSource}:${query}`,
     matches: (item) => item.name.toLowerCase().includes(query),
+    exact: (item) => item.name.trim().toLowerCase() === query,
     // A search that runs out leaves the vendor to refine it.
     endFocusRef: searchRef,
   })
@@ -718,7 +731,7 @@ function ProductCategoryPicker({
           <div>
             <FieldLabel htmlFor={searchId}>Search in {categoryName}</FieldLabel>
             <div className="relative">
-              <SearchIcon className="pointer-events-none absolute top-3.5 left-3 size-4 text-[var(--ob-ink-soft)]" />
+              <SearchIcon className={searchIcon} />
               <input
                 ref={searchRef}
                 id={searchId}
@@ -727,7 +740,7 @@ function ProductCategoryPicker({
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Try a name, e.g. tomato"
                 autoComplete="off"
-                className="h-11 w-full rounded-lg border border-[var(--ob-line)] bg-[var(--ob-sheet)] pr-3 pl-9 text-sm outline-none focus:border-[var(--ob-brand)] focus:ring-3 focus:ring-[var(--ob-brand-soft)]"
+                className={searchShell}
               />
             </div>
           </div>
@@ -741,10 +754,6 @@ function ProductCategoryPicker({
               {items.map((product, index) => {
                 const choice = catalogChoiceState(draft.products, product.id)
                 const atLimit = !choice.chosen && productLimitReached
-                const measurementSummary = productMeasurementSummary(product, productMeasurementCatalog)
-                const units = measurementSummary.additionalUnitCount
-                  ? [...measurementSummary.units, `+${measurementSummary.additionalUnitCount}`]
-                  : measurementSummary.units
                 if (choice.pending) {
                   return <PendingProductCard key={product.id} ref={revealRef(product.id)} productId={product.id} extra={isExtra(product.id)} onRemove={() => toggle(product)} />
                 }
@@ -765,7 +774,7 @@ function ProductCategoryPicker({
                         className="@min-[30rem]:size-10"
                       />
                     )}
-                    footer={<MeasurementChips measurement={measurementSummary.measurement} units={units} />}
+                    footer={<MeasurementReadout {...productMeasurementSummary(product, productMeasurementCatalog)} />}
                     onClick={() => toggle(product)}
                   />
                 )
@@ -790,16 +799,17 @@ function ProductCategoryPicker({
               : announcement ?? (!sets.hasMore && items.length ? 'All products are loaded.' : null)}
           </p>
           {createControlVisible ? (
-            <div className="border-t border-[var(--ob-line-soft)] pt-3">
-              <AuthorProductForm
-                categoryId={categoryId}
-                categoryName={categoryName}
-                onAdded={(entry) => {
-                  setSearch('')
-                  revealAuthored(entry)
-                }}
-              />
-            </div>
+            <AuthorProductForm
+              categoryId={categoryId}
+              categoryName={categoryName}
+              added={selectedForCategory}
+              listed={references.items}
+              onExistingMatch={setSearch}
+              onAdded={(entry) => {
+                setSearch('')
+                revealAuthored(entry)
+              }}
+            />
           ) : null}
         </div>
       )}
@@ -822,16 +832,16 @@ function PendingProductCard({ productId, extra, onRemove, ref }: { productId: nu
   const selectId = `pending-product-measurement-${productId}`
 
   return (
-    <div ref={ref} className={cn('relative flex min-h-32 w-full flex-col items-center justify-center gap-2.5 rounded-xl border border-[var(--ob-brand)] bg-[var(--ob-brand-soft)] px-3 py-4 text-center ring-3 ring-[var(--ob-brand-soft)] @min-[30rem]:min-h-26 @min-[30rem]:gap-2 @min-[30rem]:py-3.5', extra && 'border-2 border-dashed')}>
+    <div ref={ref} className={cn('relative flex min-h-32 w-full flex-col items-center justify-center gap-2.5 rounded-xl border border-[var(--ob-brand)] bg-[var(--ob-brand-soft)] px-3 py-4 text-center shadow-[0_1px_2px_rgba(16,36,29,0.04)] @min-[30rem]:min-h-26 @min-[30rem]:gap-2 @min-[30rem]:py-3.5', extra && 'border-2 border-dashed')}>
       <button
         type="button"
         aria-pressed="true"
         aria-label={extra ? `${product.name}, not saved` : product.name}
         onClick={onRemove}
-        className="absolute inset-0 cursor-pointer rounded-[inherit] outline-none focus-visible:ring-3 focus-visible:ring-[var(--ob-brand)]/40"
+        className="absolute inset-0 cursor-pointer rounded-[inherit] outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--ob-brand)]"
       />
-      <span aria-hidden="true" className="grid size-12 place-items-center rounded-lg text-amber-500 @min-[30rem]:size-10">
-        <SparklesIcon className="size-7" />
+      <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-lg bg-[var(--ob-sheet)] text-[var(--ob-brand-ink)] ring-1 ring-[var(--ob-line)] @min-[30rem]:size-10">
+        <PackageIcon className="size-5" />
       </span>
       <span aria-hidden="true" className="line-clamp-2 text-sm leading-5 font-semibold text-[var(--md-green-800)] dark:text-[var(--ob-ink)]">
         {product.name}
@@ -841,7 +851,7 @@ function PendingProductCard({ productId, extra, onRemove, ref }: { productId: nu
         <select
           id={selectId}
           value={entry?.id ?? ''}
-          className="h-8 rounded-md border border-[var(--ob-line)] bg-[var(--ob-sheet)] px-2 text-xs font-medium text-[var(--ob-ink)] outline-none focus:border-[var(--ob-brand)] focus:ring-3 focus:ring-[var(--ob-brand-soft)]"
+          className="h-8 max-w-full cursor-pointer rounded-lg border border-[var(--ob-line)] bg-[var(--ob-sheet)] px-2 text-xs font-medium text-[var(--ob-ink)] outline-none focus:border-[var(--ob-brand)] focus:ring-3 focus:ring-[var(--ob-brand-soft)]"
           onChange={(event) => {
             const next = measurementCatalog.find((item) => item.id === Number(event.target.value))
             if (next) setPendingProductMeasurement(productId, { measurementId: next.id, measurementName: next.type })
@@ -852,14 +862,10 @@ function PendingProductCard({ productId, extra, onRemove, ref }: { productId: nu
             <option key={item.id} value={item.id}>{measurementLabel(item.type)}</option>
           ))}
         </select>
-        {entry?.units.map((unit) => (
-          <span
-            key={unit}
-            className="rounded-full bg-[var(--ob-sheet)]/70 px-2 py-0.5 text-[0.6875rem] leading-4 font-medium text-[var(--md-green-800)] dark:text-emerald-200"
-          >
-            {unit}
-          </span>
-        ))}
+        {/* The select names the measurement, so this line holds only its units. */}
+        {entry?.units.length ? (
+          <span className="basis-full text-xs leading-4 text-[var(--ob-ink-soft)]">{entry.units.join(', ')}</span>
+        ) : null}
       </span>
       <span className="pointer-events-none absolute top-2 right-2 grid size-5 place-items-center rounded-full bg-[var(--ob-brand)] text-white" aria-hidden="true">
         <CheckIcon className="size-3 stroke-[3]" />
@@ -868,24 +874,17 @@ function PendingProductCard({ productId, extra, onRemove, ref }: { productId: nu
   )
 }
 
-/** How a product is sold: its measurement, then the units its sizes can use. */
-function MeasurementChips({ measurement, units }: { measurement: string | null; units: string[] }) {
-  if (!measurement) {
-    return <span className="text-xs text-[var(--ob-ink-soft)]">Measurement unavailable</span>
-  }
+/** How a product is sold: its measurement, then the units its sizes can use. As Step 6 reads it. */
+function MeasurementReadout({ measurement, units, additionalUnitCount }: ProductMeasurementSummary) {
   return (
-    <span className="flex flex-wrap justify-center gap-1">
-      <span className="rounded-full bg-muted px-2 py-0.5 text-[0.6875rem] leading-4 font-semibold text-[var(--ob-ink)]">
-        {measurement}
-      </span>
-      {units.map((unit) => (
-        <span
-          key={unit}
-          className="rounded-full bg-[var(--ob-brand-soft)] px-2 py-0.5 text-[0.6875rem] leading-4 font-medium text-[var(--md-green-800)] dark:text-emerald-200"
-        >
-          {unit}
-        </span>
-      ))}
+    <span className="mt-auto text-xs leading-4 text-balance text-[var(--ob-ink-soft)]">
+      {measurement ? (
+        <>
+          <span className="font-medium text-[var(--ob-ink)]">{measurement}</span>
+          {units.length ? ` ·\u00a0${units.join(', ')}` : null}
+          {additionalUnitCount ? ` +${additionalUnitCount}` : null}
+        </>
+      ) : 'Measurement unavailable'}
     </span>
   )
 }

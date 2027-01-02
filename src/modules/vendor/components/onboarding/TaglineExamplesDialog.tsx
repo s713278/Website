@@ -4,6 +4,7 @@ import { CheckIcon, XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/shared/components/ui'
 import { useSetupCopy } from './setup-copy'
+import { brandOutline } from './StepPrimitives'
 import {
   TAGLINE_EXAMPLE_GROUPS,
   taglineGroupIdForBusinessType,
@@ -72,24 +73,25 @@ export function TaglineExamplesDialog({
       <Dialog.Trigger asChild>
         <Button
           variant="outline"
-          className="border-primary/25 bg-primary/[0.08] font-semibold text-primary hover:bg-primary/[0.14] hover:text-primary dark:border-primary/30 dark:bg-primary/[0.12]"
+          className={cn(brandOutline, 'h-11 font-semibold')}
         >
           Examples
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-950/45 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 motion-reduce:animate-none" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 motion-reduce:animate-none" />
         <Dialog.Content
           className={cn(
-            'fixed inset-x-0 bottom-0 z-50 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-2xl border bg-card shadow-[0_24px_80px_-28px_rgba(15,23,42,0.55)] outline-none',
+            // Portalled out of the step, so it takes the setup tokens itself.
+            'setup-step-scope fixed inset-x-0 bottom-0 z-50 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-2xl border border-[var(--ob-line)] bg-[var(--ob-sheet)] text-[var(--ob-ink)] shadow-[0_24px_80px_-28px_rgba(15,23,42,0.55)] outline-none',
             'sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:max-h-[min(88dvh,36rem)] sm:w-[calc(100%-2rem)] sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl',
             'data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom-8 sm:data-[state=open]:slide-in-from-bottom-0 sm:data-[state=open]:zoom-in-95 motion-reduce:animate-none',
           )}
         >
-          <div className="flex items-start justify-between gap-3 border-b px-5 pt-5 pb-4 sm:pt-4 sm:pb-3">
+          <div className="flex items-start justify-between gap-3 border-b border-[var(--ob-line)] px-5 pt-5 pb-4 sm:pt-4 sm:pb-3">
             <div>
               <Dialog.Title className="font-display text-lg font-semibold sm:text-base">Tagline examples</Dialog.Title>
-              <Dialog.Description className="mt-1 text-sm leading-5 text-muted-foreground sm:mt-0.5 sm:text-[0.8rem]">
+              <Dialog.Description className="mt-1 text-sm leading-5 text-[var(--ob-ink-soft)] sm:mt-0.5 sm:text-[0.8rem]">
                 Pick a sample from any business type, then use it or copy it.
               </Dialog.Description>
             </div>
@@ -97,7 +99,7 @@ export function TaglineExamplesDialog({
               <button
                 type="button"
                 aria-label="Close"
-                className="grid size-9 shrink-0 place-items-center sm:size-8 rounded-full bg-muted text-muted-foreground outline-none transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="grid size-9 shrink-0 place-items-center sm:size-8 rounded-full bg-[var(--ob-canvas)] text-[var(--ob-ink-soft)] outline-none transition-colors hover:text-[var(--ob-ink)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--ob-brand)] motion-reduce:transition-none"
               >
                 <XIcon className="size-4" />
               </button>
@@ -119,8 +121,8 @@ export function TaglineExamplesDialog({
                   aria-pressed={active}
                   onClick={() => setGroupId(item.id)}
                   className={cn(
-                    'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold sm:px-2.5 sm:py-1 sm:text-xs whitespace-nowrap text-muted-foreground outline-none transition-colors hover:border-primary/40 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
-                    active && 'border-primary bg-primary/[0.08] text-primary hover:text-primary',
+                    'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--ob-line)] px-3 py-1.5 text-sm font-semibold sm:px-2.5 sm:py-1 sm:text-xs whitespace-nowrap text-[var(--ob-ink-soft)] outline-none transition-colors hover:border-[color-mix(in_srgb,var(--ob-brand)_55%,var(--ob-line))] hover:text-[var(--ob-ink)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--ob-brand)] motion-reduce:transition-none',
+                    active && 'border-[var(--ob-brand)] bg-[var(--ob-brand-soft)] text-[var(--ob-brand-ink)] hover:border-[var(--ob-brand)] hover:text-[var(--ob-brand-ink)]',
                   )}
                 >
                   <span aria-hidden="true">{item.icon}</span>
@@ -138,22 +140,22 @@ export function TaglineExamplesDialog({
                 <li
                   key={tagline}
                   className={cn(
-                    'flex items-center gap-3 rounded-xl border bg-muted/40 py-3 pr-3 pl-4 sm:py-2.5 sm:pr-2.5 sm:pl-3.5',
-                    inUse && 'border-primary/40 bg-primary/[0.05]',
+                    'flex flex-col gap-2 rounded-xl sm:flex-row sm:items-center sm:gap-3 border border-[var(--ob-line)] bg-[var(--ob-canvas)]/55 py-3 pr-3 pl-4 sm:py-2.5 sm:pr-2.5 sm:pl-3.5',
+                    inUse && 'border-[color-mix(in_srgb,var(--ob-brand)_45%,var(--ob-line))] bg-[var(--ob-brand-soft)]/70',
                   )}
                 >
-                  <p className="min-w-0 flex-1 text-[0.95rem] leading-snug font-medium break-words sm:text-sm">{tagline}</p>
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <p className="min-w-0 text-[0.95rem] sm:flex-1 leading-snug font-medium break-words sm:text-sm">{tagline}</p>
+                  <div className="flex shrink-0 items-center justify-end gap-1.5">
                     <Button
                       variant="outline"
                       size="sm"
                       aria-label={`Copy “${tagline}”`}
                       onClick={() => void copy(tagline)}
-                      className="rounded-full px-3.5 font-semibold sm:h-8 sm:px-3 sm:text-xs"
+                      className={cn(brandOutline, 'rounded-full px-3.5 font-semibold sm:h-8 sm:px-3 sm:text-xs')}
                     >
                       {copyStatus === 'copied' ? (
                         <>
-                          <CheckIcon aria-hidden="true" />
+                          <CheckIcon className="size-4" aria-hidden="true" />
                           Copied
                         </>
                       ) : copyStatus === 'failed' ? (

@@ -206,6 +206,9 @@ describe('the business type stays editable until the store is submitted', () => 
   it('writes and reads nothing when the vendor changes the type and then changes it back', async () => {
     accountAt(9)
     await currentStepIs(9)
+    // Step 4 holds its reads before the press, which moves on to it.
+    await openStep(4)
+    await waitFor(() => expect(stepSpinner()).toBeNull())
     await openStep(3)
     fireEvent.click(await card('Bakery'))
     expect(pendingSteps(useOnboardingStore.getState())).toEqual([3])
@@ -214,10 +217,10 @@ describe('the business type stays editable until the store is submitted', () => 
     expect(pendingSteps(useOnboardingStore.getState())).toEqual([])
     const reads = accountReads()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    await currentStepIs(9)
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await currentStepIs(4)
     expect(saveType()).not.toHaveBeenCalled()
-    // Step 9 already holds its reads, so nothing was read either.
+    // Step 4 already holds its reads, so nothing was read either.
     expect(accountReads()).toBe(reads)
   })
 
@@ -420,15 +423,18 @@ describe('the business type stays editable until the store is submitted', () => 
     it('is not read for an unchanged type, even after an away', async () => {
       accountAt(9)
       await currentStepIs(9)
+      await openStep(4)
+      await waitFor(() => expect(stepSpinner()).toBeNull())
       await openStep(3)
       await card('Bakery')
       const before = accountReadCounts()
-      press()
-      await currentStepIs(9)
+      const proceed = () => fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+      proceed()
+      await currentStepIs(4)
       await openStep(3)
       act(() => hideAndShowTab())
-      press()
-      await currentStepIs(9)
+      proceed()
+      await currentStepIs(4)
       expect(accountReadCounts()).toEqual(before)
       expect(saveType()).not.toHaveBeenCalled()
     })
@@ -593,7 +599,7 @@ describe('the business type stays editable until the store is submitted', () => 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await isChosen('Beverages')).toBe(true)
     expect(screen.queryByText('Something went wrong')).toBeNull()
-    expect(continueDisabled('Save changes')).toBe(false)
+    expect(continueDisabled('Continue')).toBe(false)
   })
 
   it.each([beverages, others])('does not block a vendor whose saved category is no longer listed (type %j)', async (type) => {
@@ -608,7 +614,8 @@ describe('the business type stays editable until the store is submitted', () => 
     for (const step of [4, 5, 6]) {
       await openStep(step)
       await waitFor(() => expect(stepSpinner()).toBeNull())
-      expect(continueDisabled('Save changes')).toBe(false)
+      // Step 5 has a category without a product, so its action still offers a save.
+      expect(continueDisabled(step === 5 ? 'Save changes' : 'Continue')).toBe(false)
       expect(screen.queryByText(/Contact support/)).toBeNull()
     }
     expect(useOnboardingStore.getState().draft.categories.map(({ id, businessTypeId }) => [id, businessTypeId]))

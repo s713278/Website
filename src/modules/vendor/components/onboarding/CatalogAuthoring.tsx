@@ -2,20 +2,48 @@ import { useOnboardingFeedback } from './onboarding-feedback'
 import { useState, type FormEvent } from 'react'
 import { PlusIcon } from 'lucide-react'
 import { Button } from '@/shared/components/ui'
+import type { CategoryReference, ProductReference } from '@/shared/api'
 import { cn } from '@/lib/utils'
 import { measurementLabel } from '../../lib/onboarding-measurement'
 import {
   selectCategoryLimitReached,
   selectProductLimitReached,
 } from '../../store/onboarding-store'
+import type { DraftCategory, SelectedProduct } from '../../types/onboarding'
 import { useContextOnboardingStore } from '../../store/onboarding-store-context'
-import { fieldShell } from './StepPrimitives'
+import { brandOutline, fieldShell } from './StepPrimitives'
+
+/** A quiet inset tray that holds an add-your-own form, on the step ground or inside a panel. */
+const authoringTray = 'rounded-xl border border-[var(--ob-line)] bg-[var(--ob-canvas)] p-3 max-[30rem]:p-2.5'
+const trayLabel = 'mb-2 block text-sm leading-5 text-[var(--ob-ink-soft)]'
+
+/** A name as it is sent: trimmed, with one space between words. */
+const cleanName = (name: string) => name.trim().replace(/\s+/g, ' ')
+
+/** The entry already holding this name, whatever its case or spacing. */
+function findByName<T extends { name: string }>(entries: T[], name: string) {
+  const wanted = cleanName(name).toLowerCase()
+  return entries.find((entry) => cleanName(entry.name).toLowerCase() === wanted)
+}
 
 /**
  * One name field and one button, always in view, as in the design reference. The step
  * already explains what is saved; repeating it here made a quick add read like a form.
  */
-export function AuthorCategoryForm({ onAdded }: { onAdded: (entry: { id: number; name: string }) => void }) {
+export function AuthorCategoryForm({
+  selected,
+  listed,
+  onExistingMatch,
+  onAdded,
+}: {
+  /** The draft's categories: saved, picked or authored here. */
+  selected: DraftCategory[]
+  /** Every platform category read so far. */
+  listed: CategoryReference[]
+  /** A listed, unpicked category holds the name: the caller can bring its card into view. */
+  onExistingMatch?: (name: string) => void
+  onAdded: (entry: { id: number; name: string }) => void
+}) {
   const addPendingCategory = useContextOnboardingStore((state) => state.addPendingCategory)
   const [name, setName] = useState('')
   const feedback = useOnboardingFeedback()
@@ -30,21 +58,32 @@ export function AuthorCategoryForm({ onAdded }: { onAdded: (entry: { id: number;
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const trimmedName = name.trim()
-    if (!trimmedName) {
+    const cleanedName = cleanName(name)
+    if (!cleanedName) {
       setNameError('Enter a category name.')
       return
     }
     if (atLimit) return
+    const chosen = findByName(selected, cleanedName)
+    if (chosen) {
+      setNameError(`“${chosen.name}” is already selected.`)
+      return
+    }
+    const existing = findByName(listed, cleanedName)
+    if (existing) {
+      onExistingMatch?.(existing.name)
+      setNameError(`“${existing.name}” already exists. Select it from the list above.`)
+      return
+    }
 
-    const id = addPendingCategory({ name: trimmedName })
+    const id = addPendingCategory({ name: cleanedName })
     setName('')
-    onAdded({ id, name: trimmedName })
+    onAdded({ id, name: cleanedName })
   }
 
   return (
-    <form aria-label="Add your own category" onSubmit={submit}>
-      <label htmlFor="authored-category-name" className="mb-1.5 block text-sm text-[var(--ob-ink-soft)]">
+    <form aria-label="Add your own category" className={authoringTray} onSubmit={submit}>
+      <label htmlFor="authored-category-name" className={trayLabel}>
         Can’t find yours? Create your own category.
       </label>
       <div className="flex flex-col gap-2 @min-[30rem]:flex-row">
@@ -62,7 +101,7 @@ export function AuthorCategoryForm({ onAdded }: { onAdded: (entry: { id: number;
             if (nameError) setNameError(null)
           }}
         />
-        <Button type="submit" variant="outline" className="h-11 shrink-0" disabled={atLimit}>
+        <Button type="submit" variant="outline" className={cn(brandOutline, 'h-11 shrink-0')} disabled={atLimit}>
           <PlusIcon /> Add Category
         </Button>
       </div>
@@ -82,10 +121,19 @@ export function AuthorCategoryForm({ onAdded }: { onAdded: (entry: { id: number;
 export function AuthorProductForm({
   categoryId,
   categoryName,
+  added,
+  listed,
+  onExistingMatch,
   onAdded,
 }: {
   categoryId: number
   categoryName: string
+  /** The draft's products in this category. */
+  added: SelectedProduct[]
+  /** This category's platform products read so far. */
+  listed: ProductReference[]
+  /** A listed, unpicked product holds the name: the caller can bring its card into view. */
+  onExistingMatch?: (name: string) => void
   onAdded: (entry: { id: number; name: string }) => void
 }) {
   const measurementCatalog = useContextOnboardingStore((state) => state.measurementCatalog)
@@ -113,27 +161,39 @@ export function AuthorProductForm({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const trimmedName = name.trim()
-    if (trimmedName.length < 3) {
+    const cleanedName = cleanName(name)
+    if (cleanedName.length < 3) {
       setNameError('Enter a product name with at least 3 characters.')
       return
     }
     if (!selectedMeasurement || atLimit) return
+    // A name is unique within its category, however it is measured.
+    const chosen = findByName(added, cleanedName)
+    if (chosen) {
+      setNameError(`“${chosen.name}” is already added in this category.`)
+      return
+    }
+    const existing = findByName(listed, cleanedName)
+    if (existing) {
+      onExistingMatch?.(existing.name)
+      setNameError(`“${existing.name}” already exists in this category. Select it from the list above.`)
+      return
+    }
 
     const id = addPendingProduct({
-      name: trimmedName,
+      name: cleanedName,
       categoryId,
       measurementId: selectedMeasurement.id,
       measurementName: selectedMeasurement.type,
       description: null,
     })
     setName('')
-    onAdded({ id, name: trimmedName })
+    onAdded({ id, name: cleanedName })
   }
 
   return (
-    <form aria-label={`Add your own product to ${categoryName}`} onSubmit={submit}>
-      <label htmlFor={nameId} className="mb-1.5 block text-sm text-[var(--ob-ink-soft)]">
+    <form aria-label={`Add your own product to ${categoryName}`} className={authoringTray} onSubmit={submit}>
+      <label htmlFor={nameId} className={trayLabel}>
         Can’t find it? Add your own.
       </label>
       <div className="flex flex-wrap gap-2">
@@ -155,7 +215,8 @@ export function AuthorProductForm({
           aria-label="How it is measured"
           value={selectedMeasurement?.id ?? ''}
           disabled={atLimit || !measurementCatalog.length}
-          className={cn(fieldShell, 'w-auto min-w-0 flex-1 @min-[30rem]:flex-none')}
+          // Sized from its options: on a narrow tray the button wraps before they are clipped.
+          className={cn(fieldShell, 'w-auto max-w-full flex-auto @min-[30rem]:flex-none')}
           onChange={(event) => setMeasurementId(Number(event.target.value))}
         >
           {measurementCatalog.map((entry) => (
@@ -164,7 +225,7 @@ export function AuthorProductForm({
             </option>
           ))}
         </select>
-        <Button type="submit" variant="outline" className="h-11 shrink-0" disabled={atLimit || !selectedMeasurement}>
+        <Button type="submit" variant="outline" className={cn(brandOutline, 'h-11 shrink-0 grow @min-[30rem]:grow-0')} disabled={atLimit || !selectedMeasurement}>
           <PlusIcon /> Add Product
         </Button>
       </div>

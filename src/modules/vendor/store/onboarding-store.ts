@@ -52,6 +52,8 @@ import { selectStoreIsSubmitted } from './onboarding-store-selectors'
 import {
   adoptVerifiedSessionState,
   completeStepState,
+  discardStep9State,
+  settleStep9State,
   goToStepState,
   recordUploadedImageState,
   recordUploadedUpiQrState,
@@ -569,6 +571,21 @@ export function createOnboardingStore(mode: OnboardingPersistenceMode): Onboardi
 
     revokeVerifiedSession() {
       set((state) => revokedSessionState(state))
+      saveDraftNow()
+    },
+
+    discardStep9Changes() {
+      set((state) => discardStep9State(state))
+      saveDraftNow()
+    },
+
+    settleStep9Changes(sent) {
+      set((state) => settleStep9State(state, sent))
+      saveDraftNow()
+    },
+
+    markStep9Unsaved() {
+      set((state) => state.editedSteps.includes(9) ? {} : { editedSteps: normalizeEditedSteps([...state.editedSteps, 9]) })
       saveDraftNow()
     },
 

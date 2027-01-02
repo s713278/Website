@@ -2,7 +2,7 @@ import type { StoreApi } from 'zustand/vanilla'
 import type { BusinessTypeReference, VendorCatalogPreview } from '@/shared/api'
 import type { MeasurementCatalog } from '../lib/onboarding-measurement'
 import type { AccountAssignment, CreatedCatalogEntry } from '../lib/onboarding-sync'
-import type { SavedBaselines } from '../lib/onboarding-progress'
+import type { SavedBaselines, StepSnapshots } from '../lib/onboarding-progress'
 import type { FieldEdits, HeldEdits } from '../lib/onboarding-draft-merge'
 import type {
   StoreSubmission,
@@ -221,6 +221,18 @@ export type OnboardingStore = {
   completeStep: (step: OnboardingStep, nextStep: OnboardingStep) => void
   goToStep: (step: OnboardingStep) => void
   completePrototype: (draftSlug: string) => void
+  /**
+   * Put Step 9 back to its saved values and drop its chosen images. Does nothing unless
+   * `canDiscardStep9`.
+   */
+  discardStep9Changes: () => void
+  /**
+   * Count Step 9 as saved without moving: `sent`, or the draft as it stands, becomes its saved
+   * values. Chosen images count as the saved ones, which only a simulated save still holds.
+   */
+  settleStep9Changes: (sent?: StepSnapshots[9]) => void
+  /** A Step 9 write failed part way: it stays unsaved until a save succeeds. */
+  markStep9Unsaved: () => void
   /** Steps 1-2 already satisfied by an existing vendor session. */
   adoptVerifiedSession: (maskedPhone: string | null) => void
   /**

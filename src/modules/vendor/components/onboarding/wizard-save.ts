@@ -14,7 +14,7 @@ import {
   stepsSavedTogether,
   writesReachAccount,
 } from '../../lib/onboarding-sync'
-import { checkoutWriteInput, isAccountStep, stepSnapshot, type SavedBaselines } from '../../lib/onboarding-progress'
+import { checkoutWriteInput, isAccountStep, pendingSteps, stepSnapshot, type SavedBaselines } from '../../lib/onboarding-progress'
 import { catalogDependencyGaps, stepAfterCatalogSave, stepsNeedingAttention } from '../../lib/onboarding-catalog-dependencies'
 import { savedCatalogAfterSave, stepSaveDraft } from '../../lib/onboarding-saved-catalog'
 import { ImageSaveError } from '../../lib/onboarding-images'
@@ -52,6 +52,9 @@ export function createCatalogContinue({
   recordAssignment,
   recordCreatedEntry,
   recordSavedBaselines,
+  settleStep9Changes,
+  markStep9Unsaved,
+  attentionSteps,
 }: {
   access: ReturnType<typeof useOnboardingDraftSession>['access']
   storeIsSubmitted: boolean
@@ -70,6 +73,10 @@ export function createCatalogContinue({
   recordAssignment: OnboardingState['recordAssignment']
   recordCreatedEntry: OnboardingState['recordCreatedEntry']
   recordSavedBaselines: OnboardingState['recordSavedBaselines']
+  settleStep9Changes: OnboardingState['settleStep9Changes']
+  markStep9Unsaved: OnboardingState['markStep9Unsaved']
+  /** Done catalog steps with missing work: pressing their primary action still saves. */
+  attentionSteps: OnboardingStep[]
 }) {
   const { setStatusMessage, beginRequest, requestIsCurrent, finishRequest } = wizardRequest
 
@@ -119,6 +126,75 @@ export function createCatalogContinue({
     }
   }
 
+  /** One step's account write, recording each part as it lands. */
+  const writeStep = (
+    step: OnboardingStep,
+    vendorId: string,
+    input: { draft: OnboardingState['draft']; runtime: OnboardingState['runtime'] },
+    signal: AbortSignal,
+    isCurrent: () => boolean,
+  ) => persistStep(step, vendorId, input.draft, input.runtime, (assignment) => {
+    if (isCurrent()) recordAssignment(assignment)
+  }, recordCreatedEntry, useOnboardingStore.getState().accountCatalog.skuIds, {
+    signal,
+    isCurrent,
+    onUploaded: (kind, file, url) => {
+      if (!isCurrent()) return
+      useOnboardingStore.getState().recordUploadedImage(kind, file, url)
+      setOnboardingResource(vendorId, kind, url)
+      entryRef.current?.recordImage(kind, url)
+    },
+    onUploadedQr: (file, url) => {
+      if (!isCurrent()) return
+      useOnboardingStore.getState().recordUploadedUpiQr(file, url)
+    },
+  })
+
+  const persistenceCheck = (controller: AbortController, step: OnboardingStep, vendorId: string) =>
+    () => requestIsCurrent(controller, step)
+      && useAuthStore.getState().user?.vendorId === vendorId
+      && useOnboardingStore.getState().draftOwnerId === vendorId
+
+  /** Part of the step may have landed, so it no longer matches anything known. */
+  const forgetFailedSave = (step: OnboardingStep, vendorId: string) => {
+    if (step === 3 || step === 9) dropWrittenAccountData(vendorId, savedResources(step))
+    // Step 4 and 5 saves are diffed against the cached read, so a retry reads afresh.
+    if (step === 4 || step === 5) invalidateOnboardingResources(vendorId, savedResources(step))
+    for (const sharing of stepsSavedTogether(step)) delete savedStepRef.current[sharing]
+    if (isAccountStep(step)) recordSavedBaselines({ [step]: undefined })
+    // Nothing else marks a Step 9 change held in runtime alone, such as a WhatsApp number.
+    if (step === 9 && useOnboardingStore.getState().draftOwnerId === vendorId) markStep9Unsaved()
+  }
+
+  /**
+   * Save Step 9's unsaved store details on the way to submission. Returns whether submission
+   * may go ahead.
+   */
+  const saveStoreDetails = async (vendorId: string, controller: AbortController): Promise<boolean> => {
+    const { draft, runtime } = useOnboardingStore.getState()
+    const isCurrent = persistenceCheck(controller, 10, vendorId)
+    setStatusMessage('Saving store details…')
+    try {
+      await writeStep(9, vendorId, { draft, runtime }, controller.signal, isCurrent)
+    } catch (error) {
+      forgetFailedSave(9, vendorId)
+      if (!isCurrent()) return false
+      setStatusMessage(null)
+      const message = error instanceof ImageSaveError
+        ? error.issues.map((issue) => issue.message).join(' ')
+        : getErrorMessage(error, 'Could not save your store details. Please try again.')
+      showIssues([{ step: 10, field: 'store-name', message }])
+      return false
+    }
+    dropWrittenAccountData(vendorId, savedResources(9))
+    if (!isCurrent()) return false
+    const latest = useOnboardingStore.getState()
+    const fingerprint = stepSaveFingerprint(9, latest.draft, latest.runtime)
+    if (fingerprint) savedStepRef.current[9] = fingerprint
+    settleStep9Changes(stepSnapshot(9, draft, runtime))
+    return true
+  }
+
   /**
    * The one-way live submission, run only after the Step 10 confirmation is accepted.
    *
@@ -130,8 +206,10 @@ export function createCatalogContinue({
     // keeps the vendorId narrowing local to this function.
     if (access.state !== 'ready') return
     const controller = beginRequest()
-    setStatusMessage('Submitting your store for review…')
     try {
+      if (pendingSteps(useOnboardingStore.getState()).includes(9)
+        && !(await saveStoreDetails(access.vendorId, controller))) return
+      setStatusMessage('Submitting your store for review…')
       try {
         await vendorOnboardingService.goLive(access.vendorId)
       } catch (error) {
@@ -194,7 +272,11 @@ export function createCatalogContinue({
   }
 
   const handleCatalogContinue = async () => {
-    const startStep = useOnboardingStore.getState().draft.currentStep
+    const start = useOnboardingStore.getState()
+    const startStep = start.draft.currentStep
+    // Judged as the button was labelled: a re-read below must not change what this press does.
+    const onlyMovesOn = !storeIsSubmitted && start.returnStep !== null && startStep < start.returnStep
+      && savedAndUnchanged(start, startStep) && !attentionSteps.includes(startStep)
     let typeSaved = false
     if (needsRevalidation()) {
       const outcome = await revalidateBeforeWrite()
@@ -214,6 +296,7 @@ export function createCatalogContinue({
       // mode lands here too: both take the private in-browser preview path, with no
       // administrator review to confirm first.
       if (!writesReachAccount(draft.catalogSource) || access.state !== 'ready') {
+        if (pendingSteps(state).includes(9)) settleStep9Changes()
         completePrototype(slug)
         return
       }
@@ -223,6 +306,7 @@ export function createCatalogContinue({
       requestConfirmation({
         title: 'Submit your store for review?',
         description:
+          (pendingSteps(state).includes(9) ? 'Your unsaved store details will be saved first. ' : '') +
           'MithraDirect reviews your store before any decision is made. While it is under review your setup is read-only — you can still add more categories and products, but everything else stays locked until the review is done.',
         confirmLabel: 'Submit for review',
         onConfirm: () => void (async () => {
@@ -248,6 +332,11 @@ export function createCatalogContinue({
     if (nextIssues.length) return showIssues(nextIssues, catalogStepIssues)
 
     const step = draft.currentStep
+    // The press read "Continue": nothing to write, so move one step on, keeping the return step.
+    if (onlyMovesOn) {
+      navigateToStep((step + 1) as OnboardingStep)
+      return
+    }
     const inPlace = savesInPlace(step, storeIsSubmitted, storeIsApproved)
     // A save from an earlier step returns to where the vendor came from, first stopping at
     // any catalog step it left with missing work; a first-time step moves on as usual. A
@@ -274,9 +363,7 @@ export function createCatalogContinue({
 
     if (reachesAccount && !nothingToWrite && access.state === 'ready') {
       const controller = beginRequest()
-      const persistenceIsCurrent = () => requestIsCurrent(controller, step)
-        && useAuthStore.getState().user?.vendorId === access.vendorId
-        && useOnboardingStore.getState().draftOwnerId === access.vendorId
+      const persistenceIsCurrent = persistenceCheck(controller, step, access.vendorId)
       setStatusMessage('Saving to your store…')
       // Steps 7 and 8 share one full checkout write; it carries the other step's saved
       // values, so neither step's unsaved edits reach the account through the other.
@@ -293,22 +380,7 @@ export function createCatalogContinue({
           // still records the part that landed. SKU creates also reread their saved IDs.
           // Submitted stores reach this for categories/products and, once approved, sizes.
           // Known size IDs let Step 6 find switched-off sizes the account's size list omits.
-          await persistStep(step, access.vendorId, input.draft, input.runtime, (assignment) => {
-            if (persistenceIsCurrent()) recordAssignment(assignment)
-          }, recordCreatedEntry, state.accountCatalog.skuIds, {
-            signal: controller.signal,
-            isCurrent: persistenceIsCurrent,
-            onUploaded: (kind, file, url) => {
-              if (!persistenceIsCurrent()) return
-              useOnboardingStore.getState().recordUploadedImage(kind, file, url)
-              setOnboardingResource(access.vendorId, kind, url)
-              entryRef.current?.recordImage(kind, url)
-            },
-            onUploadedQr: (file, url) => {
-              if (!persistenceIsCurrent()) return
-              useOnboardingStore.getState().recordUploadedUpiQr(file, url)
-            },
-          })
+          await writeStep(step, access.vendorId, input, controller.signal, persistenceIsCurrent)
           // This step is now on the account, so a cached read from before it is stale. The
           // open wizard keeps what it holds: the draft is now the account copy.
           dropWrittenAccountData(access.vendorId, savedResources(step))
@@ -321,12 +393,7 @@ export function createCatalogContinue({
         recordSavedStep(step, input)
         setStatusMessage(null)
       } catch (error) {
-        // Part of the step may have landed, so it no longer matches anything known.
-        if (step === 3 || step === 9) dropWrittenAccountData(access.vendorId, savedResources(step))
-        // Step 4 and 5 saves are diffed against the cached read, so a retry reads afresh.
-        if (step === 4 || step === 5) invalidateOnboardingResources(access.vendorId, savedResources(step))
-        for (const sharing of stepsSavedTogether(step)) delete savedStepRef.current[sharing]
-        if (isAccountStep(step)) recordSavedBaselines({ [step]: undefined })
+        forgetFailedSave(step, access.vendorId)
         if (!persistenceIsCurrent()) return
         setStatusMessage(null)
         // A failed write is never reported as local success.
@@ -367,7 +434,9 @@ export function createCatalogContinue({
           throw error
         }
       }
-      recordSavedStep(step, { draft, runtime: useOnboardingStore.getState().runtime })
+      // A sample setup uploads nothing, so its chosen images would stay unsaved for good.
+      if (step === 9) settleStep9Changes()
+      else recordSavedStep(step, { draft, runtime: useOnboardingStore.getState().runtime })
     }
 
     completeStep(step, nextStep)

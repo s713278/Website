@@ -125,34 +125,24 @@ describe('persistStep step 4 — authoring categories', () => {
     expect(service.saveCategories).toHaveBeenLastCalledWith('v1', [5001])
   })
 
-  it('recovers from a 409 by adopting the existing platform category', async () => {
-    service.createCategory.mockRejectedValue(new ApiError('Already exists', 409))
+  it('propagates a 409 without looking up, recording or assigning an existing category', async () => {
+    const conflict = new ApiError('Already exists', 409)
+    service.createCategory.mockRejectedValue(conflict)
     service.getCategories.mockResolvedValue(categoryPage({ ...pendingCategory(7777), pending: undefined }))
     service.getVendorCategories.mockResolvedValue([])
-    service.saveCategories.mockResolvedValue(undefined)
     const store = fakeStore({
       ...createEmptyOnboardingDraft(),
       categories: [pendingCategory(PENDING_ID_BASE)],
     })
-
-    await persistStep(4, 'v1', store.draft, runtime, () => {}, (entry) => store.record(entry), [], {}, stillCurrent)
-
-    expect(service.getCategories).toHaveBeenCalledWith({ pageSize: 200 })
-    expect(store.draft.categories[0].id).toBe(7777)
-    expect(service.saveCategories).toHaveBeenCalledWith('v1', [7777])
-  })
-
-  it('propagates a 409 that resolves to no existing category', async () => {
-    service.createCategory.mockRejectedValue(new ApiError('Already exists', 409))
-    service.getCategories.mockResolvedValue(categoryPage())
-    const store = fakeStore({
-      ...createEmptyOnboardingDraft(),
-      categories: [pendingCategory(PENDING_ID_BASE)],
-    })
+    const onCreated = vi.fn((entry: CreatedCatalogEntry) => store.record(entry))
 
     await expect(
-      persistStep(4, 'v1', store.draft, runtime, () => {}, (entry) => store.record(entry), [], {}, stillCurrent),
-    ).rejects.toBeTruthy()
+      persistStep(4, 'v1', store.draft, runtime, () => {}, onCreated, [], {}, stillCurrent),
+    ).rejects.toBe(conflict)
+
+    expect(service.getCategories).not.toHaveBeenCalled()
+    expect(onCreated).not.toHaveBeenCalled()
+    expect(store.draft.categories).toEqual([pendingCategory(PENDING_ID_BASE)])
     expect(service.saveCategories).not.toHaveBeenCalled()
   })
 })
